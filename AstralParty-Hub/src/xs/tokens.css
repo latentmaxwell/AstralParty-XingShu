@@ -1,0 +1,88 @@
+/* ==========================================================================
+   XingShu UI v2 — design tokens (纸 / 夜)
+   One variable layer for the launcher and the web. Pages never hard-code
+   colours; the dark scheme swaps values here and nowhere else.
+   ========================================================================== */
+
+@import '@fontsource-variable/noto-serif-sc/index.css';
+
+.xs-root,
+.xs-portal {
+  --xs-bg: #f7f5fa;
+  --xs-surface: #ffffff;
+  --xs-raised: #221e2e;
+  --xs-well: #221e2e;
+  --xs-text: #221e2e;
+  --xs-text-2: #37324a;
+  --xs-text-3: #5e5870;
+  --xs-on-raised: #ffffff;
+  --xs-on-raised-2: #cfc8e0;
+  --xs-line: #e4dfec;
+  --xs-outline: #8a829e;
+  --xs-outline-strong: #221e2e;
+  --xs-primary-bg: #221e2e;
+  --xs-primary-fg: #ffffff;
+  --xs-pink: #d81f68;
+  --xs-pink-text: #d81f68;
+  --xs-on-pink: #ffffff;
+  --xs-yellow: #ffc83d;
+  --xs-on-yellow: #221e2e;
+  --xs-tag-bg: #ffe7a3;
+  --xs-tag-fg: #5c3f00;
+  --xs-note-bg: #ffe7a3;
+  --xs-note-fg: #3e2a00;
+  --xs-note-line: #e5c56b;
+  --xs-tile: #ece7f5;
+  --xs-tile-fg: #37324a;
+  --xs-switch-on: #221e2e;
+  --xs-switch-off: #8a829e;
+  --xs-switch-knob-on: #ffc83d;
+  --xs-switch-knob-off: #ffffff;
+  --xs-hover: rgba(34, 30, 46, 0.06);
+
+  --xs-font-serif: 'Noto Serif SC Variable', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif;
+  --xs-font-sans: 'HarmonyOS Sans SC', 'MiSans', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+  --xs-font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  --xs-r-dot: 2px;
+  --xs-r-cell: 6px;
+  --xs-r-tile: 11px;
+  --xs-r-btn: 12px;
+  --xs-r-btn-lg: 14px;
+  --xs-r-launch: 16px;
+  --xs-r-card: 22px;
+
+  --xs-page-x: 56px;
+  --xs-topbar-h: 72px;
+
+  color-scheme: light;
+}
+
+.xs-root[data-xs-scheme='dark'],
+.xs-portal[data-xs-scheme='dark'] {
+  --xs-bg: #14111c;
+  --xs-surface: #1f1b2b;
+  --xs-raised: #2a2539;
+  --xs-well: #0d0b13;
+  --xs-text: #f4f1f9;
+  --xs-text-2: #d9d4e6;
+  --xs-text-3: #b3acc6;
+  --xs-line: #2d2839;
+  --xs-outline: #6e6787;
+  --xs-outline-strong: #b3acc6;
+  --xs-primary-bg: #f4f1f9;
+  --xs-primary-fg: #14111c;
+  --xs-pink-text: #ff6ba0;
+  --xs-note-bg: #2a2412;
+  --xs-note-fg: #ffdd80;
+  --xs-note-line: #4d3f14;
+  --xs-tile: #2a2539;
+  --xs-tile-fg: #d9d4e6;
+  --xs-switch-on: #ffc83d;
+  --xs-switch-off: #6e6787;
+  --xs-switch-knob-on: #14111c;
+  --xs-switch-knob-off: #14111c;
+  --xs-hover: rgba(244, 241, 249, 0.08);
+
+  color-scheme: dark;
+}

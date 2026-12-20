@@ -1,0 +1,394 @@
+/* ==========================================================================
+   XingShu UI v2 — base and shared parts
+   Everything is scoped to .xs-root / .xs-portal, so pages that have not been
+   rebuilt yet keep their old styles untouched.
+   ========================================================================== */
+
+.xs-root,
+.xs-portal {
+  font-family: var(--xs-font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--xs-text);
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+
+.xs-root {
+  background: var(--xs-bg);
+}
+
+.xs-root *,
+.xs-portal * {
+  box-sizing: border-box;
+}
+
+:where(.xs-root, .xs-portal) :where(h1, h2, h3, p, ul, ol, dl, dd, figure) {
+  margin: 0;
+}
+
+:where(.xs-root, .xs-portal) :where(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+
+:where(.xs-root, .xs-portal) :where(a) {
+  color: inherit;
+  text-decoration: none;
+}
+
+:where(.xs-root, .xs-portal) :where(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+}
+
+:where(.xs-root, .xs-portal) :where(button) {
+  cursor: pointer;
+}
+
+:where(.xs-root, .xs-portal) :where(button:disabled) {
+  cursor: default;
+}
+
+:where(.xs-root, .xs-portal) :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--xs-pink-text);
+  outline-offset: 2px;
+}
+
+.xs-serif {
+  font-family: var(--xs-font-serif);
+  font-weight: 900;
+}
+
+/* -- Type ------------------------------------------------------------------ */
+.xs-h1 {
+  font-family: var(--xs-font-serif);
+  font-size: 52px;
+  font-weight: 900;
+  line-height: 1.26;
+  letter-spacing: 0.01em;
+}
+
+.xs-h-page {
+  font-family: var(--xs-font-serif);
+  font-size: 32px;
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.xs-h-section {
+  font-family: var(--xs-font-serif);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.xs-figure-line {
+  font-family: var(--xs-font-serif);
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.4;
+}
+
+.xs-muted {
+  color: var(--xs-text-3);
+}
+
+.xs-small {
+  font-size: 13px;
+}
+
+/* -- Buttons: primary, outline, launch. No fourth kind. --------------------- */
+.xs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  height: 44px;
+  padding: 0 20px;
+  border: 1.5px solid transparent;
+  border-radius: var(--xs-r-btn);
+  background: transparent;
+  color: var(--xs-text);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.xs-btn--primary {
+  background: var(--xs-primary-bg);
+  color: var(--xs-primary-fg);
+}
+
+.xs-btn--outline {
+  border-color: var(--xs-outline-strong);
+}
+
+.xs-btn--outline:hover:not(:disabled),
+.xs-btn--quiet:hover:not(:disabled) {
+  background: var(--xs-hover);
+}
+
+.xs-btn--outline[aria-pressed='true'] {
+  background: var(--xs-primary-bg);
+  border-color: var(--xs-primary-bg);
+  color: var(--xs-primary-fg);
+}
+
+.xs-btn--quiet {
+  padding: 0 12px;
+  color: var(--xs-text-3);
+  font-weight: 400;
+}
+
+.xs-btn--sm {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.xs-btn--launch {
+  height: 58px;
+  padding: 0 40px;
+  border-radius: var(--xs-r-launch);
+  background: var(--xs-yellow);
+  color: var(--xs-on-yellow);
+  font-size: 18px;
+  font-weight: 700;
+  gap: 10px;
+}
+
+.xs-btn:disabled {
+  opacity: 0.55;
+}
+
+.xs-btn--launch:disabled {
+  opacity: 1;
+  border-color: color-mix(in srgb, var(--xs-yellow) 55%, transparent);
+  background: transparent;
+  color: var(--xs-yellow);
+}
+
+.xs-link {
+  color: var(--xs-text-3);
+  font-size: 13px;
+  padding: 6px 0;
+  background: none;
+  border: 0;
+}
+
+.xs-link:hover {
+  color: var(--xs-pink-text);
+}
+
+/* -- List rows: hairline between rows, never a stack of cards ---------------- */
+.xs-rows > * {
+  border-top: 1px solid var(--xs-line);
+}
+
+.xs-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 0;
+}
+
+.xs-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.xs-row-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.xs-row-note {
+  font-size: 14px;
+  color: var(--xs-text-3);
+  overflow-wrap: anywhere;
+}
+
+/* -- Square switch ---------------------------------------------------------- */
+.xs-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 52px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.xs-switch-track {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 9px;
+  background: var(--xs-switch-off);
+  transition: background-color 140ms ease;
+}
+
+.xs-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--xs-switch-knob-off);
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+
+.xs-switch[aria-checked='true'] .xs-switch-track {
+  background: var(--xs-switch-on);
+}
+
+.xs-switch[aria-checked='true'] .xs-switch-track::after {
+  transform: translateX(18px);
+  background: var(--xs-switch-knob-on);
+}
+
+/* -- Tile, tag, dot ---------------------------------------------------------- */
+.xs-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--xs-r-tile);
+  background: var(--xs-tile);
+  color: var(--xs-tile-fg);
+  font-family: var(--xs-font-serif);
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.xs-tile--on {
+  background: var(--xs-pink);
+  color: var(--xs-on-pink);
+}
+
+.xs-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--xs-r-cell);
+  background: var(--xs-tag-bg);
+  color: var(--xs-tag-fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.xs-dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--xs-r-dot);
+  background: var(--xs-pink);
+}
+
+/* -- Inputs ------------------------------------------------------------------ */
+.xs-input,
+.xs-select {
+  height: 44px;
+  min-width: 0;
+  padding: 0 14px;
+  border: 1.5px solid var(--xs-outline);
+  border-radius: var(--xs-r-btn);
+  background: var(--xs-surface);
+  color: var(--xs-text);
+  font-size: 14px;
+}
+
+.xs-input::placeholder {
+  color: var(--xs-text-3);
+}
+
+/* -- Card and popover -------------------------------------------------------- */
+.xs-card {
+  border: 1px solid var(--xs-line);
+  border-radius: var(--xs-r-card);
+  background: var(--xs-surface);
+}
+
+.xs-pop {
+  position: absolute;
+  z-index: 60;
+  padding: 12px;
+  border: 1px solid var(--xs-line);
+  border-radius: var(--xs-r-card);
+  background: var(--xs-surface);
+  color: var(--xs-text);
+}
+
+.xs-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--xs-r-btn);
+  background: none;
+  font-size: 14px;
+  text-align: left;
+}
+
+.xs-menu-item:hover {
+  background: var(--xs-hover);
+}
+
+/* -- Note block: things people must not miss ---------------------------------- */
+.xs-note {
+  padding: 24px 26px;
+  border-radius: var(--xs-r-card);
+  background: var(--xs-note-bg);
+  color: var(--xs-note-fg);
+}
+
+/* -- 12-cell record grid ------------------------------------------------------ */
+.xs-cells {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.xs-cells > span {
+  aspect-ratio: 1 / 1;
+  border-radius: var(--xs-r-cell);
+  border: 1.5px solid var(--xs-outline);
+}
+
+.xs-cells > span[data-on='true'] {
+  border-color: var(--xs-pink);
+  background: var(--xs-pink);
+}
+
+.xs-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xs-root *,
+  .xs-portal * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

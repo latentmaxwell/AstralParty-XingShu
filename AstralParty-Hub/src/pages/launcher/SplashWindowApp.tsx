@@ -3,6 +3,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { LauncherStartupSplash } from './LauncherStartupSplash';
 import { getStartupAnimEnabled, getStoredTheme } from './launcherTheme';
 import './launcher-shell.css';
+import '../../xs/tokens.css';
+import '../../xs/legacy-bridge.css';
 
 function prefersReducedMotion(): boolean {
   return (

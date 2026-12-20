@@ -1,0 +1,691 @@
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { Link } from 'react-router-dom';
+import { api, type DroppedModInspectResult, type DroppedModInstallResult } from '../../shared/api/tauri';
+import { usePendingDroppedModPaths } from '../../shared/modDropBridge';
+import { isTauriRuntime } from '../../shared/runtime';
+import { formatModBytes } from '../../shared/workshopClient';
+import { useLaunch } from './launchController';
+import { useMods } from './modsController';
+import { useWindowReturn } from './useWindowReturn';
+
+/**
+ * “从文件安装模组”：拖进来或选一个文件，星枢先检查它会改游戏里的哪些文件，
+ * 确认后备份再安装。页面第一句话始终说现在到哪一步了。
+ */
+
+const SOURCE_KIND: Record<string, [string, string]> = {
+  community_zip: ['ZIP 压缩包', 'ZIP archive'],
+  community_rar: ['RAR 压缩包', 'RAR archive'],
+  xspkg: ['.xspkg 扩展包', '.xspkg package'],
+  apmm: ['.apmm 模组包', '.apmm package'],
+  single_bundle: ['单个 bundle 文件', 'Single bundle file'],
+  folder: ['模组文件夹', 'Mod folder'],
+};
+
+const TARGET_KIND: Record<string, [string, string]> = {
+  streaming_assets: ['游戏资源', 'Game asset'],
+  addressables: ['游戏资源', 'Game asset'],
+  modimg: ['贴图', 'Texture'],
+  modimg_adapted: ['贴图（自动适配）', 'Texture (adapted)'],
+  migrated_bundle: ['旧版包（自动转换）', 'Old package (converted)'],
+  dynamic_card: ['动态立绘', 'Animated card art'],
+  catalog: ['catalog.bundle', 'catalog.bundle'],
+  xspkg: ['扩展包内容', 'Package content'],
+};
+
+const label = (table: Record<string, [string, string]>, key: string, zh: boolean) => table[key]?.[zh ? 0 : 1] ?? key;
+
+const errorCode = (error: unknown) =>
+  error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : '';
+const errorText = (error: unknown) =>
+  error && typeof error === 'object' && 'message' in error ? String((error as { message: unknown }).message) : String(error);
+const isPasswordError = (error: unknown) => {
+  const text = `${errorCode(error)} ${errorText(error)}`;
+  return text.includes('ARCHIVE_PASSWORD_REQUIRED') || text.includes('ARCHIVE_PASSWORD_INVALID');
+};
+const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
+
+export function ImportModsPage() {
+  const launch = useLaunch();
+  const mods = useMods();
+  const { zh, installationId } = launch;
+  const desktop = isTauriRuntime();
+  const blocked = Boolean(mods.pendingKey);
+
+  const [pendingPaths, clearPendingPaths] = usePendingDroppedModPaths();
+  const [sourcePath, setSourcePath] = useState('');
+  const [queue, setQueue] = useState<string[]>([]);
+  const [result, setResult] = useState<DroppedModInspectResult | null>(null);
+  const [installed, setInstalled] = useState<DroppedModInstallResult | null>(null);
+  const [includeCatalog, setIncludeCatalog] = useState(false);
+  const [password, setPassword] = useState('');
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const [waitingForGame, setWaitingForGame] = useState(false);
+  const [busy, setBusy] = useState<'' | 'reading' | 'checking' | 'installing' | 'exporting'>('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const picker = useRef<HTMLInputElement>(null);
+
+  const inspect = useCallback(
+    async (path: string, passwordOverride?: string, keepPassword = false) => {
+      const clean = path.trim().replace(/^"|"$/g, '');
+      if (!clean) return;
+      if (!keepPassword) {
+        setPassword('');
+        setNeedsPassword(false);
+      }
+      setSourcePath(clean);
+      setInstalled(null);
+      setNotice('');
+      setError('');
+      if (!installationId) {
+        setResult(null);
+        setWaitingForGame(true);
+        return;
+      }
+      setWaitingForGame(false);
+      setBusy('checking');
+      try {
+        const next = await api.inspectDroppedMod(installationId, clean, passwordOverride || undefined);
+        setResult(next);
+        setIncludeCatalog(false);
+        setNeedsPassword(Boolean(passwordOverride));
+      } catch (caught) {
+        setResult(null);
+        if (isPasswordError(caught)) setNeedsPassword(true);
+        setError(errorText(caught));
+      } finally {
+        setBusy('');
+      }
+    },
+    [installationId],
+  );
+
+  // 拖到窗口任何地方的文件，外壳会送到这里。
+  useEffect(() => {
+    if (!pendingPaths.length) return;
+    setQueue(pendingPaths);
+    const first = pendingPaths[0];
+    clearPendingPaths();
+    void inspect(first);
+  }, [pendingPaths, clearPendingPaths, inspect]);
+
+  // 换了游戏位置：文件留着，但要按新的位置重新检查一遍。
+  useEffect(() => {
+    const stale = result ? result.installationId !== installationId : waitingForGame;
+    if (installationId && sourcePath && !busy && stale) void inspect(sourcePath, password || undefined, needsPassword);
+  }, [installationId, sourcePath, result, busy, waitingForGame, inspect, password, needsPassword]);
+
+  const pickFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (file.size === 0 || file.size > 1024 * 1024 * 1024) {
+      setError(zh ? '这个文件是空的，或者超过了 1 GB，星枢不处理。' : 'This file is empty or larger than 1 GB.');
+      return;
+    }
+    setBusy('reading');
+    setError('');
+    setNotice('');
+    setInstalled(null);
+    try {
+      const staged = await api.stageDroppedModRaw(file.name, new Uint8Array(await file.arrayBuffer()));
+      setQueue([staged]);
+      await inspect(staged);
+    } catch (caught) {
+      setError(errorText(caught));
+      setBusy('');
+    }
+  };
+
+  const current = result && result.installationId === installationId ? result : null;
+
+  const install = async () => {
+    if (!installationId || !current || busy || blocked) return;
+    setBusy('installing');
+    setError('');
+    setNotice('');
+    try {
+      const secret = password.trim() || undefined;
+      const done = await api.installDroppedMod(installationId, current.sourcePath, includeCatalog, secret);
+      setInstalled(done);
+      setResult(await api.inspectDroppedMod(installationId, current.sourcePath, secret));
+      mods.reload();
+    } catch (caught) {
+      if (isPasswordError(caught)) setNeedsPassword(true);
+      setError(errorText(caught));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const exportAndroid = async () => {
+    if (!installationId || !current || busy || blocked) return;
+    setBusy('exporting');
+    setError('');
+    setNotice('');
+    try {
+      const saved = await api.exportDroppedModAndroidPack(installationId, current.sourcePath, password.trim() || undefined);
+      setNotice(zh ? `安卓版能用的贴图包已经存到：${saved}` : `The Android texture pack was saved to: ${saved}`);
+    } catch (caught) {
+      setError(errorText(caught));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const reset = () => {
+    setResult(null);
+    setInstalled(null);
+    setSourcePath('');
+    setQueue([]);
+    setPassword('');
+    setNeedsPassword(false);
+    setWaitingForGame(false);
+    setError('');
+    setNotice('');
+  };
+
+  const installable = current ? current.matchedFiles.filter((file) => (includeCatalog || !file.isCatalog) && !file.conflictWith).length : 0;
+  const onlyCatalog = current ? current.hasCatalogBundle && current.matchedFiles.every((file) => file.isCatalog) : false;
+  const canInstall = Boolean(current?.canInstall) && installable > 0 && !busy && !blocked;
+  const name = current?.displayName ?? '';
+
+  const headline = !desktop
+    ? zh ? '从文件安装模组要在电脑上的星枢里做。' : 'Installing from a file happens in the desktop app.'
+    : busy === 'reading'
+      ? zh ? '正在读这个文件…' : 'Reading the file…'
+      : busy === 'checking'
+        ? zh ? '正在检查它会改游戏里的哪些文件…' : 'Checking which game files it changes…'
+        : busy === 'installing'
+          ? zh ? `正在备份并安装“${name}”…` : `Backing up and installing ${name}…`
+          : installed
+            ? zh ? `“${name || installed.displayName}”装好了，换了 ${installed.installedCount} 个文件。` : `${name || installed.displayName} is installed; ${installed.installedCount} files were replaced.`
+            : !installationId
+              ? zh ? '先告诉星枢游戏装在哪，再装模组。' : 'Tell XingShu where the game is before installing mods.'
+              : current
+                ? current.alreadyInstalled
+                  ? zh ? `“${name}”已经装过了。` : `${name} is already installed.`
+                  : current.canInstall && installable > 0
+                    ? zh ? `“${name}”可以装，会换掉游戏里 ${installable} 个文件。` : `${name} can be installed. It replaces ${installable} game file${installable > 1 ? 's' : ''}.`
+                    : zh ? `“${name}”现在装不了。` : `${name} cannot be installed right now.`
+                : zh ? '把模组文件拖进这个窗口，或者选一个。' : 'Drop a mod file onto this window, or choose one.';
+
+  return (
+    <div className="xs-page">
+      <div className="xs-page-main" data-update-busy={busy === 'installing' ? 'true' : undefined}>
+        <header className="xs-look-head">
+          <h1 className="xs-h-page">{headline}</h1>
+          <p className="xs-muted">
+            {current
+              ? `${label(SOURCE_KIND, current.sourceKind, zh)}，${current.sourcePath}`
+              : zh
+                ? '支持 .zip、.rar、.xspkg、.apmm、.bundle，或解压后的模组文件夹。安装前会先备份要改的文件，装坏了能撤销。'
+                : 'Supports .zip, .rar, .xspkg, .apmm, .bundle, or an extracted mod folder. Files are backed up first, so an install can be undone.'}
+          </p>
+
+          {desktop && (
+            <div className="xs-chip-row">
+              <input ref={picker} type="file" accept=".zip,.rar,.xspkg,.apmm,.bundle" hidden onChange={(event) => void pickFile(event)} />
+              {!installationId ? (
+                <button type="button" className="xs-btn xs-btn--primary" onClick={() => launch.setLocationOpen(true)}>
+                  {zh ? '选游戏位置' : 'Choose game folder'}
+                </button>
+              ) : installed || current?.alreadyInstalled ? (
+                <Link className="xs-btn xs-btn--primary" to="/extensions/launcher">
+                  {zh ? '去模组页开关它' : 'Manage it on the mods page'}
+                </Link>
+              ) : current ? (
+                <button type="button" className="xs-btn xs-btn--primary" disabled={!canInstall} onClick={() => void install()}>
+                  {busy === 'installing' ? (zh ? '正在安装…' : 'Installing…') : zh ? '备份并安装' : 'Back up and install'}
+                </button>
+              ) : (
+                <button type="button" className="xs-btn xs-btn--primary" disabled={Boolean(busy) || blocked} onClick={() => picker.current?.click()}>
+                  {zh ? '选模组文件' : 'Choose a mod file'}
+                </button>
+              )}
+              {current && (current.androidExportableCount ?? 0) > 0 && (
+                <button type="button" className="xs-btn xs-btn--outline" disabled={Boolean(busy) || blocked} onClick={() => void exportAndroid()}>
+                  {busy === 'exporting'
+                    ? zh ? '正在导出…' : 'Exporting…'
+                    : zh ? `导出安卓版贴图包（${current.androidExportableCount} 张）` : `Export Android texture pack (${current.androidExportableCount})`}
+                </button>
+              )}
+              {(current || sourcePath) && (
+                <button type="button" className="xs-btn xs-btn--quiet" disabled={Boolean(busy)} onClick={reset}>
+                  {zh ? '换一个文件' : 'Choose another file'}
+                </button>
+              )}
+            </div>
+          )}
+
+          {error && (
+            <p className="xs-mods-error" role="alert">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p className="xs-note xs-look-note" role="status">
+              {notice}
+            </p>
+          )}
+          {installed?.backupId && (
+            <p className="xs-muted xs-small">
+              {zh ? '原来的文件已经备份。想退回去，到 ' : 'The original files are backed up. To go back, open '}
+              <Link className="xs-link xs-inline-link" to="/maintenance/transactions">
+                {zh ? '安装记录' : 'install history'}
+              </Link>
+              {zh ? ' 里撤销这一次。' : ' and undo this install.'}
+            </p>
+          )}
+        </header>
+
+        {desktop && needsPassword && (
+          <form
+            className="xs-location-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void inspect(sourcePath, password.trim(), true);
+            }}
+          >
+            <input
+              type="password"
+              className="xs-input"
+              value={password}
+              disabled={Boolean(busy)}
+              onChange={(event) => setPassword(event.target.value)}
+              aria-label={zh ? '压缩包的解压密码' : 'Archive password'}
+              placeholder={zh ? '这个压缩包有密码，在这里输入（只用这一次，不保存）' : 'This archive has a password; enter it here (used once, never saved)'}
+            />
+            <button type="submit" className="xs-btn xs-btn--outline" disabled={Boolean(busy) || !password.trim()}>
+              {zh ? '用密码再试' : 'Try with password'}
+            </button>
+          </form>
+        )}
+
+        {desktop && !current && !needsPassword && installationId && (
+          <form
+            className="xs-location-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void inspect(sourcePath);
+            }}
+          >
+            <input
+              className="xs-input"
+              value={sourcePath}
+              disabled={Boolean(busy) || blocked}
+              onChange={(event) => setSourcePath(event.target.value)}
+              aria-label={zh ? '模组文件或文件夹的路径' : 'Path to the mod file or folder'}
+              placeholder={zh ? '也可以把文件或文件夹的路径粘贴到这里' : 'Or paste the path to a file or folder here'}
+            />
+            <button type="submit" className="xs-btn xs-btn--outline" disabled={Boolean(busy) || blocked || !sourcePath.trim()}>
+              {busy === 'checking' ? (zh ? '正在检查…' : 'Checking…') : zh ? '检查' : 'Check'}
+            </button>
+          </form>
+        )}
+
+        {queue.length > 1 && (
+          <div className="xs-chip-row" aria-label={zh ? '这次拖进来的文件' : 'Dropped files'}>
+            {queue.map((path) => (
+              <button
+                key={path}
+                type="button"
+                className="xs-btn xs-btn--outline xs-btn--sm"
+                aria-pressed={path === sourcePath}
+                disabled={Boolean(busy)}
+                onClick={() => void inspect(path)}
+              >
+                {fileName(path)}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {current && (
+          <>
+            {(current.warnings.length > 0 || current.conflicts.length > 0 || (onlyCatalog && !includeCatalog)) && (
+              <ul className="xs-note xs-import-notes">
+                {onlyCatalog && !includeCatalog && (
+                  <li>{zh ? '这个包里只有 catalog.bundle，要勾上下面那一项才能装。' : 'This package only contains catalog.bundle; tick the option below to install it.'}</li>
+                )}
+                {current.conflicts.map((conflict) => (
+                  <li key={`c-${conflict}`}>{conflict}</li>
+                ))}
+                {current.warnings.map((warning) => (
+                  <li key={`w-${warning}`}>{warning}</li>
+                ))}
+              </ul>
+            )}
+
+            {current.hasCatalogBundle && (
+              <label className="xs-check">
+                <input
+                  type="checkbox"
+                  checked={includeCatalog}
+                  disabled={Boolean(busy) || blocked || current.alreadyInstalled}
+                  onChange={(event) => setIncludeCatalog(event.target.checked)}
+                />
+                <span>
+                  {zh
+                    ? '连 catalog.bundle 也一起换。有风险：它和游戏版本对不上时，游戏会白屏或闪退。拿不准就别勾。'
+                    : 'Also replace catalog.bundle. Risky: if it does not match the game version the game may show a white screen or crash. Leave it off if unsure.'}
+                </span>
+              </label>
+            )}
+
+            {current.matchedFiles.length > 0 && (
+              <details className="xs-set-history" open={current.matchedFiles.length <= 6}>
+                <summary>{zh ? `会改的文件（${current.matchedFiles.length} 个）` : `Files it changes (${current.matchedFiles.length})`}</summary>
+                <ul className="xs-rows xs-file-rows">
+                  {current.matchedFiles.map((file) => (
+                    <li key={`${file.sourceEntry}->${file.targetRel}`}>
+                      <span className="xs-file-path">{file.targetRel}</span>
+                      <span className="xs-record-meta xs-muted">
+                        <span className={`xs-tag${file.isCatalog || file.conflictWith ? '' : ' xs-tag--plain'}`}>{label(TARGET_KIND, file.targetKind, zh)}</span>
+                        <span>{formatModBytes(file.size)}</span>
+                        <span>{zh ? `来自 ${file.sourceEntry}` : `from ${file.sourceEntry}`}</span>
+                        {file.alreadySame && <span>{zh ? '和游戏里现在的一样' : 'same as the current file'}</span>}
+                        {file.conflictWith && <span className="xs-update-warn">{zh ? `和“${file.conflictWith}”抢同一个文件` : `conflicts with ${file.conflictWith}`}</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+
+            {current.unmatchedFiles.length > 0 && (
+              <details className="xs-set-history">
+                <summary>{zh ? `用不上、会跳过的文件（${current.unmatchedFiles.length} 个）` : `Files that are skipped (${current.unmatchedFiles.length})`}</summary>
+                <ul className="xs-rows xs-file-rows">
+                  {current.unmatchedFiles.map((file) => (
+                    <li key={file.sourceEntry}>
+                      <span className="xs-file-path">{file.sourceEntry}</span>
+                      <span className="xs-record-meta xs-muted">
+                        <span>{formatModBytes(file.size)}</span>
+                        <span>{file.reason}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+
+            {(current.previewFiles.length > 0 || current.docFiles.length > 0) && (
+              <p className="xs-muted xs-small">
+                {current.previewFiles.length > 0 && (zh ? `包里带的预览图：${current.previewFiles.join('、')}（只是给你看的，不会放进游戏）。` : `Previews in the package: ${current.previewFiles.join(', ')} (not copied into the game). `)}
+                {current.docFiles.length > 0 && (zh ? `带的说明：${current.docFiles.join('、')}。` : `Docs: ${current.docFiles.join(', ')}.`)}
+              </p>
+            )}
+          </>
+        )}
+
+        {desktop && installationId && <OtherFiles key={installationId} installationId={installationId} zh={zh} blocked={blocked} onChanged={mods.reload} />}
+      </div>
+    </div>
+  );
+}
+
+interface LibraryFile {
+  target: string;
+  assets: string[];
+  size: number;
+}
+interface LibraryEntry {
+  id: string;
+  name: string;
+  author: string;
+  archive: string;
+  files: LibraryFile[];
+  unmappedCount: number;
+  conflicts: string[];
+  status: string;
+  canInstall: boolean;
+  canRestore: boolean;
+}
+interface Finding {
+  name: string;
+  path: string;
+  sha256: string;
+  level: string;
+  description: string;
+}
+interface ModReport {
+  gamePath: string;
+  libraryPath: string | null;
+  compatible: boolean;
+  findings: Finding[];
+  library: LibraryEntry[];
+  notes: string[];
+}
+
+const FINDING_LEVEL: Record<string, [string, string]> = {
+  conflict: ['会和星枢冲突', 'Conflicts with XingShu'],
+  compatible: ['认识，能一起用', 'Known and compatible'],
+  review: ['不认识，要你确认', 'Unknown, needs review'],
+};
+
+/** 游戏目录里不是星枢装的插件文件，以及电脑上配套的本地贴图模组库（有才显示）。 */
+function OtherFiles({ installationId, zh, blocked, onChanged }: { installationId: string; zh: boolean; blocked: boolean; onChanged: () => void }) {
+  const [report, setReport] = useState<ModReport | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [armed, setArmed] = useState('');
+  const [acting, setActing] = useState(false);
+  const [query, setQuery] = useState('');
+  const alive = useRef(true);
+  const ticket = useRef(0);
+
+  const load = useCallback(async () => {
+    const mine = ++ticket.current;
+    setBusy(true);
+    setError('');
+    try {
+      const next = await invoke<ModReport>('get_external_mod_report', { installationId });
+      if (mine === ticket.current && alive.current) setReport(next);
+    } catch (caught) {
+      if (mine === ticket.current && alive.current) setError(errorText(caught));
+    } finally {
+      if (mine === ticket.current && alive.current) setBusy(false);
+    }
+  }, [installationId]);
+
+  useWindowReturn(() => {
+    if (!acting && !busy) void load();
+  }, 5000);
+
+  useEffect(() => {
+    alive.current = true;
+    void load();
+    return () => {
+      alive.current = false;
+      ticket.current++;
+    };
+  }, [load]);
+
+  const act = async (item: LibraryEntry, operation: 'install' | 'restore') => {
+    const key = `${operation}:${item.id}`;
+    if (blocked || busy) return;
+    if (armed !== key) {
+      setArmed(key);
+      return;
+    }
+    setArmed('');
+    setBusy(true);
+    setActing(true);
+    setError('');
+    setNotice('');
+    try {
+      const message = await invoke<string>('external_mod_action', { installationId, itemId: item.id, action: operation });
+      onChanged();
+      if (alive.current) {
+        setNotice(message);
+        await load();
+      }
+    } catch (caught) {
+      if (alive.current) setError(errorText(caught));
+    } finally {
+      if (alive.current) {
+        setBusy(false);
+        setActing(false);
+      }
+    }
+  };
+
+  const saveReport = async () => {
+    if (blocked || busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const path = await invoke<string>('archive_external_mod_report', { installationId });
+      if (alive.current) setNotice(zh ? `检查结果和那些文件的副本已经存到：${path}。原文件没动。` : `The report and copies of those files were saved to: ${path}. The originals are untouched.`);
+    } catch (caught) {
+      if (alive.current) setError(errorText(caught));
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  };
+
+  const library = report?.library ?? [];
+  const shown = library.filter((item) => `${item.name} ${item.author} ${item.archive}`.toLowerCase().includes(query.trim().toLowerCase()));
+
+  return (
+    <section aria-labelledby="xs-import-other" data-update-busy={acting ? 'true' : undefined}>
+      <div className="xs-look-section-head">
+        <h2 className="xs-h-section" id="xs-import-other">
+          {zh ? '游戏目录里不是星枢装的东西' : 'Things in the game folder XingShu did not install'}
+        </h2>
+        <div className="xs-chip-row">
+          <button type="button" className="xs-link" disabled={busy} onClick={() => void load()}>
+            {busy ? (zh ? '正在检查…' : 'Checking…') : zh ? '重新检查' : 'Check again'}
+          </button>
+          {report && report.findings.length > 0 && (
+            <button type="button" className="xs-link" disabled={busy || blocked} onClick={() => void saveReport()}>
+              {zh ? '把结果存一份' : 'Save a copy of the report'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {error && (
+        <p className="xs-mods-error" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className="xs-note xs-look-note" role="status">
+          {notice}
+        </p>
+      )}
+
+      {!report ? (
+        <p className="xs-look-empty xs-muted">{busy ? (zh ? '正在核对游戏目录里的文件…' : 'Checking files in the game folder…') : zh ? '还没检查完。' : 'Not checked yet.'}</p>
+      ) : report.findings.length === 0 ? (
+        <p className="xs-look-empty xs-muted">
+          {zh ? '没有发现别的插件或加载器文件。（手动替换过的贴图这里看不出来。）' : 'No other plugin or loader files were found. (Manually replaced textures are not detected here.)'}
+        </p>
+      ) : (
+        <ul className="xs-rows">
+          {report.findings.map((finding) => (
+            <li className="xs-row xs-set-row" key={finding.path} title={`SHA-256 ${finding.sha256}`}>
+              <span className={`xs-tile${finding.level === 'compatible' ? '' : ' xs-tile--warn'}`} aria-hidden="true">
+                {finding.level === 'compatible' ? '✓' : finding.level === 'conflict' ? '!' : '?'}
+              </span>
+              <div className="xs-row-main">
+                <span className="xs-row-title">{finding.name}</span>
+                <span className="xs-row-note">{finding.description}</span>
+                <span className="xs-row-note">{finding.path}</span>
+              </div>
+              <span className={`xs-tag${finding.level === 'compatible' ? ' xs-tag--plain' : ''}`}>{label(FINDING_LEVEL, finding.level, zh)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {library.length > 0 && (
+        <>
+          <div className="xs-look-section-head xs-import-library-head">
+            <h2 className="xs-h-section">{zh ? `本地贴图模组库（${library.length} 个）` : `Local texture mod library (${library.length})`}</h2>
+            {library.length > 8 && (
+              <input
+                className="xs-input xs-import-search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                aria-label={zh ? '在模组库里找' : 'Search the library'}
+                placeholder={zh ? '找模组或作者' : 'Find a mod or author'}
+              />
+            )}
+          </div>
+          <p className="xs-muted xs-small">
+            {report?.libraryPath
+              ? zh ? `文件在 ${report.libraryPath}。启用前请先正常退出游戏。` : `Files are in ${report.libraryPath}. Quit the game before enabling one.`
+              : zh ? '没找到配套的 ModLibrary 文件夹，所以只能看、不能启用。' : 'The companion ModLibrary folder was not found, so entries can be viewed but not enabled.'}
+          </p>
+          <ul className="xs-rows">
+            {shown.map((item) => (
+              <li className="xs-row xs-set-row" key={item.id}>
+                <span className="xs-tile" aria-hidden="true">
+                  {item.name.slice(0, 1).toUpperCase()}
+                </span>
+                <div className="xs-row-main">
+                  <span className="xs-row-title">{item.name}</span>
+                  <span className="xs-row-note">
+                    {zh ? `作者 ${item.author}，${item.files.length} 张贴图` : `By ${item.author}, ${item.files.length} textures`}
+                    {item.unmappedCount > 0 ? (zh ? `，另有 ${item.unmappedCount} 个文件（模型、语音）现在装不了` : `, ${item.unmappedCount} other files (models, voice) cannot be installed yet`) : ''}
+                    {zh ? `。${item.status}` : `. ${item.status}`}
+                  </span>
+                  {item.conflicts.length > 0 && (
+                    <span className="xs-row-note xs-update-warn">
+                      {zh ? `不能和这些同时启用：${item.conflicts.join('、')}` : `Cannot be enabled together with: ${item.conflicts.join(', ')}`}
+                    </span>
+                  )}
+                </div>
+                <div className="xs-set-side">
+                  {item.canRestore && (
+                    <button
+                      type="button"
+                      className="xs-btn xs-btn--outline xs-btn--sm"
+                      disabled={busy || blocked}
+                      onClick={() => void act(item, 'restore')}
+                      onBlur={() => setArmed((value) => (value === `restore:${item.id}` ? '' : value))}
+                    >
+                      {armed === `restore:${item.id}` ? (zh ? '再点一次，换回原来的贴图' : 'Click again to restore') : zh ? '还原' : 'Restore'}
+                    </button>
+                  )}
+                  {item.canInstall && (
+                    <button
+                      type="button"
+                      className="xs-btn xs-btn--outline xs-btn--sm"
+                      disabled={busy || blocked}
+                      onClick={() => void act(item, 'install')}
+                      onBlur={() => setArmed((value) => (value === `install:${item.id}` ? '' : value))}
+                    >
+                      {armed === `install:${item.id}`
+                        ? zh ? `再点一次，备份并换掉 ${item.files.length} 张贴图` : `Click again to back up and replace ${item.files.length} textures`
+                        : zh ? '启用' : 'Enable'}
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          {shown.length === 0 && <p className="xs-look-empty xs-muted">{zh ? '没有找到。' : 'Nothing matches.'}</p>}
+        </>
+      )}
+
+      {report && report.notes.length > 0 && (
+        <details className="xs-set-history">
+          <summary>{zh ? '关于适配和备份的说明' : 'Notes on compatibility and backups'}</summary>
+          {report.notes.map((note) => (
+            <p className="xs-set-line" key={note}>
+              {note}
+            </p>
+          ))}
+        </details>
+      )}
+    </section>
+  );
+}

@@ -16,12 +16,10 @@ import { PackagesPage } from '../pages/packages/PackagesPage';
 import { SpectatorPage } from '../pages/spectator/SpectatorPage';
 import { BridgePage } from '../pages/bridge/BridgePage';
 import { RoomLobbyPage } from '../pages/room/RoomLobbyPage';
-import { TransactionsPage } from '../pages/maintenance/TransactionsPage';
-import { BackupsPage } from '../pages/maintenance/BackupsPage';
-import { DiagnosticsPage } from '../pages/diagnostics/DiagnosticsPage';
-import { SettingsPage } from '../pages/settings/SettingsPage';
-import { LauncherHome } from '../pages/launcher/LauncherHome';
-import { LauncherTools, LauncherMods } from '../pages/launcher/LauncherCatalog';
+import { SettingsPage } from '../xs/launcher/SettingsPage';
+import { HomePage } from '../xs/launcher/HomePage';
+import { ModsPage as LauncherModsPage } from '../xs/launcher/ModsPage';
+import { ToolsPage as LauncherToolsPage } from '../xs/launcher/IndexPages';
 import { ModrinthAuthorPage } from '../pages/workshop-web/ModrinthAuthorPage';
 import { ModrinthAdminPage } from '../pages/workshop-web/ModrinthAdminPage';
 import { ModrinthProjectDetailPage } from '../pages/workshop-web/ModrinthProjectDetailPage';
@@ -62,10 +60,10 @@ export const router = createBrowserRouter([
       },
       {
         path: 'dashboard',
-        element: isTauriRuntime() ? <LauncherHome /> : <AtelierHomePage />,
+        element: isTauriRuntime() ? <HomePage /> : <AtelierHomePage />,
       },
-      { path: 'tools', element: desktopOnly(<LauncherTools />) },
-      { path: 'extensions/launcher', element: desktopOnly(<LauncherMods />) },
+      { path: 'tools', element: desktopOnly(<LauncherToolsPage />) },
+      { path: 'extensions/launcher', element: desktopOnly(<LauncherModsPage />) },
       {
         path: 'player/card',
         lazy: async () => {
@@ -258,15 +256,15 @@ export const router = createBrowserRouter([
       // Maintenance & System (Desktop)
       {
         path: 'maintenance/transactions',
-        element: desktopOnly(<TransactionsPage />),
+        element: <Navigate to="/extensions/mods" replace />,
       },
       {
         path: 'maintenance/backups',
-        element: desktopOnly(<BackupsPage />),
+        element: <Navigate to="/extensions/mods" replace />,
       },
       {
         path: 'diagnostics',
-        element: desktopOnly(<DiagnosticsPage />),
+        element: <Navigate to="/extensions/mods" replace />,
       },
       {
         path: 'settings',

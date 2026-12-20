@@ -54,7 +54,7 @@ if (typeof window !== 'undefined' && isTauriRuntime()) {
 }
 
 function canInterrupt(onExit: boolean): boolean {
-  if (document.querySelector('[data-update-draft], [data-update-busy="true"], [aria-busy="true"], dialog[open], [role="dialog"]:not(.xingshu-update-modal-backdrop)')) return false;
+  if (document.querySelector('[data-update-draft], [data-update-busy="true"], [aria-busy="true"], dialog[open], [role="dialog"]:not([data-update-dialog])')) return false;
   if (onExit) return true;
   return !document.hidden && document.hasFocus() && Date.now() - lastInteraction >= 15000
     && !document.activeElement?.matches('input, textarea, select, [contenteditable="true"]');

@@ -6,12 +6,11 @@ import { isTauriRuntime } from '../shared/runtime';
 import { CloudLoginCard } from '../pages/account/CloudLoginCard';
 import { openPlatformAuthModal, usePlatformAccount } from '../shared/platformAccountClient';
 import { PlatformAccountPage } from '../pages/account/PlatformAccountPage';
-import { LauncherHome } from '../pages/launcher/LauncherHome';
-import { LauncherMods, LauncherTools } from '../pages/launcher/LauncherCatalog';
-import { SettingsPage } from '../pages/settings/SettingsPage';
-import { RuntimeDiagnosticsPanel } from '../pages/runtime/RuntimePage';
-import { TransactionsPage } from '../pages/maintenance/TransactionsPage';
-import { BackupsPage } from '../pages/maintenance/BackupsPage';
+import { HomePage } from '../xs/launcher/HomePage';
+import { ModsPage } from '../xs/launcher/ModsPage';
+import { DataPage, ToolsPage } from '../xs/launcher/IndexPages';
+import { ImportModsPage } from '../xs/launcher/ImportPage';
+import { SettingsPage } from '../xs/launcher/SettingsPage';
 import { DesktopLayout } from './layout/Layout';
 import '../App.css';
 import '../pages/player/library.css';
@@ -126,10 +125,13 @@ const router = isModulePanel ? null : createBrowserRouter([{
   element: <LauncherLayout />,
   children: [
     { index: true, element: <Navigate to="/dashboard" replace /> },
-    { path: 'dashboard', element: <LauncherHome /> },
-    { path: 'customize', lazy: async () => ({ Component: (await import('../pages/customize/CustomizePage')).CustomizePage }) },
-    { path: 'extensions/launcher', element: <LauncherMods /> },
-    { path: 'extensions/mods', element: <Navigate to="/extensions/launcher?section=inspect" replace /> },
+    { path: 'dashboard', element: <HomePage /> },
+    { path: 'customize', lazy: async () => ({ Component: (await import('../xs/launcher/GameLookPage')).GameLookPage }) },
+    { path: 'extensions/launcher', element: <ModsPage /> },
+    { path: 'extensions/import', element: <ImportModsPage /> },
+    { path: 'extensions/mods', element: <Navigate to="/extensions/import" replace /> },
+    { path: 'extensions/android', lazy: async () => ({ Component: (await import('../xs/launcher/AndroidModsPage')).AndroidModsPage }) },
+    { path: 'data', element: <DataPage /> },
     { path: 'player/accounts', element: <LauncherAccount /> },
     { path: 'account', element: <LauncherAccount /> },
     { path: 'platform-account', element: <PlatformAccountPage /> },
@@ -147,20 +149,8 @@ const router = isModulePanel ? null : createBrowserRouter([{
         };
       },
     },
-    {
-      path: 'mod/:modId',
-      lazy: async () => {
-        const { ModrinthProjectDetailPage } = await import('../pages/workshop-web/ModrinthProjectDetailPage');
-        return {
-          Component: () => (
-            <div className="mr-web-root" style={{ minHeight: 'auto', borderRadius: 14 }}>
-              <ModrinthProjectDetailPage />
-            </div>
-          ),
-        };
-      },
-    },
-    { path: 'tools', element: <LauncherTools /> },
+    { path: 'mod/:modId', lazy: async () => ({ Component: (await import('../xs/launcher/ModPage')).ModPage }) },
+    { path: 'tools', element: <ToolsPage /> },
     { path: 'tools/plugin-guide', lazy: async () => ({ Component: (await import('../pages/tools/PluginSdkGuidePage')).PluginSdkGuidePage }) },
     { path: 'player/replay', lazy: async () => ({ Component: (await import('../pages/player/ReplayAnalyzerPage')).ReplayAnalyzerPage }) },
     { path: 'player/profile', lazy: async () => ({ Component: (await import('../pages/player/ProfilePage')).ProfilePage }) },
@@ -172,10 +162,10 @@ const router = isModulePanel ? null : createBrowserRouter([{
     { path: 'spectator', lazy: async () => ({ Component: (await import('../pages/spectator/SpectatorPage')).SpectatorPage }) },
     { path: 'bridge', lazy: async () => ({ Component: (await import('../pages/bridge/BridgePage')).BridgePage }) },
     { path: 'room', lazy: async () => ({ Component: (await import('../pages/room/RoomLobbyPage')).RoomLobbyPage }) },
-    { path: 'diagnostics', element: <RuntimeDiagnosticsPanel /> },
+    { path: 'diagnostics', lazy: async () => ({ Component: (await import('../xs/launcher/DiagnosticsPage')).DiagnosticsPage }) },
     { path: 'extensions/packages', lazy: async () => ({ Component: (await import('../pages/packages/PackagesPage')).PackagesPage }) },
-    { path: 'maintenance/transactions', element: <TransactionsPage /> },
-    { path: 'maintenance/backups', element: <BackupsPage /> },
+    { path: 'maintenance/transactions', lazy: async () => ({ Component: (await import('../xs/launcher/RecordsPages')).InstallHistoryPage }) },
+    { path: 'maintenance/backups', lazy: async () => ({ Component: (await import('../xs/launcher/RecordsPages')).BackupsPage }) },
     { path: 'settings', element: <SettingsPage /> },
     { path: '*', element: <Navigate to="/dashboard" replace /> },
   ],
