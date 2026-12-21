@@ -213,6 +213,8 @@ export function ImportModsPage() {
               : current
                 ? current.alreadyInstalled
                   ? zh ? `“${name}”已经装过了。` : `${name} is already installed.`
+                  : current.canInstall && installable > 0 && optionalPending
+                    ? zh ? `“${name}”能装，但有 ${current.unmatchedFiles.length} 个可选文件没找到，要你先点头。` : `${name} can be installed, but ${current.unmatchedFiles.length} optional file${current.unmatchedFiles.length > 1 ? 's were' : ' was'} not found. Confirm below first.`
                   : current.canInstall && installable > 0
                     ? zh ? `“${name}”可以装，会换掉游戏里 ${installable} 个文件。` : `${name} can be installed. It replaces ${installable} game file${installable > 1 ? 's' : ''}.`
                     : zh ? `“${name}”现在装不了。` : `${name} cannot be installed right now.`

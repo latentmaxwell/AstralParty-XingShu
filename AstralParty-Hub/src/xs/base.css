@@ -50,14 +50,53 @@
   cursor: default;
 }
 
+/* Pages let you select their text, but clicking a control twice must never highlight its label. */
+:where(.xs-root, .xs-portal) :where(button, summary, select, label, [role='button'], [role='switch'], [role='tab'], .xs-btn) {
+  user-select: none;
+}
+
 :where(.xs-root, .xs-portal) :where(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--xs-pink-text);
   outline-offset: 2px;
 }
 
+/* Selected text gets a wash of the yellow and keeps its own colour, so it reads the same on paper and at night.
+   Written with real specificity on purpose: the old style sheets still loaded beside this one set a cream bar. */
+.xs-root ::selection,
+.xs-portal ::selection {
+  background: color-mix(in srgb, var(--xs-yellow) 38%, transparent);
+  color: currentColor;
+}
+
+/* Headings break into even lines; paragraphs avoid a lone last character. */
+:where(.xs-root, .xs-portal) :where(h1, h2, h3) {
+  text-wrap: balance;
+}
+
+:where(.xs-root, .xs-portal) :where(p) {
+  text-wrap: pretty;
+}
+
 .xs-serif {
   font-family: var(--xs-font-serif);
   font-weight: 900;
+}
+
+/* Keeps a label the same width whether it is bold (current) or not, so neighbours never shift. */
+.xs-hold {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.xs-hold::after {
+  content: attr(data-label);
+  height: 0;
+  overflow: hidden;
+  font-weight: 700;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
 }
 
 /* -- Type ------------------------------------------------------------------ */
@@ -114,12 +153,30 @@
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
-  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+  transition:
+    background-color var(--xs-fast) ease,
+    color var(--xs-fast) ease,
+    border-color var(--xs-fast) ease,
+    transform 80ms ease;
+}
+
+/* Every button gives a little under the pointer. */
+.xs-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.xs-btn[aria-busy='true'] {
+  cursor: progress;
 }
 
 .xs-btn--primary {
   background: var(--xs-primary-bg);
   color: var(--xs-primary-fg);
+}
+
+.xs-btn--primary:hover:not(:disabled),
+.xs-btn--outline[aria-pressed='true']:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--xs-primary-bg) 86%, var(--xs-bg));
 }
 
 .xs-btn--outline {
@@ -131,10 +188,19 @@
   background: var(--xs-hover);
 }
 
+.xs-btn--outline:active:not(:disabled),
+.xs-btn--quiet:active:not(:disabled) {
+  background: var(--xs-press);
+}
+
 .xs-btn--outline[aria-pressed='true'] {
   background: var(--xs-primary-bg);
   border-color: var(--xs-primary-bg);
   color: var(--xs-primary-fg);
+}
+
+.xs-btn--outline[aria-pressed='true']:hover:not(:disabled) {
+  border-color: transparent;
 }
 
 .xs-btn--quiet {
@@ -160,8 +226,23 @@
   gap: 10px;
 }
 
+.xs-btn--launch:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--xs-yellow) 86%, var(--xs-on-raised));
+}
+
+.xs-btn--launch:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
 .xs-btn:disabled {
   opacity: 0.55;
+}
+
+/* A switched-off main action reads as "not yet", not as a washed-out version of itself. */
+.xs-btn--primary:disabled {
+  opacity: 1;
+  background: var(--xs-tile);
+  color: var(--xs-text-3);
 }
 
 .xs-btn--launch:disabled {
@@ -177,6 +258,7 @@
   padding: 6px 0;
   background: none;
   border: 0;
+  transition: color var(--xs-fast) ease;
 }
 
 .xs-link:hover {
@@ -236,6 +318,14 @@
   transition: background-color 140ms ease;
 }
 
+.xs-switch:hover:not(:disabled) .xs-switch-track {
+  background: color-mix(in srgb, var(--xs-switch-off) 72%, var(--xs-text));
+}
+
+.xs-switch[aria-checked='true']:hover:not(:disabled) .xs-switch-track {
+  background: color-mix(in srgb, var(--xs-switch-on) 88%, var(--xs-bg));
+}
+
 .xs-switch-track::after {
   content: '';
   position: absolute;
@@ -245,7 +335,19 @@
   height: 18px;
   border-radius: 5px;
   background: var(--xs-switch-knob-off);
-  transition: transform 140ms ease, background-color 140ms ease;
+  transition:
+    transform 160ms var(--xs-ease),
+    width 160ms var(--xs-ease),
+    background-color 140ms ease;
+}
+
+/* While held, the knob stretches toward where it is about to go. */
+.xs-switch:active:not(:disabled) .xs-switch-track::after {
+  width: 23px;
+}
+
+.xs-switch[aria-checked='true']:active:not(:disabled) .xs-switch-track::after {
+  transform: translateX(13px);
 }
 
 .xs-switch[aria-checked='true'] .xs-switch-track {
@@ -271,6 +373,7 @@
   font-family: var(--xs-font-serif);
   font-size: 18px;
   font-weight: 900;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
 .xs-tile--on {
@@ -309,6 +412,20 @@
   background: var(--xs-surface);
   color: var(--xs-text);
   font-size: 14px;
+  transition: border-color var(--xs-fast) ease;
+}
+
+.xs-input:hover:not(:disabled),
+.xs-select:hover:not(:disabled),
+.xs-input:focus-visible,
+.xs-select:focus-visible {
+  border-color: var(--xs-outline-strong);
+}
+
+.xs-input:disabled,
+.xs-select:disabled {
+  border-color: var(--xs-line);
+  color: var(--xs-text-3);
 }
 
 .xs-input::placeholder {
@@ -326,7 +443,8 @@
   position: absolute;
   z-index: 60;
   padding: 12px;
-  border: 1px solid var(--xs-line);
+  /* Nothing here casts a shadow, so a floating panel is told apart by a firmer edge. */
+  border: 1px solid var(--xs-outline);
   border-radius: var(--xs-r-card);
   background: var(--xs-surface);
   color: var(--xs-text);
@@ -348,6 +466,36 @@
 
 .xs-menu-item:hover {
   background: var(--xs-hover);
+}
+
+.xs-menu-item:active {
+  background: var(--xs-press);
+}
+
+/* Popovers and dialogs arrive from where they were asked for. */
+.xs-pop {
+  transform-origin: top right;
+  animation: xs-pop-in 140ms var(--xs-ease);
+}
+
+@keyframes xs-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@keyframes xs-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes xs-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
 }
 
 /* -- Note block: things people must not miss ---------------------------------- */
@@ -374,6 +522,96 @@
 .xs-cells > span[data-on='true'] {
   border-color: var(--xs-pink);
   background: var(--xs-pink);
+}
+
+/* The one flourish: when a record arrives, its squares fill in one after another. */
+.xs-cells > span[data-on='true'] {
+  animation: xs-cell-on 280ms var(--xs-ease) backwards;
+}
+
+.xs-cells > span:nth-child(2) {
+  animation-delay: 32ms;
+}
+
+.xs-cells > span:nth-child(3) {
+  animation-delay: 64ms;
+}
+
+.xs-cells > span:nth-child(4) {
+  animation-delay: 96ms;
+}
+
+.xs-cells > span:nth-child(5) {
+  animation-delay: 128ms;
+}
+
+.xs-cells > span:nth-child(6) {
+  animation-delay: 160ms;
+}
+
+.xs-cells > span:nth-child(7) {
+  animation-delay: 192ms;
+}
+
+.xs-cells > span:nth-child(8) {
+  animation-delay: 224ms;
+}
+
+.xs-cells > span:nth-child(9) {
+  animation-delay: 256ms;
+}
+
+.xs-cells > span:nth-child(10) {
+  animation-delay: 288ms;
+}
+
+.xs-cells > span:nth-child(11) {
+  animation-delay: 320ms;
+}
+
+.xs-cells > span:nth-child(12) {
+  animation-delay: 352ms;
+}
+
+@keyframes xs-cell-on {
+  from {
+    border-color: var(--xs-outline);
+    background: transparent;
+    transform: scale(0.6);
+  }
+}
+
+/* -- Scrollbars: a thin squared thumb, no arrows ------------------------------- */
+:where(.xs-root, .xs-portal) *::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+
+:where(.xs-root, .xs-portal) *::-webkit-scrollbar-track,
+:where(.xs-root, .xs-portal) *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+:where(.xs-root, .xs-portal) *::-webkit-scrollbar-button {
+  display: none;
+}
+
+:where(.xs-root, .xs-portal) *::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background-color: color-mix(in srgb, var(--xs-outline) 55%, transparent);
+  background-clip: padding-box;
+}
+
+:where(.xs-root, .xs-portal) *::-webkit-scrollbar-thumb:hover {
+  background-color: var(--xs-outline);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  :where(.xs-root, .xs-portal) * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--xs-outline) transparent;
+  }
 }
 
 .xs-sr {

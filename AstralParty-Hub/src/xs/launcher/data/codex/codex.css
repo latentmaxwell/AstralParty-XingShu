@@ -255,7 +255,6 @@ button.xs-codex-card:hover > .xs-codex-thumb {
   padding-top: 20px;
   padding-bottom: 24px;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 
 .xs-codex-side > .xs-link {

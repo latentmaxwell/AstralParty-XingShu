@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 /**
  * 设置类页面共用的几种行：带开关的一行、几选一、滑块。
@@ -126,6 +126,7 @@ export function Range({
         max={max}
         value={draft}
         disabled={disabled}
+        style={{ '--xs-range-fill': `calc(9px + (100% - 18px) * ${max > min ? (draft - min) / (max - min) : 0})` } as CSSProperties}
         onChange={(event) => {
           const next = Number(event.target.value);
           setDraft(next);

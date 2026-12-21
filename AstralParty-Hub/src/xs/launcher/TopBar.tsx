@@ -140,20 +140,22 @@ export function TopBar() {
 
   return (
     <header className="xs-topbar" data-tauri-drag-region onMouseDown={handleHeaderMouseDown}>
-      {subPage ? (
-        <div className="xs-topbar-sub">
-          <Link className="xs-back" to={subPage.backTo}>
-            <span aria-hidden="true">←</span>
-            {zh ? subPage.backZh : subPage.backEn}
-          </Link>
-          <span className="xs-topbar-title">{zh ? subPage.titleZh : subPage.titleEn}</span>
-        </div>
-      ) : (
-        <Link className="xs-wordmark" to="/dashboard" aria-label={zh ? '星枢，回到主页' : 'XingShu, back to home'}>
-          <XsMark />
-          <span>{zh ? '星枢' : 'XingShu'}</span>
+      {/* 返回键放在窗口最左上角的留白里：大家都在这儿找“返回”，而且标志和导航不用给它让位置。 */}
+      {subPage && (
+        <Link
+          className="xs-back"
+          to={subPage.backTo}
+          aria-label={zh ? subPage.backZh : subPage.backEn}
+          title={zh ? subPage.backZh : subPage.backEn}
+        >
+          <span aria-hidden="true">←</span>
         </Link>
       )}
+
+      <Link className="xs-wordmark" to="/dashboard" aria-label={zh ? '星枢，回到主页' : 'XingShu, back to home'}>
+        <XsMark />
+        <span>{zh ? '星枢' : 'XingShu'}</span>
+      </Link>
 
       <nav className="xs-nav" aria-label={zh ? '主导航' : 'Main'}>
         {NAV.map((item) => {
@@ -161,11 +163,20 @@ export function TopBar() {
           return (
             <NavLink key={item.key} to={item.to} className={`xs-nav-item${current ? ' is-current' : ''}`} aria-current={current ? 'page' : undefined}>
               {current && <span className="xs-dot" aria-hidden="true" />}
-              {zh ? item.zh : item.en}
+              <span className="xs-hold" data-label={zh ? item.zh : item.en}>
+                {zh ? item.zh : item.en}
+              </span>
             </NavLink>
           );
         })}
       </nav>
+
+      {/* 二级页面的名字跟在导航后面；返回键在窗口最左上角（见上面）。 */}
+      {subPage && (
+        <div className="xs-topbar-sub">
+          <span className="xs-topbar-title">{zh ? subPage.titleZh : subPage.titleEn}</span>
+        </div>
+      )}
 
       <div className="xs-topbar-right" data-no-drag>
         <NavLink
@@ -174,7 +185,9 @@ export function TopBar() {
           aria-current={tab === 'settings' ? 'page' : undefined}
         >
           {tab === 'settings' && <span className="xs-dot" aria-hidden="true" />}
-          {zh ? '设置' : 'Settings'}
+          <span className="xs-hold" data-label={zh ? '设置' : 'Settings'}>
+            {zh ? '设置' : 'Settings'}
+          </span>
         </NavLink>
 
         <div className="xs-pop-host" ref={accountRef}>

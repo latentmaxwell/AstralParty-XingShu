@@ -58,6 +58,18 @@
   overscroll-behavior: contain;
 }
 
+/* Changing page: the new one settles in, once. Old pages that are not rebuilt are left alone. */
+.xs-shell-content > :not(.xs-legacy) {
+  animation: xs-page-enter var(--xs-slow) var(--xs-ease);
+}
+
+@keyframes xs-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
 /* Pages not rebuilt yet keep their old markup; they only need a place to sit. */
 .xs-legacy {
   display: flex;
@@ -81,6 +93,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 8px 32px;
+  position: relative;
   height: var(--xs-topbar-h);
   padding: 0 8px 0 var(--xs-page-x);
 }
@@ -106,29 +119,73 @@
   font-weight: 900;
 }
 
+/* A sub page: a hairline, then the page's name. Brand and nav stay where they are. */
 .xs-topbar-sub {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 0;
   align-items: center;
-  gap: 16px;
+  gap: 24px;
   min-width: 0;
 }
 
-.xs-back {
-  display: inline-flex;
+.xs-topbar-sub::before {
+  content: '';
   flex: 0 0 auto;
+  width: 1px;
+  height: 20px;
+  background: var(--xs-outline);
+  opacity: 0.45;
+}
+
+/* The back key hangs in the window's top-left margin, where people look for "back";
+   nothing in the bar has to move over for it. */
+.xs-back {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--xs-text-3);
-  font-size: 14px;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--xs-r-tile);
+  background: var(--xs-tile);
+  color: var(--xs-tile-fg);
+  font-size: 16px;
+  margin-top: -18px;
+  transition: background-color var(--xs-fast) ease, color var(--xs-fast) ease;
+  animation: xs-back-in var(--xs-slow) var(--xs-ease);
+}
+
+@keyframes xs-back-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+
+/* The key looks 36px; what you can hit is 44px. */
+.xs-back::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.xs-back > span {
+  transition: transform 160ms var(--xs-ease);
 }
 
 .xs-back:hover {
-  color: var(--xs-pink-text);
+  background: var(--xs-primary-bg);
+  color: var(--xs-primary-fg);
+}
+
+.xs-back:hover > span {
+  transform: translateX(-2px);
+}
+
+.xs-back:active > span {
+  transform: translateX(-4px);
 }
 
 .xs-topbar-title {
@@ -142,22 +199,38 @@
 
 .xs-nav {
   display: flex;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 6px;
   min-width: 0;
 }
 
+/* The square dot sits in space every item already keeps, so nothing moves when the page changes. */
 .xs-nav-item {
+  position: relative;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 8px;
   height: 44px;
-  padding: 0 14px;
+  padding: 0 14px 0 26px;
   color: var(--xs-text-3);
   font-size: 15px;
   white-space: nowrap;
+  transition: color var(--xs-fast) ease;
+}
+
+.xs-nav-item > .xs-dot {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  margin-top: -4px;
+  animation: xs-dot-in 220ms var(--xs-ease);
+}
+
+@keyframes xs-dot-in {
+  from {
+    opacity: 0;
+    transform: scale(0.2) rotate(45deg);
+  }
 }
 
 .xs-nav-item:hover {
@@ -174,6 +247,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
 }
 
 .xs-pop-host {
@@ -195,8 +269,16 @@
   font-weight: 600;
 }
 
+.xs-account {
+  transition: background-color var(--xs-fast) ease;
+}
+
 .xs-account:hover {
   background: var(--xs-hover);
+}
+
+.xs-account:active {
+  background: var(--xs-press);
 }
 
 .xs-account-name {
@@ -231,7 +313,9 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px 12px 12px;
+  margin-bottom: 8px;
+  padding: 6px 12px 14px;
+  border-bottom: 1px solid var(--xs-line);
 }
 
 .xs-chip-row {
@@ -256,6 +340,7 @@
   border-radius: 10px;
   background: none;
   color: var(--xs-text-3);
+  transition: background-color var(--xs-fast) ease, color var(--xs-fast) ease;
 }
 
 .xs-window-controls > button:hover {
@@ -263,9 +348,17 @@
   color: var(--xs-text);
 }
 
+.xs-window-controls > button:active {
+  background: var(--xs-press);
+}
+
 .xs-window-controls > button.is-close:hover {
   background: var(--xs-pink);
   color: var(--xs-on-pink);
+}
+
+.xs-window-controls > button.is-close:active {
+  background: color-mix(in srgb, var(--xs-pink) 84%, var(--xs-well));
 }
 
 /* -- Launch dock --------------------------------------------------------------- */
@@ -397,6 +490,11 @@
   justify-content: center;
   padding: 24px;
   background: color-mix(in srgb, var(--xs-well) 46%, transparent);
+  animation: xs-fade-in 140ms ease-out;
+}
+
+.xs-dialog-backdrop > .xs-dialog {
+  animation: xs-rise-in var(--xs-slow) var(--xs-ease);
 }
 
 .xs-dialog {
@@ -520,10 +618,13 @@
   background: none;
   color: var(--xs-text-3);
   font-size: 15px;
+  transition: color var(--xs-fast) ease;
 }
 
 .xs-filter > .xs-dot {
-  visibility: hidden;
+  opacity: 0;
+  transform: scale(0.2) rotate(45deg);
+  transition: opacity 160ms ease, transform 220ms var(--xs-ease);
 }
 
 .xs-filter:hover {
@@ -536,7 +637,8 @@
 }
 
 .xs-filter[aria-pressed='true'] > .xs-dot {
-  visibility: visible;
+  opacity: 1;
+  transform: none;
 }
 
 .xs-mods-pop {
@@ -648,6 +750,10 @@
 .xs-mod-pick:hover .xs-row-title {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.xs-mod-pick:hover .xs-tile:not(.xs-tile--on) {
+  background: color-mix(in srgb, var(--xs-tile) 78%, var(--xs-outline));
 }
 
 .xs-mod-text {
@@ -835,18 +941,18 @@
   flex: 0 0 auto;
   color: var(--xs-text-3);
   font-size: 14px;
+  transition: transform 160ms var(--xs-ease), color var(--xs-fast) ease;
+}
+
+/* The arrow leans the way you are about to go. */
+.xs-entry:hover .xs-entry-go {
+  color: var(--xs-pink-text);
+  transform: translateX(4px);
 }
 
 .xs-mods-status > .xs-note {
   padding: 12px 16px;
   border-radius: var(--xs-r-btn-lg);
-}
-
-.xs-shell-content,
-.xs-dialog,
-.xs-mods-pop {
-  scrollbar-width: thin;
-  scrollbar-color: var(--xs-outline) transparent;
 }
 
 .xs-home-change {
@@ -911,10 +1017,69 @@
   height: 44px;
 }
 
+/* A square knob on a thin line; the part already covered is drawn as a hard stop, not a fade. */
 .xs-range > input {
   width: 200px;
   max-width: 46vw;
-  accent-color: var(--xs-primary-bg);
+  height: 44px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.xs-range > input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: var(--xs-r-dot);
+  background: linear-gradient(
+    to right,
+    var(--xs-primary-bg) var(--xs-range-fill, 0%),
+    var(--xs-outline) var(--xs-range-fill, 0%)
+  );
+}
+
+.xs-range > input::-moz-range-track {
+  height: 4px;
+  border-radius: var(--xs-r-dot);
+  background: var(--xs-outline);
+}
+
+.xs-range > input::-moz-range-progress {
+  height: 4px;
+  border-radius: var(--xs-r-dot);
+  background: var(--xs-primary-bg);
+}
+
+.xs-range > input::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--xs-primary-bg);
+  appearance: none;
+  transition: transform 120ms var(--xs-ease);
+}
+
+.xs-range > input::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--xs-primary-bg);
+}
+
+.xs-range > input:hover:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+.xs-range > input:active:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(0.94);
+}
+
+.xs-range > input:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .xs-range-value {
@@ -1115,14 +1280,48 @@
   cursor: pointer;
 }
 
+/* The box is one of the small squares; ticking it fills the square. */
 .xs-check > input {
+  display: grid;
   flex: 0 0 auto;
+  place-content: center;
   width: 20px;
   height: 20px;
   margin: 1px 0 0;
+  border: 1.5px solid var(--xs-outline);
   border-radius: var(--xs-r-cell);
-  accent-color: var(--xs-primary-bg);
+  background: var(--xs-surface);
+  appearance: none;
   cursor: pointer;
+  transition: background-color var(--xs-fast) ease, border-color var(--xs-fast) ease;
+}
+
+.xs-check > input::after {
+  content: '';
+  width: 10px;
+  height: 5px;
+  border-bottom: 2px solid var(--xs-primary-fg);
+  border-left: 2px solid var(--xs-primary-fg);
+  transform: translateY(-1px) rotate(-45deg) scale(0);
+  transition: transform 140ms var(--xs-ease);
+}
+
+.xs-check:hover > input:not(:disabled) {
+  border-color: var(--xs-outline-strong);
+}
+
+.xs-check > input:checked {
+  border-color: var(--xs-primary-bg);
+  background: var(--xs-primary-bg);
+}
+
+.xs-check > input:checked::after {
+  transform: translateY(-1px) rotate(-45deg) scale(1);
+}
+
+.xs-check > input:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .xs-update-bar {
@@ -1184,8 +1383,6 @@
   border-bottom: 1px solid var(--xs-line);
   overflow-y: auto;
   overflow-wrap: anywhere;
-  scrollbar-width: thin;
-  scrollbar-color: var(--xs-outline) transparent;
 }
 
 .xs-update-notes:focus-visible {

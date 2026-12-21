@@ -39,6 +39,7 @@
   --xs-switch-knob-on: #ffc83d;
   --xs-switch-knob-off: #ffffff;
   --xs-hover: rgba(34, 30, 46, 0.06);
+  --xs-press: rgba(34, 30, 46, 0.11);
 
   --xs-font-serif: 'Noto Serif SC Variable', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', serif;
   --xs-font-sans: 'HarmonyOS Sans SC', 'MiSans', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
@@ -51,6 +52,11 @@
   --xs-r-btn-lg: 14px;
   --xs-r-launch: 16px;
   --xs-r-card: 22px;
+
+  /* Motion: only ever an answer to something the person did. */
+  --xs-ease: cubic-bezier(0.2, 0, 0, 1);
+  --xs-fast: 120ms;
+  --xs-slow: 200ms;
 
   --xs-page-x: 56px;
   --xs-topbar-h: 72px;
@@ -83,6 +89,7 @@
   --xs-switch-knob-on: #14111c;
   --xs-switch-knob-off: #14111c;
   --xs-hover: rgba(244, 241, 249, 0.08);
+  --xs-press: rgba(244, 241, 249, 0.14);
 
   color-scheme: dark;
 }

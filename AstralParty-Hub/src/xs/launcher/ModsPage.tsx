@@ -288,7 +288,9 @@ export function ModsPage() {
           {filters.map((entry) => (
             <button key={entry.id} type="button" className="xs-filter" aria-pressed={filter === entry.id} onClick={() => setFilter(entry.id)}>
               <span className="xs-dot" aria-hidden="true" />
-              {entry.label}
+              <span className="xs-hold" data-label={entry.label}>
+                {entry.label}
+              </span>
             </button>
           ))}
         </div>

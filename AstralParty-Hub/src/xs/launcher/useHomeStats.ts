@@ -46,8 +46,9 @@ function writeCachedCareer(uid: number | null, career: Career | null) {
   }
 }
 
-function pickCareer(accounts: LibraryAccount[], uid: number | null): Career | null {
+function pickCareer(accounts: LibraryAccount[] | null | undefined, uid: number | null): Career | null {
   // 只认当前登录的游戏账号；没登录或对不上时不显示，避免把别的账号的战绩当成“我的”。
+  if (!Array.isArray(accounts)) return null;
   if (uid == null) return null;
   const chosen = accounts.find(
     // 云端资料里的玩家编号可能是字符串，统一转成字符串再比（资料页也是这么比的）。

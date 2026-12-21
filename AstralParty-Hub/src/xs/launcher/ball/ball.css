@@ -141,7 +141,6 @@ html.xingshu-module-ball #root {
   min-height: 0;
   padding: 16px 16px 0;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 
 .xs-ball-title {

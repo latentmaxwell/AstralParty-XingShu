@@ -25,7 +25,7 @@ export function MatchesPage() {
   const desktop = isTauriRuntime();
   const state = useGameLibrary();
   const account = state.account ?? null;
-  const [filter, setFilter] = useState<'all' | 'win'>('all');
+  const [filter, setFilter] = useState<'all' | 'win' | 'loss'>('all');
   const [mode, setMode] = useState('all');
   const [page, setPage] = useState(0);
   const [selection, setSelection] = useState<string | null>(null);
@@ -70,7 +70,8 @@ export function MatchesPage() {
   const selected = selection ? records?.find((match) => selectionKey(match) === selection) : undefined;
   const visible = (records || []).filter(
     (match) =>
-      (filter !== 'win' || (!issues.has(match) && matchResult(match.rank, match.mapId, gameCatalog.modes).outcome === 'win')) &&
+      // 结果对不上或看不出输赢的那几局，两边都不算。
+      (filter === 'all' || (!issues.has(match) && matchResult(match.rank, match.mapId, gameCatalog.modes).outcome === filter)) &&
       (mode === 'all' || String(match.mapId) === mode),
   );
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
@@ -106,6 +107,7 @@ export function MatchesPage() {
                 options={[
                   ['all', zh ? '全部' : 'All'],
                   ['win', zh ? '只看赢的' : 'Wins only'],
+                  ['loss', zh ? '只看输的' : 'Losses only'],
                 ]}
                 onChange={(next) => {
                   setFilter(next);
