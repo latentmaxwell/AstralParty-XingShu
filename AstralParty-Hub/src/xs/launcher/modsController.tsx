@@ -94,6 +94,8 @@ export interface ModItem {
   canRemove: boolean;
   canInstall: boolean;
   hasUpdate: boolean;
+  /** 游戏更新后资源清单变了，这个模组要重新检查、重新装才能用。为空就是不用。 */
+  adaptation?: string;
   /** 要装了星枢插件，游戏里才生效。 */
   needsCore: boolean;
   /** 能不能在游戏里的悬浮球调设置。 */
@@ -125,6 +127,8 @@ export interface ModsController {
   workshopError: string;
   enabledCount: number;
   updatableCount: number;
+  /** 游戏更新后要重新适配的模组有几个。 */
+  adaptCount: number;
   /** 有打开的模组需要星枢插件，但插件还没装。 */
   enabledNeedCore: boolean;
   pendingKey: string;
@@ -457,6 +461,7 @@ function useModsState(): ModsController {
         canRemove: ready && Boolean(local?.canRestore),
         canInstall: ready && !installed && Boolean(remote?.downloadable && remote.downloadUrl?.startsWith('/api/workshop/')),
         hasUpdate: update.hasUpdate,
+        adaptation: update.needsAdaptation ? update.adaptationReason || (zh ? '游戏更新后资源变了，这个模组要重新装一次。' : 'Game resources changed; reinstall this mod.') : undefined,
         needsCore: Boolean(remote?.containsCode || remote?.installKind === 'xspkg'),
         hasInGameSettings: false,
         workshopId: remote ? id : undefined,
@@ -486,6 +491,7 @@ function useModsState(): ModsController {
         canRemove: true,
         canInstall: false,
         hasUpdate: false,
+        adaptation: record.needsAdaptation && record.phase !== 'restored' ? record.adaptationReason || (zh ? '游戏更新后资源变了，请把这个模组的文件重新导入一次。' : 'Game resources changed; import this mod again.') : undefined,
         needsCore: record.sourceKind === 'xspkg',
         hasInGameSettings: false,
         droppedRecord: record,
@@ -498,6 +504,7 @@ function useModsState(): ModsController {
   const workshop = useMemo(() => items.filter((item) => item.source === 'community' && item.workshopId), [items]);
   const enabledCount = useMemo(() => mine.filter((item) => item.enabled).length, [mine]);
   const updatableCount = useMemo(() => mine.filter((item) => item.hasUpdate).length, [mine]);
+  const adaptCount = useMemo(() => mine.filter((item) => item.adaptation).length, [mine]);
   const enabledNeedCore = !hasPlugin && mine.some((item) => item.enabled && item.needsCore);
 
   // -- 动作 ----------------------------------------------------------------
@@ -800,6 +807,7 @@ function useModsState(): ModsController {
     workshopError,
     enabledCount,
     updatableCount,
+    adaptCount,
     enabledNeedCore,
     pendingKey,
     progress,

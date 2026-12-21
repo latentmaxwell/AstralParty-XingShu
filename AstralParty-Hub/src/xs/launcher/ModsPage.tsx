@@ -356,8 +356,9 @@ export function ModsPage() {
                       <span className="xs-row-title">{item.name}</span>
                       {tag && <span className="xs-tag">{tag}</span>}
                       {item.hasUpdate && <span className="xs-tag">{zh ? '有新版本' : 'Update'}</span>}
+                      {item.adaptation && <span className="xs-tag">{zh ? '要重新适配' : 'Needs re-adapting'}</span>}
                     </span>
-                    <span className="xs-mod-brief">{mods.pendingKey === item.key ? (zh ? '正在处理…' : 'Working…') : item.brief}</span>
+                    <span className="xs-mod-brief">{mods.pendingKey === item.key ? (zh ? '正在处理…' : 'Working…') : item.adaptation || item.brief}</span>
                   </span>
                 </button>
                 {inWorkshop ? (
@@ -431,6 +432,11 @@ export function ModsPage() {
               </span>
             </div>
             <p className="xs-mod-desc">{selected.brief}</p>
+            {selected.adaptation && (
+              <p className="xs-mod-desc xs-mod-hint" role="status">
+                {zh ? `要重新适配：${selected.adaptation}` : `Needs re-adapting: ${selected.adaptation}`}
+              </p>
+            )}
             {selected.hasInGameSettings && (
               <p className="xs-mod-desc xs-mod-hint">
                 {zh ? `想调设置：进游戏点悬浮球，在功能中心找“${selected.name}”。` : `To adjust it: open the floating ball in game and find “${selected.name}”.`}

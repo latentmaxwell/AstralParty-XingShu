@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,9 @@ from community_sdk.workspace import publish
 
 class CommunityTests(unittest.TestCase):
     def setUp(self):
+        profile = patch.dict(os.environ, XINGSHU_SDK_NO_PROFILE="1")
+        profile.start()
+        self.addCleanup(profile.stop)
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
@@ -90,6 +94,78 @@ class CommunityTests(unittest.TestCase):
             publish(two, dest)
         self.assertEqual(dest.read_bytes(), one.read_bytes())
 
+    def test_release_can_reuse_only_identical_contents_and_metadata(self):
+        source = self.root / "source.zip"
+        assets = {"assets/notes.txt": b"notes" * 2048}
+        write_package(source, self.m, b"MZ" + b"abc" * 2048, assets)
+        m, files, _ = inputs(self.p)
+        actual = cli.release_path(self.p, m)
+        actual.parent.mkdir()
+        for change in ("compression", "dll", "asset", "manifest", "comment", "suffix", "permissions",
+                       "order", "local_date", "reserved", "volume", "disk_count", "padded_stream"):
+            with self.subTest(change=change), tempfile.TemporaryDirectory(dir=self.root) as tmp:
+                rebuilt = Path(tmp) / "plugin.zip"
+                rebuilt.write_bytes(source.read_bytes())
+                with zipfile.ZipFile(rebuilt) as src, zipfile.ZipFile(actual, "w") as dst:
+                    entries = src.infolist()
+                    if change == "order":
+                        entries.reverse()
+                    for entry in entries:
+                        data = src.read(entry)
+                        if change == "manifest" and entry.filename.endswith("plugin.json"):
+                            data += b" "
+                        if change == "asset" and entry.filename.endswith("notes.txt"):
+                            data += b"x"
+                        if change == "permissions":
+                            entry.external_attr = 0o100755 << 16
+                        dst.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=0)
+                    if change == "comment":
+                        dst.comment = b"unexpected"
+                if change == "suffix":
+                    with actual.open("ab") as stream:
+                        stream.write(b"unexpected")
+                if change in ("local_date", "reserved", "volume", "disk_count"):
+                    raw = bytearray(actual.read_bytes())
+                    central = raw.index(b"PK\x01\x02")
+                    end = raw.rindex(b"PK\x05\x06")
+                    # These fields can disagree with the logical entries returned by ZipFile.
+                    offset = {"local_date": 12, "reserved": central + 7, "volume": central + 34,
+                              "disk_count": end + 8}[change]
+                    raw[offset] ^= 1
+                    actual.write_bytes(raw)
+                if change == "padded_stream":
+                    # Append one byte inside the last compressed entry, keeping
+                    # the declared lengths and central directory offset in sync.
+                    raw = bytearray(actual.read_bytes())
+                    central = raw.index(b"PK\x01\x02")
+                    with zipfile.ZipFile(actual) as z:
+                        last = z.infolist()[-1]
+                    struct.pack_into("<I", raw, last.header_offset + 18, last.compress_size + 1)
+                    struct.pack_into("<I", raw, raw.rindex(b"PK\x01\x02") + 20, last.compress_size + 1)
+                    struct.pack_into("<I", raw, raw.rindex(b"PK\x05\x06") + 16, central + 1)
+                    raw[central:central] = b"!"
+                    actual.write_bytes(raw)
+                if change == "dll":
+                    rebuilt.unlink()
+                    write_package(rebuilt, m, b"MZdifferent", assets)
+                self.assertNotEqual(rebuilt.read_bytes(), actual.read_bytes())
+                chosen = cli.release_candidate(rebuilt, actual)
+                if change != "compression":
+                    self.assertEqual(chosen, rebuilt)
+                    with self.assertRaises(ValueError):
+                        publish(chosen, actual)
+                    continue
+                self.assertNotEqual(chosen, actual)
+                self.assertEqual(chosen.read_bytes(), actual.read_bytes())
+                self.assertEqual(cli.preflight(self.p, m, files, assets, [], compiled=chosen)["archive"]["sha256"],
+                                 sha(actual.read_bytes()))
+                # The verified copy cannot be silently replaced between staging and publication.
+                actual.write_bytes(source.read_bytes())
+                with self.assertRaises(ValueError):
+                    publish(chosen, actual)
+                with self.assertRaisesRegex(ValueError, "不一致"):
+                    cli.preflight(self.p, m, files, assets, [], compiled=chosen)
+
     def test_archive_layout_and_integrity(self):
         path = self.root / "ok.zip"
         write_package(path, self.m, b"MZ123", {"assets/image.png": b"image"})
@@ -121,7 +197,8 @@ class CommunityTests(unittest.TestCase):
             self.assertIn("XingShu-SDK/tools/xingshu_sdk.py", z.namelist())
             self.assertIn("XingShu-SDK/docs/community-sdk.md", z.namelist())
             self.assertIn("XingShu-SDK/LICENSE", z.namelist())
-            self.assertTrue(all(Path(n).suffix in ("", ".cs", ".py", ".md", ".in") for n in z.namelist()))
+            self.assertTrue(all(Path(n).suffix in ("", ".cs", ".py", ".md", ".in")
+                                or n == "XingShu-SDK/tools/community_sdk/examples/replay.json" for n in z.namelist()))
 
     def test_examples_are_complete_and_standalone(self):
         for key in cli.TEMPLATES:
@@ -158,8 +235,15 @@ class CommunityTests(unittest.TestCase):
 
         self.assertIn(cli.VERSION, standalone("--version"))
         self.assertIn("assets", standalone("examples"))
+        for action in ("studio", "console", "deploy", "replay", "design", "env"):
+            self.assertIn(action, standalone(action, "--help"))
+        self.assertEqual(json.loads(standalone("replay", "tools/community_sdk/examples/replay.json",
+                                              "--json"))["eventCount"], 6)
         standalone("new", "作品 A", "--template", "assets", "--id", "org.demo.one")
         standalone("new", "作品 B", "--id", "org.demo.two")
+        standalone("new", "作品 C", "--id", "org.demo.visual", "--template", "visual")
+        self.assertIn("一致", standalone("design", "作品 C"))
+        self.assertIn("org.demo.visual", standalone("check", "作品 C"))
         for project, pid in (("作品 A", "org.demo.one"), ("作品 B", "org.demo.two")):
             self.assertIn(pid, standalone("check", project))
             report = json.loads(standalone("preflight", project, "--json"))
@@ -358,7 +442,7 @@ class CommunityTests(unittest.TestCase):
         (self.p / "assets").mkdir()
         (self.p / "assets/中文.txt").write_text("示例", encoding="utf8")
         self.assertIn("dotnet", json.loads(run("doctor", self.p, "--json")))
-        for key in ("events", "assets", "migration", "legacy", "settings"):
+        for key in ("events", "assets", "migration", "legacy", "settings", "visual"):
             project = self.root / ("模板 " + key)
             run("new", project, "--id", "org.examples." + key, "--template", key)
             result = run("test", project)
@@ -383,8 +467,41 @@ class CommunityTests(unittest.TestCase):
             if key != "settings" and cli.framework_library():
                 run("check", project, "--compile")
                 self.assertFalse((project / "dist").exists())
+            if key == "visual":
+                from community_sdk import visual_project
+                visual_project.load(project).save(visual_project.starter(settings=True, badge=True))
+                self.assertIn("PASS org.examples.visual", run("test", project))
+                refs = os.environ.get("XINGSHU_SDK_REFS")
+                if refs and (Path(refs) / "UnityEngine.UI.dll").is_file():
+                    run("check", project, "--compile", "--refs", refs)
         trial = self.root / "第一次 使用"
         self.assertIn("PASS com.example.hello", run("demo", trial))
+        sample = cli.SDK / "examples/replay.json"
+        fixture = self.root / "事件验证"
+        run("new", fixture, "--template", "events", "--id", "org.demo.events")
+        trace = run("replay", sample, "--from-round", "2", "--run", fixture,
+                    "--events", "--expect-log", "回合 2", "--platform", "both")
+        self.assertEqual(trace.count("PASS org.demo.events"), 2)
+        self.assertEqual(trace.count("已匹配预期插件日志"), 2)
+        self.assertNotIn("[info] 回合 1", trace)
+        self.assertEqual(trace.count("· SkillUsed ·"), 2)
+        run("replay", sample, "--run", fixture, "--expect-log", "回合 12", expected=1)
+        source = fixture / "Plugin.cs"
+        original = source.read_text(encoding="utf-8")
+        source.write_text(original.replace("context.Events.RoundStarted += OnRound;", ""), encoding="utf-8")
+        self.assertIn("未验证插件是否响应", run("replay", sample, "--run", fixture))
+        trace = run("replay", sample, "--run", fixture, "--expect-log", "回合 2", expected=1)
+        self.assertIn("未收到预期插件日志", trace)
+        source.write_text(original.replace('context.LogInfo("回合 " + round);', 'context.LogError("primary");')
+                          .replace("context = null;", 'throw new System.Exception("secondary");'), encoding="utf-8")
+        trace = run("replay", sample, "--run", fixture, "--platform", "both", expected=1)
+        for detail in ("步骤 #0", "secondary", "[desktop] 失败", "[mobile] 失败"):
+            self.assertIn(detail, trace)
+        source.write_text(original.replace(
+            "context = value;", 'context = value; context.LogError("初始化失败");'), encoding="utf-8")
+        trace = run("replay", sample, "--run", fixture, "--events", expected=1)
+        self.assertIn("插件初始化时报告错误，未开始回放", trace)
+        self.assertNotIn("步骤 #", trace)
         self.assertTrue((trial / "XingShu.Plugin.csproj").is_file())
         self.assertFalse((trial / "dist/com.example.hello-1.0.0.zip").exists())
         if cli.framework_library():
@@ -409,6 +526,21 @@ class CommunityTests(unittest.TestCase):
             args = ["--refs", refs] if refs else []
             report = json.loads(run("preflight", self.p, "--compile", "--json", *args))
             self.assertEqual(report["checks"]["trialInstall"], "pass")
+            # A different DEFLATE implementation can encode an otherwise identical release.
+            previous_bytes = archive.read_bytes()
+            with zipfile.ZipFile(archive) as src:
+                contents = [(i, src.read(i)) for i in src.infolist()]
+            with zipfile.ZipFile(archive, "w") as target:
+                for entry, data in contents:
+                    target.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=0)
+            original = archive.read_bytes()
+            checked = json.loads(run("preflight", self.p, "--compile", "--json", *args))
+            self.assertEqual(checked["checks"]["trialInstall"], "pass")
+            self.assertEqual(checked["archive"]["sha256"], sha(original))
+            self.assertEqual(checked["archive"]["rebuiltSha256"], report["archive"]["sha256"])
+            self.assertIn("保留原发行包", run("pack", self.p, *args))
+            self.assertEqual(archive.read_bytes(), original)
+            archive.write_bytes(previous_bytes)
             run("dev", self.p, *args)
             self.assertTrue((self.p / "dist/dev/active.json").is_file())
             if refs:

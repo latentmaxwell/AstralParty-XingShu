@@ -59,6 +59,8 @@ export function ImportModsPage() {
   const [result, setResult] = useState<DroppedModInspectResult | null>(null);
   const [installed, setInstalled] = useState<DroppedModInstallResult | null>(null);
   const [includeCatalog, setIncludeCatalog] = useState(false);
+  /** 用户确认过“可以跳过那些没找到的可选文件”的那一次检查的编号；换了文件或重新检查后要重新确认。 */
+  const [agreedOptional, setAgreedOptional] = useState<string>();
   const [password, setPassword] = useState('');
   const [needsPassword, setNeedsPassword] = useState(false);
   const [waitingForGame, setWaitingForGame] = useState(false);
@@ -90,6 +92,7 @@ export function ImportModsPage() {
         const next = await api.inspectDroppedMod(installationId, clean, passwordOverride || undefined);
         setResult(next);
         setIncludeCatalog(false);
+        setAgreedOptional(undefined);
         setNeedsPassword(Boolean(passwordOverride));
       } catch (caught) {
         setResult(null);
@@ -148,8 +151,9 @@ export function ImportModsPage() {
     setNotice('');
     try {
       const secret = password.trim() || undefined;
-      const done = await api.installDroppedMod(installationId, current.sourcePath, includeCatalog, secret);
+      const done = await api.installDroppedMod(installationId, current.sourcePath, includeCatalog, secret, current.optionalToken);
       setInstalled(done);
+      setAgreedOptional(undefined);
       setResult(await api.inspectDroppedMod(installationId, current.sourcePath, secret));
       mods.reload();
     } catch (caught) {
@@ -189,7 +193,9 @@ export function ImportModsPage() {
 
   const installable = current ? current.matchedFiles.filter((file) => (includeCatalog || !file.isCatalog) && !file.conflictWith).length : 0;
   const onlyCatalog = current ? current.hasCatalogBundle && current.matchedFiles.every((file) => file.isCatalog) : false;
-  const canInstall = Boolean(current?.canInstall) && installable > 0 && !busy && !blocked;
+  // 有些包里标了“可选”的文件在这份游戏里找不到。要用户看过清单、点头了才跳过它们去装。
+  const optionalPending = Boolean(current?.optionalToken) && agreedOptional !== current?.optionalToken;
+  const canInstall = Boolean(current?.canInstall) && installable > 0 && !optionalPending && !busy && !blocked;
   const name = current?.displayName ?? '';
 
   const headline = !desktop
@@ -369,8 +375,24 @@ export function ImportModsPage() {
                 />
                 <span>
                   {zh
-                    ? '连 catalog.bundle 也一起换。有风险：它和游戏版本对不上时，游戏会白屏或闪退。拿不准就别勾。'
-                    : 'Also replace catalog.bundle. Risky: if it does not match the game version the game may show a white screen or crash. Leave it off if unsure.'}
+                    ? '连 catalog.bundle 也一起换。只有它和游戏现在用的那份清单内容完全一样时才换得了，不一样会被拦下。拿不准就别勾。'
+                    : 'Also replace catalog.bundle. This only goes through when it is identical to the catalog the game is using now; anything else is refused. Leave it off if unsure.'}
+                </span>
+              </label>
+            )}
+
+            {current.optionalToken && !current.alreadyInstalled && (
+              <label className="xs-check">
+                <input
+                  type="checkbox"
+                  checked={agreedOptional === current.optionalToken}
+                  disabled={Boolean(busy) || blocked}
+                  onChange={(event) => setAgreedOptional(event.target.checked ? current.optionalToken : undefined)}
+                />
+                <span>
+                  {zh
+                    ? `这个包里有 ${current.unmatchedFiles.length} 个标成“可选”的文件，在你的游戏里没找到。我看过下面的清单了，跳过它们，只装找得到的。`
+                    : `${current.unmatchedFiles.length} file${current.unmatchedFiles.length > 1 ? 's' : ''} marked optional were not found in your game. I have checked the list below; skip them and install the rest.`}
                 </span>
               </label>
             )}
@@ -396,8 +418,12 @@ export function ImportModsPage() {
             )}
 
             {current.unmatchedFiles.length > 0 && (
-              <details className="xs-set-history">
-                <summary>{zh ? `用不上、会跳过的文件（${current.unmatchedFiles.length} 个）` : `Files that are skipped (${current.unmatchedFiles.length})`}</summary>
+              <details className="xs-set-history" open={Boolean(current.optionalToken) || !current.canInstall}>
+                <summary>
+                  {current.optionalToken
+                    ? zh ? `没找到的可选文件（${current.unmatchedFiles.length} 个）` : `Optional files not found (${current.unmatchedFiles.length})`
+                    : zh ? `在你的游戏里对不上的文件（${current.unmatchedFiles.length} 个）` : `Files that do not match your game (${current.unmatchedFiles.length})`}
+                </summary>
                 <ul className="xs-rows xs-file-rows">
                   {current.unmatchedFiles.map((file) => (
                     <li key={file.sourceEntry}>

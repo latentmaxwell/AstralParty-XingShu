@@ -111,6 +111,15 @@ export function HomePage() {
       run: () => navigate('/extensions/launcher'),
     });
   }
+  if (mods.adaptCount > 0) {
+    todos.push({
+      key: 'mod-adapt',
+      title: zh ? `${mods.adaptCount} 个模组要重新适配` : `${mods.adaptCount} mods need re-adapting`,
+      note: zh ? '游戏更新后资源变了。在模组页找带“要重新适配”的那几个，看它写的原因。' : 'Game resources changed. Look for the ones tagged “Needs re-adapting” on the Mods page.',
+      action: zh ? '去模组页' : 'Open Mods',
+      run: () => navigate('/extensions/launcher'),
+    });
+  }
   if (!isLauncherPreview && update.result?.available && update.result.release) {
     todos.push({
       key: 'app-update',

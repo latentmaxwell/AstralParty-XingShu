@@ -36,7 +36,9 @@ function CopyBlock({ text, zh, example = false }: { text: string; zh: boolean; e
 
   return (
     <div className={example ? 'sdk-code is-example' : 'sdk-code'}>
-      <pre><code ref={code}>{text}</code></pre>
+      <pre><code ref={code}>{example ? text : text.split(/(--[a-z][a-z-]*)/g).map((part, index) =>
+        index % 2 ? <span className="sdk-option" key={index}>{part}</span> : part
+      )}</code></pre>
       <button type="button" onClick={copy} aria-label={`${zh ? '复制' : 'Copy'} ${example ? 'C#' : text}`}>
         {state === 'copied' ? <Check size={14} /> : <Copy size={14} />}
         <span aria-live="polite">
@@ -80,11 +82,11 @@ export function PluginSdkGuidePage({ web = false }: { web?: boolean }) {
     <div className="sdk-guide">
       <header className="sdk-intro">
         <div>
-          <div className="sdk-kicker"><Puzzle size={15} /> XingShu SDK · C#</div>
+          <div className="sdk-kicker"><Puzzle size={15} /> XingShu SDK 1.3.0 · C#</div>
           <h1>{zh ? '开发你的第一个星枢插件' : 'Build your first XingShu plugin'}</h1>
           <p>{zh
-            ? '用 HelloParty 给等待房间加一条地图提醒，先在本机试跑，再进游戏看横幅。'
-            : 'Build HelloParty, a map reminder for the waiting room. Try it offline, then check the banner in game.'}</p>
+            ? '用可视化工具给等待房间加一条提醒，或从下方的 HelloParty 示例开始写 C#。'
+            : 'Design a reminder for the waiting room or start coding with the HelloParty sample below.'}</p>
         </div>
         <div className="sdk-actions">
           {sdkArchive && (
@@ -99,13 +101,36 @@ export function PluginSdkGuidePage({ web = false }: { web?: boolean }) {
 
       <div className="sdk-columns">
         <section className="sdk-panel sdk-workflow">
-          <h2><Terminal size={18} />{zh ? '一条命令试跑' : 'Try the sample'}</h2>
+          <h2><Terminal size={18} />{zh ? '可视化入门' : 'Visual quick start'}</h2>
           <p>{zh
-            ? '安装 Python 3.10+ 和 .NET SDK 8+。解压可信的 SDK 源码包，在含有 tools 文件夹的根目录打开终端。'
-            : 'Install Python 3.10+ and .NET SDK 8+. Extract a trusted SDK archive. Open a terminal at the root, next to the tools folder.'}</p>
+            ? '解压可信的 SDK 源码包，在含 tools 文件夹的根目录打开终端。设计器需要带 Tk 的 Python 3.10+，编译和试跑插件还需要正式版 .NET SDK 8+。'
+            : 'Extract a trusted SDK archive and open a terminal next to the tools folder. The designer uses Python 3.10+ with Tk. Building and running plugins also requires a stable .NET SDK 8+.'}</p>
           {!sdkArchive && <p>{zh
             ? '开发预览或未附带 SDK 的版本请点「获取源码」，下载并解压含 tools/xingshu_sdk.py 的仓库源码。'
             : 'In development previews or builds without an SDK ZIP, use Source code. Download and extract the repository containing tools/xingshu_sdk.py.'}</p>}
+          <CopyBlock zh={zh} text={SDK_COMMANDS.openStudio} />
+          <p>{zh
+            ? '在本机开发者窗口点「开发环境」检查依赖，可自动选择 SDK 并保存本机偏好。新建和预览设计无需安装游戏。'
+            : 'Open the local developer window and check Development environment. It can select an SDK and save local preferences. You can create and preview a design without the game.'}</p>
+          <p><strong>{zh ? '新建项目向导　' : 'Project wizard · '}</strong>{zh
+            ? '填写名称和署名，核对自动生成的 ID 和目标平台。保留默认的快捷开关、房间横幅和事件规则，选好保存位置和新目录名，点「创建并设计」。'
+            : 'Enter a name and author, then check the suggested ID and target platforms. Keep the default quick toggle, room banner and event rule. Choose a new folder and start designing.'}</p>
+          <p><strong>{zh ? '界面设计　' : 'UI editor · '}</strong>{zh
+            ? '选中房间横幅，修改提示语。拖动调整控件顺序，切换手机宽度和毛玻璃查看布局示意。实际效果请在游戏里确认。'
+            : 'Select the room banner and edit its message. Drag to reorder controls and preview a phone width or glass theme. Check the final appearance in game.'}</p>
+          <p><strong>{zh ? '事件规则　' : 'Event rules · '}</strong>{zh
+            ? '将回合开始规则的轮次条件改为「等于」，比较值填 2。保持开关开启，用「试用规则」分别触发第 1 和第 2 轮，只有第 2 轮应记录日志。点「保存并生成」同步设计和源码。'
+            : 'Set the round-start condition to equal 2. Leave the switch on and try rounds 1 and 2 in the rule tester. Only round 2 should log a message. Save and generate to sync the design and source.'}</p>
+          <details>
+            <summary>{zh ? '命令行创建和检查可视化项目' : 'Create and check a visual project from the CLI'}<ChevronDown size={16} /></summary>
+            <p>{zh
+              ? '用 env 预检环境，再在新目录创建独立的 VisualNote 示例。design 核对 design.json 与 Plugin.cs 是否一致。这三步无需 Tk，不编译或运行插件。'
+              : 'Inspect the environment with env, then create VisualNote in a new folder. The design command checks that design.json and Plugin.cs agree. These steps require no Tk and do not compile or run plugins.'}</p>
+            <CopyBlock zh={zh} text={SDK_COMMANDS.environment} />
+            <CopyBlock zh={zh} text={SDK_COMMANDS.visual} />
+            <CopyBlock zh={zh} text={SDK_COMMANDS.design} />
+          </details>
+          <h3 className="sdk-steps">{zh ? '一条命令试跑 C# 示例' : 'Try the C# sample'}</h3>
           <CopyBlock zh={zh} text={SDK_COMMANDS.demo} />
           <p>{zh
             ? 'demo 在新目录 HelloParty 里建立工程并运行随包示例。具备编译引用时会把示例包放入 dist/demo。不会安装到游戏。'
@@ -185,6 +210,36 @@ export function PluginSdkGuidePage({ web = false }: { web?: boolean }) {
             <li>
               <h3>{zh ? '在 PC 游戏内临时验证' : 'Try a temporary install on PC'}</h3>
               <p>{zh
+                ? '在 SDK 根目录打开开发者窗口。选择项目和含游戏 EXE 的目录，退出游戏后点「部署并查看日志」。核对版本和文件变化后确认，工具会切到控制台。再从原启动器启动游戏。'
+                : 'Open the local developer window from the SDK root. Pick the project and the folder containing the game executable. Exit the game, choose Deploy and view logs, review the changes and confirm. Start the game from your usual launcher.'}</p>
+              <CopyBlock zh={zh} text={SDK_COMMANDS.studio} />
+              <details>
+                <summary>{zh ? '部署预览、日志与恢复' : 'Preview, logs and rollback'}<ChevronDown size={16} /></summary>
+                <p>{zh
+                  ? '窗口需要 Python 的 Tk 组件。也可在终端运行以下命令，把示例路径换成游戏目录。deploy 默认只预览，追加 --apply 才会写入。仅管理这个项目部署的开发版。'
+                  : 'The window needs Python with Tk. For terminal use, replace the example folder with the game directory. Deployment is preview-only until you add --apply. Only development copies owned by this project can be replaced.'}</p>
+                <CopyBlock zh={zh} text={SDK_COMMANDS.deployPreview} />
+                <p>{zh
+                  ? '用 console 跟随本插件日志，Ctrl+C 停止。对照磁盘版本和最近激活记录，分享前检查隐私信息。退出游戏后可恢复上版，撤回首次部署时用户配置也会移至备份目录。'
+                  : 'Use console to follow plugin logs. Press Ctrl+C to stop. Compare the disk version with the last activation and check for private data before sharing. Exit the game before restoring. Undoing the first install moves user settings to the backup too.'}</p>
+                <CopyBlock zh={zh} text={SDK_COMMANDS.console} />
+              </details>
+              <details>
+                <summary>{zh ? '用对局回放验证事件' : 'Test callbacks with a replay'}<ChevronDown size={16} /></summary>
+                <p>{zh
+                  ? '先预览随包的两轮模拟记录，也可换成原始 .rep 或星枢导出的完整分析 JSON。事件会匿名化，缺少编号的技能会跳过。原文件请放在 fixtures/ 或工程外，避免通过 assets/ 发布。'
+                  : 'Preview the two-round sample or use a local .rep or a full XingShu analysis JSON. Events use aliases and skip skills without IDs. Keep originals in fixtures/ or outside the project. Files in assets/ ship with the plugin.'}</p>
+                <CopyBlock zh={zh} text={SDK_COMMANDS.replayPreview} />
+                <p>{zh
+                  ? '有些战报从开局快照开始，首轮有行动却没有 RoundStarted。先在预览里找到明确的轮次开始事件，再选择要验证的轮次。'
+                  : 'Some reports start with a snapshot. The first round can include actions without a RoundStarted event. Choose a round that shows this event in the preview.'}</p>
+                <p>{zh
+                  ? '用上面的事件示例 MyPlugin 验证第 2 轮回调。--expect-log 要求收到示例打印的完整日志。省略它时，PASS 只表示派发过程没有报错。--run 仅用于可信项目。'
+                  : 'Test the second-round callback in the MyPlugin events example. Keep the quoted log text exactly as printed by the sample. Without --expect-log, PASS only means dispatch completed without errors. Only pass trusted projects to --run.'}</p>
+                <CopyBlock zh={zh} text={SDK_COMMANDS.replayRun} />
+              </details>
+              <h4>{zh ? '手动安装' : 'Manual installation'}</h4>
+              <p>{zh
                 ? '选择已启用星枢核心的游戏，退出后把 ZIP 顶层的 ID 文件夹解压到游戏目录下的 xingshu/plugins/。示例目录里应同时看到 plugin.json 和插件 DLL。'
                 : 'Close the game with XingShu enabled. Extract the top-level ID folder from the ZIP into xingshu/plugins/ under the game directory. Check for plugin.json and the plugin DLL together in this sample folder.'}</p>
               <code className="sdk-path">xingshu/plugins/com.example.hello/</code>
@@ -195,8 +250,8 @@ export function PluginSdkGuidePage({ web = false }: { web?: boolean }) {
                 ? '部分已发布的 PC 核心不会在悬浮球中显示外部快捷按钮。能看到横幅但没有按钮时，用 test 检查开关回调。'
                 : 'Some released PC cores omit external quick actions from the floating menu. If the banner appears without a button, use test to check the callback.'}</p>
               <p>{zh
-                ? '请勿覆盖同 ID 目录。验证完成后退出游戏，移走自己手动放入的测试目录。工坊安装的版本请回原渠道管理。'
-                : 'Avoid overwriting an existing ID folder. After testing, exit the game and move out only the folder you installed manually. Manage Workshop installations through the original channel.'}</p>
+                ? '手动安装和工具部署选一种即可。请勿覆盖同 ID 目录。验证后退出游戏，仅移走自己手动放入的测试目录。工坊安装的版本请回原渠道管理。'
+                : 'Choose either manual installation or SDK deployment. Avoid overwriting an existing ID folder. After testing, exit the game and move out only the folder you installed manually. Manage Workshop installations through the original channel.'}</p>
             </li>
             <li>
               <h3>{zh ? '投稿前检查' : 'Prepare for submission'}</h3>
@@ -218,8 +273,12 @@ export function PluginSdkGuidePage({ web = false }: { web?: boolean }) {
           <section className="sdk-panel">
             <h2><Braces size={18} />{zh ? '认识项目文件' : 'Project files'}</h2>
             <dl>
+              <dt>design.json</dt>
+              <dd>{zh ? '保存控件和规则。共享项目时请一并保留 .xingshu-designer 标记。' : 'Stores controls and rules. Keep the .xingshu-designer marker when sharing a project.'}</dd>
+              <dt>src/Extensions.cs</dt>
+              <dd>{zh ? '自定义 C# 逻辑写在这里。可在 OnBeforeSettings 中迁移旧配置。重新生成时会保留本文件。' : 'Add custom C# here and migrate preferences in OnBeforeSettings. Regeneration preserves this file.'}</dd>
               <dt>Plugin.cs</dt>
-              <dd>{zh ? '在 Initialize 注册按钮和横幅，在 Shutdown 注销横幅。' : 'Register the button and banner in Initialize. Remove the banner in Shutdown.'}</dd>
+              <dd>{zh ? 'HelloParty 示例在 Initialize 注册按钮和横幅，在 Shutdown 注销横幅。可视化项目请勿直接修改此文件。' : 'HelloParty registers the button and banner in Initialize and removes the banner in Shutdown. Keep this file generated in visual projects.'}</dd>
               <dt>plugin.json</dt>
               <dd>{zh ? '设置 ID、名称、版本和作者。工具会生成 PluginBase，打包时自动写入 file、assembly 和 sha256。' : 'Set the ID, name, version and author. The SDK generates PluginBase and fills in file, assembly and sha256 when packaging.'}</dd>
               <dt>README.md</dt>
@@ -227,7 +286,7 @@ export function PluginSdkGuidePage({ web = false }: { web?: boolean }) {
             </dl>
             <details>
               <summary>{zh ? '示例 · 记录加载次数' : 'Example · Count plugin loads'}<ChevronDown size={16} /></summary>
-              <p>{zh ? '可选。将这段 C# 放进 Plugin.cs 的 Initialize 方法，保存计数并写入日志。' : 'Optional. Paste this C# into Initialize in Plugin.cs to save the count and log it.'}</p>
+              <p>{zh ? '可选。在 HelloParty/Plugin.cs 的 Initialize 方法中加入这段 C#，保存计数并写入日志。' : 'Optional. Paste this C# into Initialize in HelloParty/Plugin.cs to save the count and log it.'}</p>
               <CopyBlock zh={zh} text={CONFIG_EXAMPLE} example />
               <p>{zh ? 'Save() 会保存所有键。若想观察未保存的结果，需同时注释此处和 Toggle() 里的 Save()，试完后恢复。' : 'Save() stores all keys. To test without saving, temporarily comment out both this call and the one in Toggle(). Restore both when done.'}</p>
             </details>
