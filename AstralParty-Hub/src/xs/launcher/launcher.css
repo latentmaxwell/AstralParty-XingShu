@@ -465,6 +465,18 @@
   gap: 12px;
 }
 
+/* What the last preset switch did, with a way to switch back. Empty most of the time. */
+.xs-home-preset-result:empty {
+  display: none;
+}
+
+.xs-home-preset-result > p {
+  flex-wrap: wrap;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
 .xs-home-block-head {
   display: flex;
   align-items: baseline;
@@ -659,19 +671,578 @@
   padding: 8px;
 }
 
-.xs-mods-presets > .xs-row {
-  gap: 4px;
-  padding: 8px 0;
+/* -- Mod presets ------------------------------------------------------------------------- */
+/* A preset is drawn as a run of the small squares: one square per mod, in the same order as
+   the mod list, solid when the mod is enabled. That is the only thing a square says. */
+.xs-preset-cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 9px;
 }
 
-.xs-mods-preset-form {
+/* One run per mod category, in the order of the checklist beside it. */
+.xs-preset-cells > span {
   display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-width: 100%;
+}
+
+.xs-preset-cells i,
+.xs-preset-will i,
+.xs-preset-mod > i {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--xs-r-dot);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xs-outline) 60%, transparent);
+  transition: background-color var(--xs-slow) var(--xs-ease), box-shadow var(--xs-slow) var(--xs-ease);
+}
+
+.xs-preset-cells i[data-state='on'],
+.xs-preset-will i[data-state='on'],
+.xs-preset-mod > i[data-state='on'] {
+  background: var(--xs-text);
+  box-shadow: none;
+}
+
+.xs-preset-cells i[data-state='untouched'],
+.xs-preset-mod > i[data-state='untouched'] {
+  background: color-mix(in srgb, var(--xs-outline) 30%, transparent);
+  box-shadow: none;
+}
+
+/* The band under the Mods heading: which set is in use, one click to swap, and a way back
+   when switches have drifted. One quiet tinted band so it reads as a single control. */
+.xs-presets {
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0 4px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--xs-tile) 58%, var(--xs-bg));
+}
+
+.xs-presets-row {
+  display: flex;
+  align-items: center;
+  gap: 8px 20px;
+  min-height: 60px;
+  padding: 10px 12px 10px 20px;
+}
+
+.xs-presets-row > .xs-h-section {
+  flex: 0 0 auto;
+}
+
+.xs-presets-chips {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.xs-presets-lead {
+  flex: 1 1 260px;
+  font-size: 14px;
+}
+
+.xs-preset-chip {
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+}
+
+/* A preset whose switches were changed since it was applied: still the one in use, but
+   marked with the "look here" yellow so it does not read as an exact match. */
+.xs-preset-mark {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--xs-r-dot);
+  background: var(--xs-yellow);
+}
+
+/* An empty slot: the dashed edge says "a preset could go here". */
+.xs-preset-add {
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1.5px dashed var(--xs-outline);
+  color: var(--xs-text-2);
+}
+
+.xs-preset-add:hover:not(:disabled) {
+  border-color: var(--xs-outline-strong);
+  border-style: solid;
+  color: var(--xs-text);
+}
+
+.xs-preset-add:active:not(:disabled) {
+  background: var(--xs-press);
+}
+
+.xs-preset-add:disabled {
+  opacity: 0.5;
+}
+
+.xs-preset-add--row {
+  width: 100%;
+  height: 48px;
+  margin-top: 8px;
+}
+
+.xs-presets-manage {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--xs-r-btn);
+  color: var(--xs-text-2);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color var(--xs-fast) ease;
+}
+
+.xs-presets-manage > span {
+  transition: transform 160ms var(--xs-ease);
+}
+
+.xs-presets-manage:hover {
+  color: var(--xs-pink-text);
+}
+
+.xs-presets-manage:hover > span {
+  transform: translateX(3px);
+}
+
+.xs-preset-drift {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  color: var(--xs-text-2);
+  font-size: 14px;
+  line-height: 1.6;
+  animation: xs-fade-in var(--xs-slow) ease;
+}
+
+.xs-preset-drift-text {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+/* Inside the page status block the first span of a line normally stretches; the mark must not. */
+.xs-preset-drift > .xs-preset-mark:first-child {
+  flex: 0 0 auto;
+}
+
+.xs-presets > .xs-preset-drift {
+  padding: 10px 12px 10px 20px;
+  border-top: 1px solid color-mix(in srgb, var(--xs-outline) 28%, transparent);
+}
+
+.xs-mods-status > .xs-preset-drift {
+  padding: 10px 12px 10px 20px;
+  border-radius: var(--xs-r-btn-lg);
+  background: color-mix(in srgb, var(--xs-tile) 58%, var(--xs-bg));
+}
+
+.xs-preset-form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.xs-preset-form > .xs-input {
+  flex: 1 1 180px;
+  min-width: 0;
+  max-width: 320px;
+  height: 40px;
+  background: var(--xs-surface);
+}
+
+.xs-preset-form > .xs-btn {
+  height: 40px;
+  padding: 0 16px;
+}
+
+.xs-preset-form > .xs-mods-error {
+  flex: 1 0 100%;
+}
+
+/* The presets page: saved sets on the left, the chosen set's switch list on the right. */
+.xs-presetpage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px var(--xs-page-x) 24px;
+}
+
+.xs-presets-head {
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 
-.xs-mods-preset-form > .xs-input {
+.xs-presets-head > p {
+  max-width: 720px;
+  margin: 0;
+}
+
+.xs-presetpage > .xs-mods-status:empty {
+  display: none;
+}
+
+.xs-preset-first {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 640px;
+  margin-top: 8px;
+}
+
+.xs-preset-first > p {
+  margin: 0;
+  color: var(--xs-text-2);
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+.xs-preset-now {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--xs-line);
+  border-radius: 16px;
+  background: var(--xs-surface);
+  color: var(--xs-text-3);
+  font-size: 13px;
+}
+
+.xs-preset-first .xs-preset-form > .xs-input,
+.xs-preset-first .xs-preset-form > .xs-btn {
+  height: 48px;
+}
+
+.xs-presetpage-cols {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 24px 28px;
+  margin-top: 4px;
+}
+
+.xs-preset-rail {
+  position: sticky;
+  top: 8px;
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 340px;
+  max-height: calc(100vh - 72px - 136px);
+  overflow-y: auto;
+}
+
+.xs-preset-rail > * {
+  flex: 0 0 auto;
+}
+
+.xs-preset-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 12px 14px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: none;
+  color: var(--xs-text);
+  text-align: left;
+  transition: background-color var(--xs-fast) ease, border-color var(--xs-fast) ease;
+}
+
+.xs-preset-item:hover {
+  background: color-mix(in srgb, var(--xs-tile) 58%, var(--xs-bg));
+}
+
+.xs-preset-item:active {
+  background: var(--xs-tile);
+}
+
+.xs-preset-item[aria-pressed='true'] {
+  border-color: var(--xs-line);
+  background: var(--xs-surface);
+}
+
+.xs-preset-item-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+}
+
+/* The pink square marks which set you are looking at; the yellow tag marks the one in use. */
+.xs-preset-item .xs-dot {
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity var(--xs-fast) ease, transform 160ms var(--xs-ease);
+}
+
+.xs-preset-item[aria-pressed='true'] .xs-dot {
+  opacity: 1;
+  transform: none;
+}
+
+.xs-preset-item-name {
   flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xs-preset-item > .xs-preset-cells,
+.xs-preset-item-meta {
+  padding-left: 18px;
+}
+
+.xs-preset-item-meta {
+  color: var(--xs-text-3);
+  font-size: 13px;
+}
+
+.xs-preset-new {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 0 2px;
+}
+
+.xs-preset-new .xs-preset-form > .xs-input {
+  flex: 1 0 100%;
+  max-width: none;
+}
+
+.xs-preset-sheet {
+  display: flex;
+  flex: 999 1 460px;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  padding: 26px 32px 22px;
+}
+
+.xs-preset-sheet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  min-height: 56px;
+}
+
+.xs-preset-sheet-title {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.xs-preset-sheet-title > h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--xs-font-serif);
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.xs-preset-sheet-go {
+  height: 48px;
+  padding: 0 28px;
+  border-radius: var(--xs-r-btn-lg);
+  font-size: 15px;
+}
+
+.xs-preset-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.xs-preset-sheet-actions > .xs-btn {
+  height: 48px;
+  padding: 0 24px;
+  border-radius: var(--xs-r-btn-lg);
+  font-size: 15px;
+}
+
+.xs-preset-sheet-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--xs-text-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.xs-preset-sheet-state::before {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--xs-r-dot);
+  background: var(--xs-yellow);
+  content: '';
+}
+
+/* What applying would change (or what is unsaved), said once in words. */
+.xs-preset-will {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 20px;
+  border-radius: var(--xs-r-btn-lg);
+  background: color-mix(in srgb, var(--xs-tile) 58%, var(--xs-bg));
+  color: var(--xs-text-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.xs-preset-will > h3,
+.xs-preset-groups-head > h3 {
+  margin: 0;
+  color: var(--xs-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.xs-preset-will > ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.xs-preset-will li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.xs-preset-will strong {
+  color: var(--xs-text);
+  font-weight: 600;
+}
+
+.xs-preset-will > p {
+  margin: 0;
+}
+
+.xs-preset-groups {
+  display: flex;
+  flex-direction: column;
+}
+
+.xs-preset-groups-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.xs-preset-groups-head > p {
+  margin: 0;
+}
+
+.xs-preset-group {
+  padding: 14px 0 10px;
+  border-top: 1px solid var(--xs-line);
+}
+
+.xs-preset-group > h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 4px;
+  color: var(--xs-text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.xs-preset-group > h4 > span {
+  color: var(--xs-text-3);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.xs-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  column-gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Read-only: the same square as the fingerprint, now with the mod's name beside it. */
+.xs-preset-mod {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  color: var(--xs-text-3);
+  font-size: 14px;
+}
+
+.xs-preset-mod[data-state='on'] {
+  color: var(--xs-text);
+  font-weight: 600;
+}
+
+.xs-preset-mod-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xs-preset-mod-now {
+  flex: 0 0 auto;
+  color: var(--xs-text-3);
+  font-size: 12px;
+}
+
+.xs-preset-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--xs-line);
+}
+
+.xs-preset-tools-gap {
+  flex: 1 1 auto;
+}
+
+.xs-preset-tools > .xs-mods-error {
+  flex: 1 0 100%;
 }
 
 .xs-mods-error {
@@ -758,9 +1329,42 @@
 
 .xs-mod-text {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+}
+
+/* Only on the selected row: says that clicking it again opens the full page. */
+.xs-mod-go {
+  flex: 0 0 auto;
+  padding: 0 8px 0 4px;
+  color: var(--xs-text-3);
+  font-size: 13px;
+  white-space: nowrap;
+  animation: xs-fade-in var(--xs-fast) ease;
+  transition: color var(--xs-fast) ease;
+}
+
+.xs-mod-go::after {
+  display: inline-block;
+  margin-left: 6px;
+  content: '›';
+  transition: transform 160ms var(--xs-ease);
+}
+
+.xs-mod-pick:hover .xs-mod-go {
+  color: var(--xs-pink-text);
+}
+
+.xs-mod-pick:hover .xs-mod-go::after {
+  transform: translateX(3px);
+}
+
+.xs-mod-more {
+  width: 100%;
+  height: 44px;
+  text-align: center;
 }
 
 .xs-mod-name {

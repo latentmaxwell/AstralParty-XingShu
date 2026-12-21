@@ -1,20 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { OFFICIAL_SUB_GROUPS } from '../../pages/launcher/launcherModMeta';
-import { MAX_PRESET_NAME } from '../../pages/launcher/modPresets';
 import { usePendingDroppedModPaths } from '../../shared/modDropBridge';
 import { WORKSHOP_CATEGORIES } from '../../shared/workshopClient';
 import { useLaunch } from './launchController';
-import { ModActions } from './ModActions';
+import { ModActions, ModsNotices, useNoticeScope } from './ModActions';
+import { PresetStrip, PresetsView } from './ModPresets';
 import { useMods, type ModItem } from './modsController';
 
 /**
  * 模组页（第二版）。
  * 左边一张清单：每行一个模组，右端一个开关。右边是选中模组的说明。
  * “去工坊找更多”把同一张清单换成工坊里还没装的模组，开关换成“安装”。
+ * 点一下某一行是选中它（右边出说明）；选中的那一行再点一下，进它的完整介绍页，所以双击也能进。
+ * 标题下面是方案条；“管理方案”是这一页的第三个样子（?view=presets）。
  */
 
-type Menu = 'presets' | 'more' | null;
+type View = 'mine' | 'workshop';
+
+/** 从介绍页回来时，还停在刚才看的那个模组和那个分类上。只在这次打开期间记着。 */
+const remembered: Record<View, { key: string; filter: string; query: string }> = {
+  mine: { key: '', filter: 'all', query: '' },
+  workshop: { key: '', filter: 'all', query: '' },
+};
 
 function sourceTag(item: ModItem, zh: boolean): string {
   if (item.source === 'official') return '';
@@ -23,22 +31,10 @@ function sourceTag(item: ModItem, zh: boolean): string {
 }
 
 export function ModsPage() {
-  const mods = useMods();
-  const launch = useLaunch();
-  const { zh } = mods;
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const [droppedPaths] = usePendingDroppedModPaths();
-  const inWorkshop = params.get('view') === 'workshop';
-
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('all');
-  const [selectedKey, setSelectedKey] = useState('');
-  const [menu, setMenu] = useState<Menu>(null);
-  const [presetName, setPresetName] = useState('');
-  const [presetError, setPresetError] = useState('');
-  const [confirmUninstall, setConfirmUninstall] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const view = params.get('view');
 
   // 把文件拖进窗口、或者旧地址带着“检测本地包”过来时，转到导入页。
   useEffect(() => {
@@ -46,23 +42,55 @@ export function ModsPage() {
     if (droppedPaths.length || section === 'inspect' || section === 'local') navigate('/extensions/import', { replace: true });
   }, [droppedPaths, params, navigate]);
 
+  if (view === 'presets') return <PresetsView />;
+  // 两张清单各记各的选中和分类，所以换的时候整块重来。
+  return view === 'workshop' ? <ModsList key="workshop" view="workshop" /> : <ModsList key="mine" view="mine" />;
+}
+
+function ModsList({ view }: { view: View }) {
+  const mods = useMods();
+  const launch = useLaunch();
+  const { zh } = mods;
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const inWorkshop = view === 'workshop';
+
+  const [query, setQuery] = useState(remembered[view].query);
+  const [filter, setFilter] = useState(remembered[view].filter);
+  const [selectedKey, setSelectedKey] = useState(remembered[view].key);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmUninstall, setConfirmUninstall] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLElement>(null);
+  useNoticeScope();
+
+  useEffect(() => {
+    remembered[view] = { key: selectedKey, filter, query };
+  }, [filter, query, selectedKey, view]);
+
+  // 回到这一页时，把刚才看的那一行滚回视野里。
+  useEffect(() => {
+    if (!remembered[view].key) return;
+    listRef.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'center' });
+    // 只在进来的那一下做。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     const slug = params.get('module');
     if (slug && /^[a-z0-9-]{2,64}$/.test(slug)) setSelectedKey(`xingshu.launcher.${slug}`);
   }, [params]);
 
   useEffect(() => {
-    setFilter('all');
-    setQuery('');
-  }, [inWorkshop]);
-
-  useEffect(() => {
-    if (!menu) return;
+    if (!menuOpen) {
+      setConfirmUninstall(false);
+      return;
+    }
     const onPointerDown = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenu(null);
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenu(null);
+      if (event.key === 'Escape') setMenuOpen(false);
     };
     document.addEventListener('mousedown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
@@ -70,18 +98,14 @@ export function ModsPage() {
       document.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [menu]);
-
-  useEffect(() => {
-    if (menu !== 'more') setConfirmUninstall(false);
-  }, [menu]);
+  }, [menuOpen]);
 
   const hasCommunity = mods.mine.some((item) => item.group === 'community');
   const filters = inWorkshop
     ? WORKSHOP_CATEGORIES.map((cat) => ({ id: cat.id as string, label: zh ? cat.labelZh.replace(' Mod', '') : cat.labelEn }))
     : [
         { id: 'all', label: zh ? '全部' : 'All' },
-        { id: 'on', label: zh ? '已打开' : 'On' },
+        { id: 'on', label: zh ? '已启用' : 'Enabled' },
         ...OFFICIAL_SUB_GROUPS.map((group) => ({ id: group.id as string, label: zh ? group.labelZh : group.labelEn })),
         ...(hasCommunity ? [{ id: 'community', label: zh ? '社区和导入' : 'Community' }] : []),
       ];
@@ -106,26 +130,40 @@ export function ModsPage() {
   const noGame = !launch.installationId && !launch.target.busy;
   const needCore = Boolean(launch.installationId) && launch.disk && !launch.hasPlugin && launch.disk.state === 'installable';
 
-  const savePreset = () => {
-    const error = mods.savePreset(presetName);
-    setPresetError(error);
-    if (!error) setPresetName('');
+  // 介绍页的返回键回到来的这张清单，不是一律回“我的模组”。
+  const backState = {
+    xsBack: inWorkshop
+      ? { to: '/extensions/launcher?view=workshop', zh: '返回工坊', en: 'Back to the workshop' }
+      : { to: '/extensions/launcher', zh: '返回模组', en: 'Back to mods' },
   };
+  const openDetails = (item: ModItem, clicks: number) => {
+    if (!item.workshopId) return;
+    // 在已经选中的那行上双击：第一下就进了介绍页，第二下会落在新页面上，可能正好点到“安装”。把它吃掉。
+    if (clicks < 2) {
+      const swallow = (event: MouseEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      window.addEventListener('click', swallow, { capture: true, once: true });
+      window.setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 400);
+    }
+    navigate(`/mod/${encodeURIComponent(item.workshopId)}`, { state: backState });
+  };
+
+  const notMine = mods.workshop.filter((item) => !item.mine).length;
+  const workshopHeadline = notMine
+    ? zh ? `工坊里还有 ${notMine} 个你没装的模组。` : `${notMine} mods in the workshop you have not installed.`
+    : mods.workshopLoading
+      ? zh ? '正在读工坊的清单…' : 'Loading the workshop…'
+      : mods.workshopError
+        ? zh ? '工坊现在连不上。' : 'The workshop is unreachable.'
+        : zh ? '工坊里的模组你都装了。' : 'You have every mod in the workshop.';
 
   return (
     <div className="xs-mods">
       <div className="xs-mods-main">
         <div className="xs-mods-head">
-          {inWorkshop ? (
-            <div className="xs-mods-title">
-              <button type="button" className="xs-link" onClick={() => setParams({})}>
-                {zh ? '← 回到我的模组' : '← Back to my mods'}
-              </button>
-              <h1 className="xs-h-page">{zh ? '工坊' : 'Workshop'}</h1>
-            </div>
-          ) : (
-            <h1 className="xs-h-page xs-mods-title">{zh ? '模组' : 'Mods'}</h1>
-          )}
+          <h1 className="xs-h-page xs-mods-title">{inWorkshop ? workshopHeadline : zh ? '模组' : 'Mods'}</h1>
 
           <label className="xs-search">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -143,84 +181,11 @@ export function ModsPage() {
 
           {!inWorkshop && (
             <div className="xs-pop-host xs-mods-menus" ref={menuRef}>
-              <button
-                type="button"
-                className="xs-btn xs-btn--quiet"
-                aria-expanded={menu === 'presets'}
-                onClick={() => setMenu((open) => (open === 'presets' ? null : 'presets'))}
-              >
-                {zh ? '方案' : 'Presets'}
-              </button>
-              <button
-                type="button"
-                className="xs-btn xs-btn--quiet"
-                aria-expanded={menu === 'more'}
-                onClick={() => setMenu((open) => (open === 'more' ? null : 'more'))}
-              >
+              <button type="button" className="xs-btn xs-btn--quiet" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
                 {zh ? '更多' : 'More'}
               </button>
 
-              {menu === 'presets' && (
-                <div className="xs-pop xs-mods-pop" role="dialog" aria-label={zh ? '模组方案' : 'Mod presets'}>
-                  <h2 className="xs-h-section">{zh ? '模组方案' : 'Mod presets'}</h2>
-                  <p className="xs-muted xs-small">
-                    {zh ? '把现在这一整套开关存下来，以后一键换回来。' : 'Save the current set of switches and bring it back in one click.'}
-                  </p>
-                  {mods.presets.length > 0 && (
-                    <ul className="xs-rows xs-mods-presets">
-                      {mods.presets.map((preset) => (
-                        <li key={preset.name} className="xs-row">
-                          <div className="xs-row-main">
-                            <span className="xs-row-title">{preset.name}</span>
-                            <span className="xs-row-note">
-                              {preset.name === mods.activePreset
-                                ? zh ? '现在用的就是这套' : 'In use now'
-                                : zh ? `开 ${preset.enabledKeys.length} 个模组` : `${preset.enabledKeys.length} mods on`}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            className="xs-btn xs-btn--outline xs-btn--sm"
-                            disabled={busy || preset.name === mods.activePreset}
-                            onClick={() => void mods.applyPreset(preset)}
-                          >
-                            {zh ? '换成这套' : 'Use'}
-                          </button>
-                          <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => mods.deletePreset(preset.name)}>
-                            {zh ? '删除' : 'Delete'}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <form
-                    className="xs-mods-preset-form"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      savePreset();
-                    }}
-                  >
-                    <input
-                      className="xs-input"
-                      value={presetName}
-                      maxLength={MAX_PRESET_NAME}
-                      onChange={(event) => setPresetName(event.target.value)}
-                      aria-label={zh ? '方案的名字' : 'Preset name'}
-                      placeholder={zh ? '起个名字，比如“直播”' : 'Name it, e.g. “Streaming”'}
-                    />
-                    <button type="submit" className="xs-btn xs-btn--primary" disabled={!mods.canSavePreset || !presetName.trim()}>
-                      {zh ? '存成方案' : 'Save'}
-                    </button>
-                  </form>
-                  {presetError && (
-                    <p className="xs-mods-error" role="alert">
-                      {presetError}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {menu === 'more' && (
+              {menuOpen && (
                 <div className="xs-pop xs-mods-pop xs-mods-pop--menu" role="menu">
                   <button type="button" role="menuitem" className="xs-menu-item" onClick={() => navigate('/extensions/import')}>
                     {zh ? '从文件安装模组' : 'Install a mod from a file'}
@@ -234,11 +199,11 @@ export function ModsPage() {
                     className="xs-menu-item"
                     disabled={!mods.ready || busy}
                     onClick={() => {
-                      setMenu(null);
+                      setMenuOpen(false);
                       void mods.enableAllOfficial();
                     }}
                   >
-                    {zh ? '打开全部官方模组' : 'Turn on every official mod'}
+                    {zh ? '启用全部官方模组' : 'Enable every official mod'}
                   </button>
                   <button
                     type="button"
@@ -246,11 +211,11 @@ export function ModsPage() {
                     className="xs-menu-item"
                     disabled={!mods.ready || busy}
                     onClick={() => {
-                      setMenu(null);
+                      setMenuOpen(false);
                       void mods.disableAllOfficial();
                     }}
                   >
-                    {zh ? '关掉全部官方模组' : 'Turn off every official mod'}
+                    {zh ? '停用全部官方模组' : 'Disable every official mod'}
                   </button>
                   {launch.hasPlugin && (
                     <button
@@ -263,7 +228,7 @@ export function ModsPage() {
                           setConfirmUninstall(true);
                           return;
                         }
-                        setMenu(null);
+                        setMenuOpen(false);
                         void mods.uninstallCore();
                       }}
                     >
@@ -283,6 +248,8 @@ export function ModsPage() {
             </button>
           )}
         </div>
+
+        {!inWorkshop && <PresetStrip />}
 
         <div className="xs-filters" role="group" aria-label={zh ? '分类' : 'Categories'}>
           {filters.map((entry) => (
@@ -320,36 +287,22 @@ export function ModsPage() {
               </button>
             </p>
           )}
-          {mods.progress && (
-            <p className="xs-mods-progress">
-              <span>{mods.progress.detail}</span>
-              <span className="xs-mods-progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(mods.progress.percent)}>
-                <i style={{ width: `${Math.max(2, Math.min(100, mods.progress.percent))}%` }} />
-              </span>
-            </p>
-          )}
-          {mods.notice && !mods.progress && (
-            <p className={mods.notice.kind === 'error' ? 'xs-note' : 'xs-mods-ok'} role={mods.notice.kind === 'error' ? 'alert' : 'status'}>
-              <span>{mods.notice.text}</span>
-              {mods.notice.action && (
-                <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={busy} onClick={mods.notice.action.run}>
-                  {mods.notice.action.label}
-                </button>
-              )}
-              <button type="button" className="xs-link" onClick={mods.clearNotice}>
-                {zh ? '知道了' : 'Dismiss'}
-              </button>
-            </p>
-          )}
+          <ModsNotices />
         </div>
 
-        <section className="xs-mods-list" aria-label={zh ? '模组列表' : 'Mod list'}>
+        <section className="xs-mods-list" ref={listRef} aria-label={zh ? '模组列表' : 'Mod list'}>
           {list.map((item) => {
             const picked = item.key === selected?.key;
             const tag = sourceTag(item, zh);
             return (
               <div key={item.key} className="xs-mod-row">
-                <button type="button" className="xs-mod-pick" aria-pressed={picked} onClick={() => setSelectedKey(item.key)}>
+                <button
+                  type="button"
+                  className="xs-mod-pick"
+                  aria-pressed={picked}
+                  title={picked && item.workshopId ? (zh ? '再点一下，看完整介绍' : 'Click again for the full page') : undefined}
+                  onClick={(event) => (picked ? openDetails(item, event.detail) : setSelectedKey(item.key))}
+                >
                   <span className={`xs-tile${picked ? ' xs-tile--on' : ''}`} aria-hidden="true">
                     {Array.from(item.name)[0]}
                   </span>
@@ -362,6 +315,11 @@ export function ModsPage() {
                     </span>
                     <span className="xs-mod-brief">{mods.pendingKey === item.key ? (zh ? '正在处理…' : 'Working…') : item.adaptation || item.brief}</span>
                   </span>
+                  {picked && item.workshopId && (
+                    <span className="xs-mod-go" aria-hidden="true">
+                      {zh ? '看介绍' : 'Details'}
+                    </span>
+                  )}
                 </button>
                 {inWorkshop ? (
                   <button
@@ -445,8 +403,8 @@ export function ModsPage() {
               </p>
             )}
             <ModActions item={selected} />
-            {selected.workshopId && selected.source !== 'official' && (
-              <Link className="xs-link" to={`/mod/${encodeURIComponent(selected.workshopId)}`}>
+            {selected.workshopId && (
+              <Link className="xs-btn xs-btn--outline xs-mod-more" to={`/mod/${encodeURIComponent(selected.workshopId)}`} state={backState}>
                 {zh ? '看完整介绍、截图和更新记录' : 'Full description, screenshots and changelog'}
               </Link>
             )}

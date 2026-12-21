@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useLaunch } from './launchController';
 import { useMods, type ModItem } from './modsController';
 
@@ -76,4 +77,43 @@ export function ModActions({ item }: { item: ModItem }) {
       )}
     </>
   );
+}
+
+/** 正在处理的进度条，和上一次操作的结果（有的带一个补救按钮）。模组清单和方案页都用它。 */
+export function ModsNotices() {
+  const mods = useMods();
+  const { zh } = mods;
+  const busy = Boolean(mods.pendingKey);
+  if (mods.progress) {
+    return (
+      <p className="xs-mods-progress">
+        <span>{mods.progress.detail}</span>
+        <span className="xs-mods-progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(mods.progress.percent)}>
+          <i style={{ width: `${Math.max(2, Math.min(100, mods.progress.percent))}%` }} />
+        </span>
+      </p>
+    );
+  }
+  if (!mods.notice) return null;
+  return (
+    <p className={mods.notice.kind === 'error' ? 'xs-note' : 'xs-mods-ok'} role={mods.notice.kind === 'error' ? 'alert' : 'status'}>
+      <span>{mods.notice.text}</span>
+      {mods.notice.action && (
+        <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={busy} onClick={mods.notice.action.run}>
+          {mods.notice.action.label}
+        </button>
+      )}
+      <button type="button" className="xs-link" onClick={mods.clearNotice}>
+        {zh ? '知道了' : 'Dismiss'}
+      </button>
+    </p>
+  );
+}
+
+/** 上一次操作的结果只属于做这件事的那一页：离开时收掉，免得跟到别的页面上去。 */
+export function useNoticeScope() {
+  const { clearNotice } = useMods();
+  const clear = useRef(clearNotice);
+  clear.current = clearNotice;
+  useEffect(() => () => clear.current(), []);
 }

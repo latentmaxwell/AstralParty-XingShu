@@ -5,6 +5,8 @@ import { openPlatformAuthModal, usePlatformAccount } from '../../shared/platform
 import { isLauncherPreview } from '../../shared/runtime';
 import { CareerBlock } from './CareerBlock';
 import { useLaunch } from './launchController';
+import { ModsNotices, useNoticeScope } from './ModActions';
+import { PRESETS_PATH, PresetChips, presetSummary } from './ModPresets';
 import { useMods } from './modsController';
 import { useCareer } from './useHomeStats';
 
@@ -25,6 +27,7 @@ interface Todo {
 export function HomePage() {
   const launch = useLaunch();
   const mods = useMods();
+  useNoticeScope();
   const { zh, installationId, disk, session, account } = launch;
   const navigate = useNavigate();
   const update = useAppUpdateState();
@@ -213,34 +216,41 @@ export function HomePage() {
         </section>
 
         <section className="xs-home-block" aria-label={zh ? '模组方案' : 'Mod presets'}>
-          <h2 className="xs-h-section">{zh ? '模组方案' : 'Mod presets'}</h2>
+          <div className="xs-home-block-head">
+            <h2 className="xs-h-section">{zh ? '模组方案' : 'Mod presets'}</h2>
+            {mods.presets.length > 0 && (
+              <Link to={PRESETS_PATH} className="xs-link">
+                {zh ? '管理方案' : 'Manage'}
+              </Link>
+            )}
+          </div>
           {mods.presets.length > 0 ? (
             <>
               <div className="xs-chip-row">
-                {mods.presets.map((preset) => (
-                  <button
-                    key={preset.name}
-                    type="button"
-                    className="xs-btn xs-btn--outline"
-                    aria-pressed={preset.name === mods.activePreset}
-                    disabled={Boolean(mods.pendingKey) || launch.busy || !mods.ready}
-                    onClick={() => void mods.applyPreset(preset)}
-                  >
-                    {preset.name}
-                  </button>
-                ))}
+                <PresetChips disabled={launch.busy} />
               </div>
-              <span className="xs-muted">{zh ? '一键换一整套开关，下次启动生效。' : 'Swap a whole set of switches in one click.'}</span>
+              <div className="xs-mods-status xs-home-preset-result" aria-live="polite">
+                <ModsNotices />
+              </div>
+              <span className="xs-muted">
+                {mods.presetDrift.length > 0
+                  ? zh
+                    ? `${presetSummary(mods)}可在“管理方案”中保存或撤销。`
+                    : `${presetSummary(mods)} Save or undo them under Manage.`
+                  : zh
+                    ? '选择方案即可切换整套模组开关，下次启动游戏时生效。'
+                    : 'One click swaps the whole set of switches.'}
+              </span>
             </>
           ) : (
             <>
               <span className="xs-muted">
                 {zh
-                  ? '把常用的几套开关存成方案，比如“日常开黑”“直播”，以后在这里一键换。'
+                  ? '可将常用的模组开关组合保存为方案，例如“日常对局”“直播”，之后在此一键切换。'
                   : 'Save sets of switches as presets, like “Casual” or “Streaming”, and swap them here in one click.'}
               </span>
-              <Link to="/extensions/launcher" className="xs-btn xs-btn--outline xs-home-side-btn">
-                {zh ? '去模组页存一个' : 'Create one in Mods'}
+              <Link to={PRESETS_PATH} className="xs-btn xs-btn--outline xs-home-side-btn">
+                {zh ? '新建方案' : 'Create a preset'}
               </Link>
             </>
           )}

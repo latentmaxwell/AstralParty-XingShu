@@ -45,11 +45,20 @@ const NAV: Array<{ key: TabKey; to: string; zh: string; en: string }> = [
  */
 export function TopBar() {
   const zh = useTranslation().locale === 'zh-CN';
-  const { pathname, search } = useLocation();
+  const { pathname, search, state } = useLocation();
   const navigate = useNavigate();
   const { user, gameBindings, loaded, recoveryPending } = usePlatformAccount();
   const recovering = !user && (!loaded || recoveryPending);
   const { tab, subPage } = resolveRouteMeta(pathname, search);
+  // 从工坊点进模组介绍时，返回键回工坊，不回“我的模组”。来路由进来的那个链接带着。
+  const from = (state as { xsBack?: { to?: unknown; zh?: unknown; en?: unknown } } | null)?.xsBack;
+  const cameFrom = from && typeof from.to === 'string' && from.to.startsWith('/') ? from : null;
+  const back = subPage
+    ? {
+        to: cameFrom ? String(cameFrom.to) : subPage.backTo,
+        label: zh ? (cameFrom && typeof cameFrom.zh === 'string' ? cameFrom.zh : subPage.backZh) : cameFrom && typeof cameFrom.en === 'string' ? cameFrom.en : subPage.backEn,
+      }
+    : null;
 
   const [maximized, setMaximized] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -141,13 +150,8 @@ export function TopBar() {
   return (
     <header className="xs-topbar" data-tauri-drag-region onMouseDown={handleHeaderMouseDown}>
       {/* 返回键放在窗口最左上角的留白里：大家都在这儿找“返回”，而且标志和导航不用给它让位置。 */}
-      {subPage && (
-        <Link
-          className="xs-back"
-          to={subPage.backTo}
-          aria-label={zh ? subPage.backZh : subPage.backEn}
-          title={zh ? subPage.backZh : subPage.backEn}
-        >
+      {back && (
+        <Link className="xs-back" to={back.to} aria-label={back.label} title={back.label}>
           <span aria-hidden="true">←</span>
         </Link>
       )}

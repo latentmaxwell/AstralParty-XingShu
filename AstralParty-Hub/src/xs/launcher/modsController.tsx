@@ -18,9 +18,15 @@ import { getLauncherModuleMeta, normalizeModuleSlug, type ModSubGroup } from '..
 import {
   MAX_PRESETS,
   MAX_PRESET_NAME,
+  capturePreset,
   presetChanges,
+  presetCurrentKey,
   presetStorageKey,
+  readCurrentPresetName,
   readPresets,
+  resolveCurrentPreset,
+  type PresetChange,
+  type PresetItem,
   type StoredPreset,
 } from '../../pages/launcher/modPresets';
 import { useLaunch } from './launchController';
@@ -150,9 +156,20 @@ export interface ModsController {
   openFolder: () => void;
   reload: () => void;
   presets: StoredPreset[];
+  /** 方案管的那些开关现在各是开是关。原版立绘不在里面。 */
+  presetItems: PresetItem[];
+  /** 现在用的方案。开关被改过也还是它，改了哪些看 presetDrift。 */
+  currentPreset: StoredPreset | null;
+  /** 现在的开关和 currentPreset 差在哪（enabled 是方案里记的样子）。空的就是没改过。 */
+  presetDrift: PresetChange[];
+  /** 现在用的方案的名字，只有一处没改过时才有值。 */
   activePreset: string;
   canSavePreset: boolean;
+  /** 把当前开关保存为新方案。出问题时返回一句原因，成功返回空串。 */
   savePreset: (name: string) => string;
+  /** 用当前开关覆盖一个已有的方案。 */
+  updatePreset: (name: string) => void;
+  renamePreset: (name: string, next: string) => string;
   deletePreset: (name: string) => void;
   applyPreset: (preset: StoredPreset) => Promise<void>;
 }
@@ -187,6 +204,7 @@ function useModsState(): ModsController {
   const [codeConfirm, setCodeConfirm] = useState<ModItem | null>(null);
   const [coreConflict, setCoreConflict] = useState<ConflictInspectReport | null>(null);
   const [presets, setPresets] = useState<StoredPreset[]>([]);
+  const [presetName, setPresetName] = useState('');
   const busy = useRef(false);
 
   const ready = Boolean(installationId) && loadedFor === installationId;
@@ -341,6 +359,7 @@ function useModsState(): ModsController {
 
   useEffect(() => {
     setPresets(installationId ? readPresets(installationId) : []);
+    setPresetName(installationId ? readCurrentPresetName(installationId) : '');
   }, [installationId]);
 
   // -- 把三种来源合成一张清单 ----------------------------------------------
@@ -478,7 +497,7 @@ function useModsState(): ModsController {
         name: record.name,
         author: zh ? '从文件导入' : 'Imported',
         brief: zh
-          ? `从文件导入的模组，改了 ${Math.max(record.fileCount, (record.targets || []).length)} 个游戏文件，随时可以关掉或还原。`
+          ? `从文件导入的模组，改了 ${Math.max(record.fileCount, (record.targets || []).length)} 个游戏文件，可随时停用或还原。`
           : `Imported from a file (${record.fileCount} game files). Can be turned off or restored any time.`,
         source: 'local',
         group: 'community',
@@ -549,8 +568,8 @@ function useModsState(): ModsController {
         setNotice({
           kind: 'ok',
           text: next.enabled
-            ? zh ? '已打开“原版立绘”，重新进游戏生效。' : 'Original artwork is on. Restart the game to see it.'
-            : zh ? '已关掉“原版立绘”，游戏设置已还原。' : 'Original artwork is off.',
+            ? zh ? '已启用“原版立绘”，重新进入游戏后生效。' : 'Original artwork is on. Restart the game to see it.'
+            : zh ? '已停用“原版立绘”，游戏设置已还原。' : 'Original artwork is off.',
         });
       } catch (issue) {
         setNotice({ kind: 'error', text: errorMessage(issue) });
@@ -566,8 +585,8 @@ function useModsState(): ModsController {
       setNotice({
         kind: 'ok',
         text: next
-          ? zh ? `已打开“${item.name}”，下次启动游戏生效。` : `${item.name} is on from the next launch.`
-          : zh ? `已关掉“${item.name}”。` : `${item.name} is off.`,
+          ? zh ? `已启用“${item.name}”，下次启动游戏时生效。` : `${item.name} is on from the next launch.`
+          : zh ? `已停用“${item.name}”。` : `${item.name} is off.`,
       });
     } catch (issue) {
       setNotice({ kind: 'error', text: errorMessage(issue) });
@@ -649,7 +668,7 @@ function useModsState(): ModsController {
 
   const enableAllOfficial = async () => {
     if (!begin('batch')) return;
-    setProgress({ percent: 4, detail: zh ? '正在打开全部官方模组…' : 'Turning on every official mod…' });
+    setProgress({ percent: 4, detail: zh ? '正在启用全部官方模组…' : 'Turning on every official mod…' });
     try {
       const res = await invoke<{ installedCount: number; enabledCount: number; totalCount: number; newlyInstalledIds?: string[] }>(
         'launcher_install_all_official_mods',
@@ -658,7 +677,7 @@ function useModsState(): ModsController {
       if (res.newlyInstalledIds?.length) void reportOfficialModulesInstalled(res.newlyInstalledIds, 'pc');
       setNotice({
         kind: 'ok',
-        text: zh ? `${res.totalCount} 个官方模组都打开了，下次启动游戏生效。` : `All ${res.totalCount} official mods are on.`,
+        text: zh ? `已启用全部 ${res.totalCount} 个官方模组，下次启动游戏时生效。` : `All ${res.totalCount} official mods are on.`,
       });
     } catch (issue) {
       setNotice({ kind: 'error', text: errorMessage(issue) });
@@ -671,10 +690,10 @@ function useModsState(): ModsController {
 
   const disableAllOfficial = async () => {
     if (!begin('batch')) return;
-    setProgress({ percent: 5, detail: zh ? '正在关掉全部官方模组…' : 'Turning off every official mod…' });
+    setProgress({ percent: 5, detail: zh ? '正在停用全部官方模组…' : 'Turning off every official mod…' });
     try {
       const res = await invoke<{ removedCount: number }>('launcher_uninstall_all_official_mods', { installationId });
-      setNotice({ kind: 'ok', text: zh ? `已关掉 ${res.removedCount} 个官方模组。` : `Turned off ${res.removedCount} official mods.` });
+      setNotice({ kind: 'ok', text: zh ? `已停用 ${res.removedCount} 个官方模组。` : `Turned off ${res.removedCount} official mods.` });
     } catch (issue) {
       setNotice({ kind: 'error', text: errorMessage(issue) });
     } finally {
@@ -737,14 +756,25 @@ function useModsState(): ModsController {
 
   // -- 模组方案：把一整套开关存起来，以后一键换 ----------------------------
   // 只管“装了、能开关”的模组；原版立绘改的是游戏自己的设置，不放进方案。
+  // 方案只记开关，不带模组本身。记着“现在用的是哪个”：之后再拨开关不会悄悄改掉方案，
+  // 只算“在它上面改过”，由玩家决定存进去还是改回去。
   const presetItems = useMemo(
-    () => mine.filter((item) => item.canSwitch && !item.native).map((item) => ({ key: item.key, name: item.name, enabled: item.enabled })),
+    () =>
+      mine
+        .filter((item) => item.canSwitch && !item.native)
+        .map((item) => ({ key: item.key, name: item.name, enabled: item.enabled, group: item.group })),
     [mine],
   );
-  const activePreset = useMemo(() => {
-    if (!presetItems.length) return '';
-    return presets.find((preset) => presetChanges(presetItems, preset.enabledKeys).length === 0)?.name ?? '';
-  }, [presetItems, presets]);
+  const currentPreset = useMemo(() => resolveCurrentPreset(presets, presetName, presetItems), [presetItems, presetName, presets]);
+  const presetDrift = useMemo(
+    () => (currentPreset ? presetChanges(presetItems, currentPreset.enabledKeys, currentPreset.knownKeys) : []),
+    [currentPreset, presetItems],
+  );
+  const activePreset = currentPreset && presetDrift.length === 0 ? currentPreset.name : '';
+
+  // 提示条上的“撤销”是过一会儿才点的，那时要用最新的清单，不能用点之前那一份。
+  const live = useRef({ mine, presetItems });
+  live.current = { mine, presetItems };
 
   const writePresets = (next: StoredPreset[]) => {
     setPresets(next);
@@ -754,47 +784,113 @@ function useModsState(): ModsController {
       // 存不进去时方案只在这次打开期间有效。
     }
   };
+  const writeCurrent = (name: string) => {
+    setPresetName(name);
+    try {
+      if (name) localStorage.setItem(presetCurrentKey(installationId), name);
+      else localStorage.removeItem(presetCurrentKey(installationId));
+    } catch {
+      // 同上。
+    }
+  };
 
-  const savePreset = (rawName: string) => {
+  const presetNameIssue = (rawName: string, except = '') => {
     const name = rawName.trim().slice(0, MAX_PRESET_NAME);
-    if (!name || !installationId) return zh ? '先给方案起个名字。' : 'Give the preset a name first.';
-    const exists = presets.some((preset) => preset.name === name);
-    if (!exists && presets.length >= MAX_PRESETS) return zh ? `最多存 ${MAX_PRESETS} 个方案，先删掉一个。` : `Up to ${MAX_PRESETS} presets.`;
-    const entry = { name, enabledKeys: presetItems.filter((item) => item.enabled).map((item) => item.key) };
-    writePresets(exists ? presets.map((preset) => (preset.name === name ? entry : preset)) : [...presets, entry]);
+    if (!name || !installationId) return zh ? '请输入方案名称。' : 'Enter a name for the preset.';
+    if (name !== except && presets.some((preset) => preset.name === name)) {
+      return zh ? `已存在名为“${name}”的方案，请使用其他名称。` : `A preset named “${name}” already exists.`;
+    }
     return '';
   };
 
-  const deletePreset = (name: string) => writePresets(presets.filter((preset) => preset.name !== name));
+  const savePreset = (rawName: string) => {
+    const issue = presetNameIssue(rawName);
+    if (issue) return issue;
+    if (presets.length >= MAX_PRESETS) return zh ? `最多可保存 ${MAX_PRESETS} 个方案，请先删除不需要的方案。` : `Up to ${MAX_PRESETS} presets. Delete one first.`;
+    const name = rawName.trim().slice(0, MAX_PRESET_NAME);
+    writePresets([...presets, capturePreset(name, presetItems, Date.now())]);
+    writeCurrent(name);
+    setNotice({ kind: 'ok', text: zh ? `已保存方案“${name}”，并设为当前方案。` : `Saved “${name}” and set it as the current preset.` });
+    return '';
+  };
 
-  const applyPreset = async (preset: StoredPreset) => {
-    const changes = presetChanges(presetItems, preset.enabledKeys);
-    if (!changes.length || !begin('preset')) return;
-    let done = 0;
+  const updatePreset = (name: string) => {
+    if (!presets.some((preset) => preset.name === name)) return;
+    writePresets(presets.map((preset) => (preset.name === name ? capturePreset(name, presetItems, Date.now()) : preset)));
+    writeCurrent(name);
+    setNotice({ kind: 'ok', text: zh ? `已将当前的模组开关保存到方案“${name}”。` : `Saved the current switches to “${name}”.` });
+  };
+
+  const renamePreset = (name: string, rawNext: string) => {
+    const issue = presetNameIssue(rawNext, name);
+    if (issue) return issue;
+    const next = rawNext.trim().slice(0, MAX_PRESET_NAME);
+    if (next === name) return '';
+    writePresets(presets.map((preset) => (preset.name === name ? { ...preset, name: next } : preset)));
+    if (currentPreset?.name === name) writeCurrent(next);
+    return '';
+  };
+
+  const deletePreset = (name: string) => {
+    writePresets(presets.filter((preset) => preset.name !== name));
+    if (presetName === name) writeCurrent('');
+    setNotice({ kind: 'ok', text: zh ? `已删除方案“${name}”，模组和当前开关不受影响。` : `Deleted “${name}”. Mods and switches are unaffected.` });
+  };
+
+  const listNames = (names: string[]) =>
+    names.length <= 3 ? names.join(zh ? '、' : ', ') : zh ? `${names.slice(0, 2).join('、')}等 ${names.length} 个模组` : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+
+  /** 把开关切换为 target 记录的状态。undo 是应用之前的那一套，给提示条上的“撤销”用。 */
+  const switchTo = async (target: StoredPreset, nextCurrent: string, undo: boolean) => {
+    const before = capturePreset('', live.current.presetItems);
+    const beforeName = currentPreset?.name ?? '';
+    const changes = presetChanges(live.current.presetItems, target.enabledKeys, target.knownKeys);
+    if (!changes.length) {
+      // 开关本来就是这套：只是认下“现在用的是它”。
+      writeCurrent(nextCurrent);
+      if (nextCurrent) setNotice({ kind: 'ok', text: zh ? `当前开关已与方案“${nextCurrent}”一致，无需切换。` : `The switches already match “${nextCurrent}”.` });
+      return;
+    }
+    if (!begin('preset')) return;
+    const done: PresetChange[] = [];
     try {
       for (const change of changes) {
-        const item = mine.find((entry) => entry.key === change.key);
+        const item = live.current.mine.find((entry) => entry.key === change.key);
         if (!item) continue;
         setPendingKey(item.key);
         await flip(item, change.enabled);
-        done += 1;
+        done.push(change);
       }
+      writeCurrent(nextCurrent);
+      const on = done.filter((change) => change.enabled).map((change) => change.name);
+      const off = done.filter((change) => !change.enabled).map((change) => change.name);
+      const what = [
+        on.length ? (zh ? `启用了${listNames(on)}` : `enabled ${listNames(on)}`) : '',
+        off.length ? (zh ? `停用了${listNames(off)}` : `disabled ${listNames(off)}`) : '',
+      ]
+        .filter(Boolean)
+        .join(zh ? '，' : '; ');
       setNotice({
         kind: 'ok',
-        text: zh ? `已换成方案“${preset.name}”，拨动了 ${done} 个开关，下次启动生效。` : `Switched to “${preset.name}” (${done} changes).`,
+        text: nextCurrent
+          ? zh ? `已应用方案“${nextCurrent}”：${what}。下次启动游戏时生效。` : `Applied “${nextCurrent}”: ${what}. Takes effect on the next launch.`
+          : zh ? `已恢复到应用前的开关：${what}。` : `Restored the previous switches: ${what}.`,
+        action: undo ? { label: zh ? '撤销' : 'Undo', run: () => void switchTo(before, beforeName, false) } : undefined,
       });
     } catch (issue) {
       setNotice({
         kind: 'error',
         text: zh
-          ? `换成方案“${preset.name}”时中断了，已经拨动 ${done} 个开关：${errorMessage(issue)}`
-          : `Switching to “${preset.name}” stopped after ${done} changes: ${errorMessage(issue)}`,
+          ? `应用方案时中断：已切换 ${done.length} 个开关，剩余 ${changes.length - done.length} 个未处理。${errorMessage(issue)}`
+          : `Switching stopped after ${done.length} of ${changes.length} changes: ${errorMessage(issue)}`,
       });
     } finally {
       finish();
       reload();
     }
   };
+
+  const applyPreset = (preset: StoredPreset) => switchTo(preset, preset.name, true);
 
   return {
     zh,
@@ -831,9 +927,14 @@ function useModsState(): ModsController {
     openFolder,
     reload,
     presets,
+    presetItems,
+    currentPreset,
+    presetDrift,
     activePreset,
     canSavePreset: ready && presetItems.length > 0,
     savePreset,
+    updatePreset,
+    renamePreset,
     deletePreset,
     applyPreset,
   };

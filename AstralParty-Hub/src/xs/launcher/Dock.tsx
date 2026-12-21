@@ -21,7 +21,11 @@ export function Dock() {
         ? zh ? '这次是原版启动，不带模组' : 'Vanilla launch, no mods'
         : mods.activePreset
           ? zh ? `当前方案“${mods.activePreset}”，启动后载入 ${count} 个模组` : `Preset “${mods.activePreset}”, ${count} mods will load`
-          : zh ? `启动后载入 ${count} 个模组` : `${count} mods will load`;
+          : mods.currentPreset
+            ? zh
+              ? `方案“${mods.currentPreset.name}”有 ${mods.presetDrift.length} 项修改未保存，启动后载入 ${count} 个模组`
+              : `Preset “${mods.currentPreset.name}” with ${mods.presetDrift.length} changes, ${count} mods will load`
+            : zh ? `启动后载入 ${count} 个模组` : `${count} mods will load`;
 
   // 有打开的模组却还没装星枢插件：启动时顺手装上，不让玩家多跑一步。
   const needCoreFirst = mods.enabledNeedCore && launch.disk?.state === 'installable';

@@ -55,7 +55,20 @@ const SUB_PAGES: Array<[prefix: string, tab: TabKey, titleZh: string, titleEn: s
   ['/tools/plugin-guide', 'tools', '接入别的插件', 'Other plugin loaders'],
 ];
 
-export function resolveRouteMeta(pathname: string, _search = ''): { tab: TabKey; subPage: SubPageMeta | null } {
+/** 模组页里用 ?view= 切出来的两个去处，也算具体页面：左上角有返回，顶栏写名字。 */
+const MODS_VIEWS: Record<string, [titleZh: string, titleEn: string]> = {
+  workshop: ['工坊', 'Workshop'],
+  presets: ['模组方案', 'Mod presets'],
+};
+
+export function resolveRouteMeta(pathname: string, search = ''): { tab: TabKey; subPage: SubPageMeta | null } {
+  if (pathname === HOME.mods[0]) {
+    const view = MODS_VIEWS[new URLSearchParams(search).get('view') ?? ''];
+    if (view) {
+      const [backTo, backZh, backEn] = HOME.mods;
+      return { tab: 'mods', subPage: { backTo, backZh, backEn, titleZh: view[0], titleEn: view[1] } };
+    }
+  }
   const top = TOP_LEVEL[pathname];
   if (top) return { tab: top, subPage: null };
   const match = SUB_PAGES.find(([prefix]) => pathname === prefix || pathname.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`) || pathname === prefix);
