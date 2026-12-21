@@ -1,0 +1,312 @@
+/* 图鉴：角色、卡牌、筹码、地图。只用 tokens.css 里的变量。 */
+
+/* 四页之间的切换 */
+.xs-codex-nav > a {
+  text-decoration: none;
+}
+
+.xs-codex-nav > a[aria-current='page'] {
+  background: var(--xs-primary-bg);
+  border-color: var(--xs-primary-bg);
+  color: var(--xs-primary-fg);
+}
+
+.xs-data-filters > .xs-codex-search {
+  flex: 1 1 200px;
+  height: 36px;
+  max-width: 320px;
+}
+
+.xs-look-head > .xs-codex-nav {
+  margin-top: 4px;
+}
+
+.xs-codex-mods {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.xs-codex-main--full {
+  max-width: none;
+}
+
+.xs-codex-back {
+  align-self: flex-start;
+}
+
+/* 游戏里的图 */
+.xs-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.xs-art--missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--xs-tile-fg);
+  font-family: var(--xs-font-serif);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.xs-art-host {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 图片墙 */
+.xs-codex-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 20px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.xs-codex-grid--wide {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+.xs-codex-grid--tall {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+.xs-codex-grid--small {
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+
+.xs-codex-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--xs-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.xs-codex-card--still {
+  cursor: default;
+}
+
+.xs-codex-thumb {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 1 / 1;
+  margin-bottom: 4px;
+  border: 2px solid transparent;
+  border-radius: var(--xs-r-tile);
+  background: var(--xs-tile);
+}
+
+.xs-codex-thumb--wide {
+  aspect-ratio: 4 / 3;
+}
+
+.xs-codex-thumb--tall {
+  aspect-ratio: 3 / 4;
+}
+
+.xs-codex-thumb--tall > .xs-art,
+.xs-codex-thumb--tall .xs-art-host > .xs-art {
+  object-fit: cover;
+  object-position: top center;
+}
+
+button.xs-codex-card:hover > .xs-codex-thumb {
+  border-color: var(--xs-outline-strong);
+}
+
+.xs-codex-card[aria-pressed='true'] > .xs-codex-thumb {
+  border-color: var(--xs-pink);
+}
+
+.xs-codex-card[aria-pressed='true'] > .xs-codex-card-name {
+  color: var(--xs-pink-text);
+}
+
+.xs-codex-card-name {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xs-codex-card-note {
+  overflow: hidden;
+  color: var(--xs-text-3);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 一行一条 */
+.xs-codex-row {
+  width: 100%;
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.xs-codex-row:hover .xs-row-title,
+.xs-codex-row[aria-pressed='true'] .xs-row-title {
+  color: var(--xs-pink-text);
+}
+
+.xs-codex-icon {
+  display: block;
+  flex: 0 0 auto;
+  overflow: hidden;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--xs-r-tile);
+  background: var(--xs-tile);
+}
+
+.xs-codex-clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.xs-codex-effect {
+  align-items: flex-start;
+  padding: 14px 0;
+}
+
+.xs-codex-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.7;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.xs-codex-entries > li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 0;
+}
+
+.xs-codex-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.xs-codex-entry-head > h3 {
+  margin: 0;
+}
+
+.xs-codex-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+}
+
+.xs-codex-stats {
+  display: flex;
+  gap: 32px;
+  margin: 0;
+}
+
+.xs-codex-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.xs-codex-stats dt {
+  color: var(--xs-text-3);
+  font-size: 13px;
+}
+
+.xs-codex-stats dd {
+  margin: 0;
+  font-family: var(--xs-font-serif);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+/* 右边的详情：跟着页面滚，自己太长时单独滚 */
+.xs-codex-side {
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  max-height: calc(100vh - var(--xs-topbar-h));
+  padding-top: 20px;
+  padding-bottom: 24px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.xs-codex-side > .xs-link {
+  align-self: flex-start;
+}
+
+.xs-codex-side > section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.xs-codex-figure {
+  position: relative;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border-radius: var(--xs-r-card);
+  background: var(--xs-tile);
+}
+
+.xs-codex-figure--square {
+  width: 200px;
+  aspect-ratio: 1 / 1;
+}
+
+.xs-codex-figure--card {
+  aspect-ratio: 1 / 1.02;
+}
+
+.xs-codex-figure--wide {
+  aspect-ratio: 4 / 3;
+}
+
+.xs-codex-figure--tall {
+  aspect-ratio: 3 / 4;
+}
+
+.xs-codex-figure > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.xs-codex-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

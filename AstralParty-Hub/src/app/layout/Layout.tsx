@@ -7,10 +7,10 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { isLauncherPreview, isTauriRuntime } from '../../shared/runtime';
-import { LauncherStartupSplash } from '../../pages/launcher/LauncherStartupSplash';
+import { StartupSplash } from '../../xs/launcher/splash/Splash';
 import { REPLAY_STARTUP_EVENT, useLauncherAppearance, useLauncherTheme } from '../../pages/launcher/launcherTheme';
 import { AtelierWorkshopLayout } from '../../pages/workshop-atelier/AtelierWorkshopLayout';
-import { PlatformGlobalModals } from '../../components/platform/PlatformGlobalModals';
+import { AccountDialogs } from '../../xs/launcher/account/AuthDialog';
 import '../../pages/launcher/launcher-shell.css';
 import '../../pages/launcher/launcher.css';
 import '../../xs/tokens.css';
@@ -56,7 +56,7 @@ function markSplashPlayed(): void {
 }
 
 /** 已经按第二版重写的页面。其余页面暂时还是旧样子，放在新外壳里照常能用。 */
-const REBUILT_ROUTES = new Set(['/dashboard', '/extensions/launcher', '/data', '/tools', '/settings', '/customize', '/diagnostics', '/maintenance/transactions', '/maintenance/backups', '/extensions/import']);
+const REBUILT_ROUTES = new Set(['/extensions/android', '/player/accounts', '/platform-account', '/dashboard', '/extensions/launcher', '/data', '/tools', '/settings', '/customize', '/diagnostics', '/maintenance/transactions', '/maintenance/backups', '/extensions/import', '/player/matches', '/player/profile', '/player/characters', '/player/cards', '/player/chips', '/player/maps', '/player/replay', '/bridge', '/room', '/spectator']);
 /** 底部启动栏出现在哪些页面。 */
 const DOCK_ROUTES = new Set(['/dashboard', '/extensions/launcher']);
 
@@ -72,7 +72,7 @@ export const DesktopLayout: React.FC = () => {
   const { theme, startupAnimEnabled } = useLauncherTheme();
   const { scheme } = useScheme();
   const { imageUrl: customBgUrl, blur: customBgBlur, opacity: customBgOpacity } = useLauncherAppearance();
-  const rebuilt = REBUILT_ROUTES.has(pathname) || pathname.startsWith('/mod/');
+  const rebuilt = REBUILT_ROUTES.has(pathname) || pathname.startsWith('/mod/') || pathname.startsWith('/author/');
   const showDock = DOCK_ROUTES.has(pathname);
 
   const [startupStage, setStartupStage] = useState<StartupStage>('splash');
@@ -358,20 +358,11 @@ export const DesktopLayout: React.FC = () => {
           )}
         </div>
 
-        <div className="launcher-frame xs-legacy-slot" {...legacyAttrs}>
-          {splashMounted && (
-            <LauncherStartupSplash
-              key={splashRunId}
-              active={splashMounted}
-              mode="overlay"
-              onReveal={handleSplashReveal}
-              onComplete={handleSplashComplete}
-              onSkip={handleSplashSkip}
-            />
-          )}
-          <PlatformGlobalModals />
-        </div>
+        {splashMounted && (
+          <StartupSplash key={splashRunId} active={splashMounted} mode="overlay" onReveal={handleSplashReveal} onComplete={handleSplashComplete} onSkip={handleSplashSkip} />
+        )}
         <WindowCloseController />
+        <AccountDialogs />
       </div>
       </ModsProvider>
     </LaunchProvider>

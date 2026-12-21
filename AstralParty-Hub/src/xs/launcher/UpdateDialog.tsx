@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useTranslation } from '../../i18n';
 import { allowsAutoInstall, type UpdateProgress } from '../../shared/appUpdateCore';
 import { appUpdateStore, useAppUpdateState } from '../../shared/appUpdateStore';
+import { ReleaseNotes } from './ReleaseNotes';
 
 const mb = (bytes: number) => (bytes / 1048576).toFixed(1);
 
@@ -151,8 +152,8 @@ export function UpdatePromptController() {
 
       {state.modalOpen && (
         <div className="xs-dialog-backdrop">
-          <div className="xs-card xs-dialog" role="dialog" aria-modal="true" aria-labelledby="xs-update-title" data-update-dialog>
-            <div className="xs-dialog-text">
+          <div className="xs-card xs-dialog xs-update-dialog" role="dialog" aria-modal="true" aria-labelledby="xs-update-title" data-update-dialog>
+            <div className="xs-update-head">
               <h2 className="xs-h-page" id="xs-update-title">
                 {zh ? `新版本 ${release.version}` : `Version ${release.version}`}
               </h2>
@@ -160,16 +161,16 @@ export function UpdatePromptController() {
                 {zh ? `你现在用的是 ${result.currentVersion}` : `You are on ${result.currentVersion}`}
                 {result.channel === 'preview' && (zh ? '，这是测试版' : ', a preview release')}
                 {result.channel === 'unknown' && (zh ? '，还没确认是正式版还是测试版' : ', release type not confirmed')}
-                {result.downloadSource ? (zh ? `；从 ${result.downloadSource} 下载。` : `; downloads from ${result.downloadSource}.`) : zh ? '。' : '.'}
+                {zh ? '。下面是这一版改了什么。' : '. Here is what changed.'}
               </p>
             </div>
 
-            <p className="xs-update-notes">
-              {release.notes?.trim() || (zh ? '这一版修了一些已知问题。' : 'This release fixes known issues.')}
-            </p>
+            <div className="xs-update-notes" tabIndex={0} aria-label={zh ? '更新内容' : 'What changed'}>
+              <ReleaseNotes notes={release.notes} fallback={zh ? '这一版修了一些已知问题。' : 'This release fixes known issues.'} zh={zh} />
+            </div>
 
             {(phase === 'downloading' || restartText || blockedReason || state.error || state.previewNotice || result.legacyStartup || (phase === 'ready' && result.reusedCache)) && (
-              <div className="xs-dialog-text">
+              <div className="xs-update-status">
                 {phase === 'downloading' && <DownloadProgress progress={state.progress} zh={zh} />}
                 {phase === 'ready' && result.reusedCache && (
                   <p role="status">{zh ? '安装包之前下过，已经重新核对，可以直接装。' : 'The saved package was reverified and is ready.'}</p>
@@ -183,7 +184,7 @@ export function UpdatePromptController() {
                   <p>{zh ? '这个版本装完重启后，请让星枢开着大约 10 秒，它要确认自己能正常打开。' : 'After restarting, leave XingShu open for about 10 seconds so it can confirm it starts correctly.'}</p>
                 )}
                 {restartText && <p role="status">{restartText}</p>}
-                {blockedReason && <p className="xs-update-warn">{blockedReason}</p>}
+                {blockedReason && <p className="xs-note xs-update-note">{blockedReason}</p>}
                 {state.error && (
                   <p className="xs-update-warn" role="alert">
                     {zh ? `没更新成：${state.error}` : `Update failed: ${state.error}`}
@@ -220,6 +221,7 @@ export function UpdatePromptController() {
             </div>
 
             <p className="xs-muted xs-small">
+              {result.downloadSource && canSelfUpdate && (zh ? `从 ${result.downloadSource} 下载。` : `Downloads from ${result.downloadSource}. `)}
               {zh
                 ? '安装前会核对官方签名，并先备份现在的文件；手机配对不会丢。要不要自动更新，在设置里改。'
                 : 'The official signature is verified and current files are backed up first; phone pairing is kept. Change automatic updates in Settings.'}

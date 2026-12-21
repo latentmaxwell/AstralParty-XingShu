@@ -1,0 +1,249 @@
+/* 星枢观战页。颜色全部用变量。 */
+
+.xs-spec-sides {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.xs-spec-tile {
+  font-family: var(--xs-font-serif);
+  font-weight: 900;
+}
+
+.xs-spec-tile.is-off {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--xs-outline);
+  color: var(--xs-text-3);
+}
+
+.xs-spec-sides .xs-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.xs-spec-code {
+  font-family: var(--xs-font-mono);
+  letter-spacing: 0.04em;
+  color: var(--xs-text);
+}
+
+.xs-spec-foot {
+  margin: 12px 0 0;
+  line-height: 1.75;
+}
+
+/* 自动跟随 */
+.xs-spec-follow-now {
+  margin: 0 0 8px;
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+.xs-spec-failed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 8px 0 16px;
+}
+
+.xs-spec-failed > p {
+  margin: 0;
+  line-height: 1.75;
+}
+
+.xs-spec-failed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.xs-spec-manual {
+  margin: 0;
+}
+
+.xs-spec-managed {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 16px;
+}
+
+.xs-spec-managed > p {
+  margin: 0;
+  line-height: 1.75;
+}
+
+.xs-spec-managed-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 14px;
+}
+
+/* 四家手牌：两列，每家一块，用细线分开 */
+.xs-spec-seats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.xs-spec-seat {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 0 20px;
+  border-top: 1px solid var(--xs-line);
+}
+
+.xs-spec-seat[data-stale='true'] .xs-spec-cards {
+  opacity: 0.6;
+}
+
+.xs-spec-seat-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.xs-spec-seat-tile {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  font-family: var(--xs-font-serif);
+  font-weight: 900;
+}
+
+.xs-spec-seat[data-empty='true'] .xs-spec-seat-tile {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--xs-outline);
+  color: var(--xs-text-3);
+}
+
+.xs-spec-seat-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xs-spec-seat[data-empty='true'] .xs-spec-seat-name {
+  color: var(--xs-text-3);
+  font-weight: 400;
+}
+
+.xs-spec-seat-count {
+  flex: none;
+  color: var(--xs-text-3);
+  font-size: 13px;
+}
+
+.xs-spec-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.xs-spec-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 10px 4px 4px;
+  border: 1px solid var(--xs-line);
+  border-radius: var(--xs-r-tile);
+  background: var(--xs-surface);
+  font-size: 14px;
+}
+
+.xs-spec-card > img {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--xs-r-cell);
+  background: var(--xs-tile);
+  object-fit: contain;
+}
+
+.xs-spec-card-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xs-spec-card-count {
+  flex: none;
+  font-family: var(--xs-font-serif);
+  font-weight: 900;
+}
+
+/* 排查用的细节，平时收着 */
+.xs-spec-details {
+  margin-top: 40px;
+  border-top: 1px solid var(--xs-line);
+}
+
+.xs-spec-details > summary {
+  min-height: 44px;
+  padding: 12px 0;
+  color: var(--xs-text-3);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.xs-spec-details > summary:hover {
+  color: var(--xs-text);
+}
+
+.xs-spec-details code {
+  font-family: var(--xs-font-mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.xs-spec-history {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.xs-spec-history > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.xs-spec-history time {
+  color: var(--xs-text-3);
+  font-family: var(--xs-font-mono);
+}
+
+@media (max-width: 760px) {
+  .xs-spec-seats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.xs-spec-seat-name > .xs-tag {
+  margin-left: 8px;
+  vertical-align: 2px;
+}

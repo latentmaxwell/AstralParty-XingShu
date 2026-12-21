@@ -75,10 +75,6 @@
   width: 100%;
 }
 
-.xs-legacy-slot {
-  display: contents;
-}
-
 /* -- Top bar ----------------------------------------------------------------- */
 .xs-topbar {
   display: flex;
@@ -1164,19 +1160,176 @@
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
 
+/* 更新弹窗：标题、日志、状态、按钮四段；只有日志那一段自己滚动 */
+.xs-update-dialog {
+  gap: 20px;
+  width: 680px;
+  overflow: hidden;
+}
+
+.xs-update-head {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .xs-update-notes {
-  max-height: 240px;
-  padding: 16px 0;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 120px;
+  padding: 4px 16px 20px 0;
   border-top: 1px solid var(--xs-line);
   border-bottom: 1px solid var(--xs-line);
   overflow-y: auto;
-  color: var(--xs-text-2);
-  font-size: 14px;
-  line-height: 1.75;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
   scrollbar-width: thin;
   scrollbar-color: var(--xs-outline) transparent;
+}
+
+.xs-update-notes:focus-visible {
+  outline: 2px solid var(--xs-outline-strong);
+  outline-offset: 2px;
+}
+
+.xs-notes-h {
+  margin: 20px 0 0;
+  font-family: var(--xs-font-serif);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.xs-notes-h--sub {
+  margin-top: 16px;
+  font-family: inherit;
+  font-size: 15px;
+}
+
+.xs-notes-list {
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.xs-notes-list > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0 12px 20px;
+  border-bottom: 1px solid var(--xs-line);
+}
+
+.xs-notes-list > li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+/* 每条前面一个小方点，和导航上的是同一个 */
+.xs-notes-list > li::before {
+  content: '';
+  position: absolute;
+  top: 20px;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--xs-r-dot, 2px);
+  background: var(--xs-pink);
+}
+
+.xs-notes-item-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.xs-notes-item-body {
+  color: var(--xs-text-3);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.xs-notes-item-body--solo {
+  color: var(--xs-text-2);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.xs-notes-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 0;
+  padding: 0 0 0 16px;
+  color: var(--xs-text-3);
+  font-size: 14px;
+  line-height: 1.7;
+  list-style: square;
+}
+
+.xs-notes-plain {
+  margin: 12px 0 0;
+  color: var(--xs-text-2);
+  font-size: 14px;
+  line-height: 1.75;
+  white-space: pre-line;
+}
+
+.xs-notes-code {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--xs-line);
+  border-radius: 12px;
+  background: var(--xs-well);
+  color: var(--xs-on-raised);
+  font-family: var(--xs-font-mono, ui-monospace, Consolas, monospace);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.xs-update-notes code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--xs-tile);
+  color: var(--xs-tile-fg);
+  font-family: var(--xs-font-mono, ui-monospace, Consolas, monospace);
+  font-size: 0.92em;
+}
+
+.xs-notes-lead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 24px 0 0;
+  color: var(--xs-text-3);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+.xs-update-status {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.xs-update-note {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--xs-r-btn);
+}
+
+.xs-update-dialog > .xs-dialog-foot,
+.xs-update-dialog > .xs-small {
+  flex: 0 0 auto;
 }
 
 .xs-update-progress {
@@ -1429,4 +1582,98 @@
   font-size: 14px;
   line-height: 1.75;
   white-space: pre-wrap;
+}
+
+/* -- 数据页右栏：大家最近在玩谁 ------------------------------------------------------ */
+.xs-hot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 26px;
+  padding-top: 26px;
+  border-top: 1px solid var(--xs-line);
+}
+
+.xs-hot-lead {
+  color: var(--xs-text-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.xs-hot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 4px 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+/* 每个角色两行：上面名次、名字、百分比，下面一条横条 */
+.xs-hot-list > li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.xs-hot-rank {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--xs-r-cell);
+  background: var(--xs-tile);
+  color: var(--xs-tile-fg);
+  font-family: var(--xs-font-serif);
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.xs-hot-name {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xs-hot-rate {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.xs-hot-track {
+  display: block;
+  grid-column: 2 / -1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--xs-tile);
+}
+
+.xs-hot-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--xs-outline);
+}
+
+.xs-hot-list > li[data-first='true'] > .xs-hot-rank {
+  background: var(--xs-pink);
+  color: #fff;
+}
+
+.xs-hot-list > li[data-first='true'] .xs-hot-track > span {
+  background: var(--xs-pink);
+}
+
+/* 还在读的时候：名次和空横条先占好位置，读到了不会把下面的东西顶开 */
+.xs-hot-list--wait > li {
+  min-height: 38px;
+}
+
+.xs-hot-list--wait .xs-hot-rank {
+  color: var(--xs-text-3);
 }

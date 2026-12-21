@@ -107,8 +107,8 @@ assert.ok(invite.includes('#9123456'));
 assert.ok(invite.includes('森秋幻境'));
 assert.ok(!invite.includes('0收益'));
 
-// 6. Verify RoomLobbyPage.tsx, topBarTools.ts and LauncherNav.tsx contain no leftover mock/preview placeholders and match the new nav + tools layout.
-const roomPageSrc = fs.readFileSync(path.resolve('src/pages/room/RoomLobbyPage.tsx'), 'utf8');
+// 6. Verify the room page (xs/launcher/tools) contains no leftover mock/preview placeholders and still drives the real in-game room commands.
+const roomPageSrc = ['RoomPage.tsx', 'useRoom.ts'].map((file) => fs.readFileSync(path.resolve('src/xs/launcher/tools', file), 'utf8')).join('\n');
 assert.ok(!roomPageSrc.includes('模板预览'), 'RoomLobbyPage must not show preview mock banner');
 assert.ok(!roomPageSrc.includes('0收益'), 'RoomLobbyPage must not show self-hosted 0-yield copy');
 assert.ok(!roomPageSrc.includes('模拟占位'), 'RoomLobbyPage must not show mock join buttons');

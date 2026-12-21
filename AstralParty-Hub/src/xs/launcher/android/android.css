@@ -1,0 +1,125 @@
+/* 安卓版：连手机、给手机上的游戏装星枢 */
+
+.xs-phone-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+/* 正在做什么、做完的结果、出的错：跟着滚动停在顶上，开关列表拉到下面也看得见 */
+.xs-phone-feedback {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 8px;
+  padding: 12px 0;
+  background: var(--xs-bg);
+  border-bottom: 1px solid var(--xs-line);
+}
+
+.xs-phone-busy {
+  margin: 0;
+  font-weight: 600;
+}
+
+.xs-phone-raw {
+  margin: 0;
+  max-height: 168px;
+  overflow: auto;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+  font-size: 14px;
+}
+
+.xs-phone-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.xs-phone-result > .xs-phone-raw {
+  flex: 1 1 auto;
+  color: var(--xs-text-2);
+}
+
+.xs-phone-feedback .xs-note,
+.xs-phone-conflict {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.xs-phone-conflict {
+  margin: 0 0 16px;
+}
+
+.xs-phone-conflict > p {
+  margin: 0;
+  line-height: 1.75;
+}
+
+/* Wi-Fi 连接：两行表单 */
+.xs-phone-wifi {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 0 20px;
+  border-bottom: 1px solid var(--xs-line);
+}
+
+.xs-phone-wifi > p {
+  margin: 0;
+  line-height: 1.75;
+  font-size: 14px;
+}
+
+.xs-phone-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+
+.xs-phone-line > label {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--xs-text-3);
+}
+
+.xs-phone-line > label.xs-phone-code {
+  flex: 0 0 132px;
+}
+
+.xs-phone-line > label > .xs-input {
+  width: 100%;
+}
+
+.xs-phone-search {
+  width: 100%;
+  max-width: 320px;
+  margin: 12px 0 4px;
+}
+
+.xs-phone-list > .xs-row {
+  align-items: center;
+}
+
+.xs-phone-list .xs-row-note {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.xs-set-row.is-stack > .xs-set-side:has(> .xs-phone-actions) {
+  flex: 1 1 100%;
+}

@@ -1,0 +1,386 @@
+import { useMemo, useState } from 'react';
+import { replayMissions } from '../../../../shared/replayEvidence';
+import { chipPlayerName, chipPoolLabel, chosenChip, heldChipNames, replayChipIcon } from '../../../../pages/player/replay/replayChipIcons';
+import {
+  buildStandaloneHtmlReport,
+  formatPre6Rate,
+  individualRank,
+  posterPages,
+  pre6Rate,
+  renderChipPoster,
+  reportObservations,
+  rerollSummary,
+  rerollText,
+} from '../../../../pages/player/replay/replayExports';
+import { replayEventTargets } from '../../../../pages/player/replay/replayNavigation';
+import { bossFinisher, formatBossDamage, missionProgress } from '../../../../pages/player/replay/replayOverview';
+import {
+  bossDamageValue,
+  formatDuration,
+  formatInt,
+  formatSignedInt,
+  heroDisplayName,
+  isCooperativeReplay,
+  playerSeatColor,
+  replayOutcome,
+  replayReportPerspective,
+  replayRoundLabel,
+  reportBossTotal,
+} from '../../../../pages/player/replay/replayShared';
+import { Choice } from '../../controls';
+import { GameArt } from '../codex/art';
+import { focusAround } from './focus';
+import { JumpButton, SeatDot, SortHead, Who, useSort, type Jump, type Report } from './parts';
+
+function fileToken(raw: string): string {
+  const cleaned = String(raw || '')
+    .replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_')
+    .replace(/^\.+|\.+$/g, '')
+    .trim();
+  return (cleaned || 'replay').slice(0, 80);
+}
+
+function download(filename: string, content: BlobPart, mime: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: mime }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+/** 把整局的筹码选择存成一张长图。记录多的时候分几页。 */
+function usePoster(report: Report) {
+  const pages = useMemo(() => posterPages(report), [report]);
+  const [page, setPage] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function save() {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const image = await renderChipPoster(report, page);
+      const suffix = pages.length > 1 ? `-${page}-of-${pages.length}` : '';
+      download(`xingshu-chips-${fileToken(report.replayId)}${suffix}.png`, image, 'image/png');
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { pages, page, setPage, busy, failed, save };
+}
+
+function PosterPagePicker({ poster }: { poster: ReturnType<typeof usePoster> }) {
+  if (poster.pages.length <= 1) return null;
+  return (
+    <select className="xs-select" aria-label="存哪一页" value={poster.page} disabled={poster.busy} onChange={(event) => poster.setPage(Number(event.target.value))}>
+      {poster.pages.map((part, index) => (
+        <option key={index} value={index + 1}>
+          第 {index + 1} / {poster.pages.length} 页（{part.end > part.start ? `第 ${part.start + 1}–${part.end} 次选择` : '玩家战绩'}）
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** 筹码：每一次选筹码时摆出来的是哪几枚、选了哪枚、刷新了几次。 */
+export function ChipsView({ report, onJump }: { report: Report; onJump: Jump }) {
+  const [who, setWho] = useState('all');
+  const targets = useMemo(() => replayEventTargets(report), [report]);
+  const events = useMemo(() => (who === 'all' ? report.chipEvents : report.chipEvents.filter((event) => event.pid === who)), [report.chipEvents, who]);
+  const poster = usePoster(report);
+
+  return (
+    <div className="xs-replay-view xs-replay-wide">
+      <p className="xs-figure-line">
+        {who === 'all' ? '这局一共' : '这个人'}选了 {events.length} 次筹码，{rerollSummary(events)}。
+      </p>
+      <div className="xs-data-filters">
+        <Choice
+          label="看谁的"
+          value={who}
+          options={[['all', '所有人'], ...report.players.map((player): [string, string] => [player.id, `${player.label} ${heroDisplayName(player)}`])]}
+          onChange={setWho}
+        />
+        <span className="xs-replay-actions">
+          <PosterPagePicker poster={poster} />
+          <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={poster.busy} onClick={poster.save}>
+            {poster.busy ? '正在生成…' : '存成一张长图'}
+          </button>
+        </span>
+      </div>
+      {poster.failed && (
+        <p className="xs-note" role="alert">
+          图片没生成出来。再试一次，或者到“导出”里存成网页战报。
+        </p>
+      )}
+
+      {events.length === 0 ? (
+        <p className="xs-look-empty xs-muted">这样筛下来没有选筹码的记录。</p>
+      ) : (
+        <ul className="xs-replay-picks">
+          {events.map((event, index) => {
+            const player = report.players.find((candidate) => candidate.id === event.pid);
+            const chosen = chosenChip(event);
+            const target = targets.get(event);
+            return (
+              <li key={`${event.round}-${event.pid}-${event.order}-${index}`}>
+                <div className="xs-replay-pick-head">
+                  <span className="xs-tile" aria-hidden="true">
+                    {event.round}
+                  </span>
+                  <span className="xs-row-main">
+                    <span className="xs-row-title">
+                      <SeatDot color={playerSeatColor(player, 1)} />
+                      {chipPlayerName(event, player)}
+                      {chosen.id != null ? ` 选了 ${chosen.name}` : `：${chosen.name}`}
+                    </span>
+                    <span className="xs-row-note">
+                      第 {event.round} 轮，来自{event.source || '筹码'}
+                      {event.order != null && `，第 ${event.order} 次`}，{rerollText(event.rerollCount)}
+                    </span>
+                  </span>
+                  {target && (
+                    <JumpButton
+                      precise={target.precision === 'step'}
+                      onClick={() =>
+                        onJump(
+                          target.position,
+                          focusAround(
+                            report.steps,
+                            target.position,
+                            target.precision === 'step',
+                            `${chipPlayerName(event, player)} 选筹码`,
+                            chosen.id != null ? `第 ${event.round} 轮，选了 ${chosen.name}` : `第 ${event.round} 轮`,
+                          ),
+                        )
+                      }
+                    />
+                  )}
+                </div>
+                {(event.pools || []).map((pool, poolIndex) => (
+                  <div key={poolIndex} className="xs-replay-pool">
+                    <span className="xs-muted xs-small">{chipPoolLabel(event, poolIndex)}</span>
+                    <ul>
+                      {pool.map((raw, chipIndex) => {
+                        const chip = replayChipIcon(raw, chipIndex);
+                        const picked = poolIndex === event.pools.length - 1 && raw.id === chosen.id;
+                        return (
+                          <li key={chip.key} data-picked={picked}>
+                            <span className="xs-replay-chip" data-tone={chip.tone}>
+                              <GameArt asset={chip.asset} name={chip.name} />
+                            </span>
+                            <span className="xs-row-main">
+                              <b>
+                                {chip.name}
+                                {picked && <span className="xs-tag xs-replay-inline-tag">选了这枚</span>}
+                              </b>
+                              {chip.text && <span className="xs-muted xs-small">{chip.text}</span>}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+type ReportKey = 'slot' | 'totalDamage' | 'bossDamage' | 'killCount' | 'netEconomy' | 'pre6Willingness';
+
+/** 导出：一张能打印的整局总表，外加网页、数据和图片三种文件。 */
+export function ExportView({ report }: { report: Report }) {
+  const sort = useSort<ReportKey>('slot');
+  const poster = usePoster(report);
+  const observations = useMemo(() => reportObservations(report), [report]);
+  const missions = replayMissions(report);
+  const finisher = bossFinisher(report);
+  const bossTotal = reportBossTotal(report);
+  const coop = isCooperativeReplay(report.meta.modeId, report.players.length);
+
+  const players = useMemo(() => {
+    const value = (player: Report['players'][number]) =>
+      sort.key === 'pre6Willingness' ? pre6Rate(player, report.meta.rounds) : sort.key === 'bossDamage' ? bossDamageValue(player.bossDamage) : player[sort.key];
+    return [...report.players].sort((a, b) => {
+      const av = value(a);
+      const bv = value(b);
+      if (av == null || bv == null) return av == null && bv == null ? a.slot - b.slot : av == null ? 1 : -1;
+      if (av === bv) return a.slot - b.slot;
+      return sort.dir === 'asc' ? av - bv : bv - av;
+    });
+  }, [report.players, report.meta.rounds, sort.key, sort.dir]);
+
+  return (
+    <div className="xs-replay-view xs-replay-wide">
+      <section aria-labelledby="xs-replay-files" className="xs-replay-noprint">
+        <h2 className="xs-h-section" id="xs-replay-files">
+          存成文件
+        </h2>
+        <p className="xs-muted xs-small">都是在这台电脑上生成的，不会上传。文件里有对局编号和玩家昵称，发出去之前自己看一眼。</p>
+        <ul className="xs-rows">
+          <li className="xs-row">
+            <span className="xs-row-main">
+              <span className="xs-row-title">网页战报</span>
+              <span className="xs-row-note">一个能直接打开的网页，有每个人的战斗数据、经济表、要点和筹码记录，适合发群里存着。</span>
+            </span>
+            <button
+              type="button"
+              className="xs-btn xs-btn--outline xs-btn--sm"
+              onClick={() => download(`xingshu-report-${fileToken(report.replayId)}.html`, buildStandaloneHtmlReport(report), 'text/html;charset=utf-8')}
+            >
+              存成 .html
+            </button>
+          </li>
+          <li className="xs-row">
+            <span className="xs-row-main">
+              <span className="xs-row-title">筹码长图</span>
+              <span className="xs-row-note">
+                一张 1080 宽的长图，有 {report.players.length} 个角色的战绩和 {report.chipEvents.length} 次筹码选择。
+              </span>
+            </span>
+            <span className="xs-replay-actions">
+              <PosterPagePicker poster={poster} />
+              <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={poster.busy} onClick={poster.save}>
+                {poster.busy ? '正在生成…' : '存成 .png'}
+              </button>
+            </span>
+          </li>
+          <li className="xs-row">
+            <span className="xs-row-main">
+              <span className="xs-row-title">完整数据</span>
+              <span className="xs-row-note">
+                给会处理数据的人用：有玩家 UID、手牌、转账、任务，以及全部 {report.steps.length} 步的棋盘。里面的信息最全，公开之前想清楚。
+              </span>
+            </span>
+            <button
+              type="button"
+              className="xs-btn xs-btn--outline xs-btn--sm"
+              onClick={() => download(`xingshu-analysis-${fileToken(report.replayId)}.json`, JSON.stringify(report, null, 2), 'application/json;charset=utf-8')}
+            >
+              存成 .json
+            </button>
+          </li>
+        </ul>
+        {poster.failed && (
+          <p className="xs-note" role="alert">
+            图片没生成出来。再试一次，或者先存成网页战报。
+          </p>
+        )}
+      </section>
+
+      <section aria-labelledby="xs-replay-sheet" className="xs-replay-print">
+        <div className="xs-replay-section-head xs-page-section">
+          <h2 className="xs-h-section" id="xs-replay-sheet">
+            {[report.meta.mapName, report.meta.difficultyName].filter(Boolean).join(' · ')} 整局总表
+          </h2>
+          <button type="button" className="xs-btn xs-btn--outline xs-btn--sm xs-replay-noprint" onClick={() => window.print()}>
+            打印，或另存为 PDF
+          </button>
+        </div>
+        <p className="xs-muted xs-small">
+          {replayReportPerspective(report)}，对局编号 {report.replayId}，{replayRoundLabel(report.meta.rounds)}，{formatDuration(report.meta.durationSec)}，
+          {replayOutcome(report).label}，{report.meta.roomMode}，版本 {report.meta.version}
+        </p>
+        <div className="xs-replay-table-wrap">
+          <table className="xs-replay-table">
+            <thead>
+              <tr>
+                <SortHead id="slot" sort={sort} num={false}>
+                  谁
+                </SortHead>
+                <SortHead id="totalDamage" sort={sort}>
+                  总伤害 / 有效
+                </SortHead>
+                <SortHead id="bossDamage" sort={sort}>
+                  任务怪 / Boss{bossTotal ? '（占比）' : ''}
+                </SortHead>
+                <SortHead id="killCount" sort={sort}>
+                  击倒 / 倒下 / 治疗
+                </SortHead>
+                <SortHead id="netEconomy" sort={sort}>
+                  净经济 / 升星
+                </SortHead>
+                <SortHead id="pre6Willingness" sort={sort}>
+                  {coop && '转出 / '}前 6 轮代付率
+                </SortHead>
+                <th>结算时的筹码</th>
+              </tr>
+            </thead>
+            <tbody>
+              {players.map((player) => {
+                const rank = individualRank(report, player);
+                return (
+                  <tr key={player.id}>
+                    <td>
+                      <Who player={player} />
+                      <span className="xs-muted xs-small xs-replay-sub">
+                        {player.nick}
+                        {rank != null && `，第 ${rank} 名`}
+                        {player === finisher && '，Boss 最后一击'}
+                      </span>
+                    </td>
+                    <td className="is-num">
+                      <b>{formatInt(player.totalDamage)}</b> / {formatInt(player.realDamage)}
+                    </td>
+                    <td className="is-num">
+                      {formatInt(player.taskMonsterDamage)} / {formatBossDamage(player.bossDamage, bossTotal)}
+                    </td>
+                    <td className="is-num">
+                      {formatInt(player.killCount)} / {formatInt(player.totalDie)} / {formatInt(player.treatmentScore)}
+                    </td>
+                    <td className="is-num">
+                      <b>{formatSignedInt(player.netEconomy)}</b> / {formatInt(player.starSpend)}
+                    </td>
+                    <td className="is-num">
+                      {coop && `${formatInt(player.transferOut)} / `}
+                      {formatPre6Rate(player, report.meta.rounds)}
+                    </td>
+                    <td className="xs-small xs-replay-held-names">{heldChipNames(player.relics) || '没有'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="xs-replay-sheet-notes">
+          {observations.length > 0 && (
+            <div>
+              <h3 className="xs-replay-h3">{coop ? '协作记录' : '这局的要点'}</h3>
+              <ul className="xs-replay-points">
+                {observations.map((line, index) => (
+                  <li key={index}>{line}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {missions.length > 0 && (
+            <div>
+              <h3 className="xs-replay-h3">地图任务</h3>
+              <ul className="xs-replay-points">
+                {missions.map((mission, index) => {
+                  const { completed, percent, status } = missionProgress(mission, report.meta.rounds);
+                  return (
+                    <li key={index}>
+                      {mission.title}
+                      {(!completed || percent != null) && `，${formatInt(mission.progress)}/${formatInt(mission.total)}`}，{status}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

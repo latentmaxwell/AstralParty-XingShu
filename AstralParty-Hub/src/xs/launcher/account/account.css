@@ -1,0 +1,352 @@
+/* 账号相关的页面：游戏账号、星枢账号、登录框。只放这几页特有的东西，其余用 base.css 的部件。 */
+
+.xs-acct-who {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.xs-acct-who > .xs-tile {
+  flex: none;
+}
+
+.xs-acct-lead {
+  display: block;
+  max-width: 68ch;
+  margin: 0 0 12px;
+  line-height: 1.75;
+}
+
+.xs-acct-foot {
+  display: block;
+  max-width: 68ch;
+  margin: 12px 0 0;
+  line-height: 1.75;
+}
+
+.xs-acct-notice {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--xs-text-2);
+}
+
+.xs-acct-notice[data-tone='error'] {
+  padding: 12px 16px;
+  border-radius: var(--xs-r-btn);
+  background: var(--xs-note-bg);
+  color: var(--xs-note-fg);
+}
+
+.xs-acct-inline {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* 认出了一个还没归类的游戏号 */
+.xs-acct-found {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+
+.xs-acct-found > p {
+  margin: 0;
+  line-height: 1.75;
+}
+
+.xs-acct-found-actions,
+.xs-acct-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+/* 手填主账号 / 小号 */
+.xs-acct-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 16px;
+  padding: 4px 0 20px 52px;
+  border-bottom: 1px solid var(--xs-line);
+}
+
+.xs-acct-form > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--xs-text-3);
+}
+
+.xs-acct-form > .xs-acct-form-actions,
+.xs-acct-form > .xs-acct-notice {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* 输入框占满一整行的设置行（贴链接、填位置） */
+.xs-set-row.is-stack > .xs-set-side:has(> .xs-acct-qq, > .xs-acct-path) {
+  flex: 1 1 100%;
+}
+
+.xs-acct-qq,
+.xs-acct-path {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+
+.xs-acct-qq > .xs-input,
+.xs-acct-path > .xs-input {
+  flex: 1 1 260px;
+}
+
+/* 扫码登录框 */
+.xs-acct-qr .xs-dialog-text {
+  align-items: flex-start;
+}
+
+.xs-acct-qr-code {
+  display: block;
+  width: 220px;
+  height: 220px;
+  padding: 10px;
+  border: 1px solid var(--xs-line);
+  border-radius: var(--xs-r-tile);
+  background: #fff;
+}
+
+.xs-acct-qr .xs-dialog-foot {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 760px) {
+  .xs-acct-form {
+    padding-left: 0;
+  }
+}
+
+/* ---- 星枢账号页 ---- */
+.xs-acct-who > a:hover {
+  color: var(--xs-pink-text);
+}
+
+.xs-acct-form--flush {
+  padding-left: 0;
+  padding-top: 16px;
+}
+
+.xs-acct-wide {
+  grid-column: 1 / -1;
+}
+
+.xs-acct-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--xs-text-3);
+}
+
+.xs-input.xs-acct-text {
+  height: auto;
+  padding: 10px 14px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.xs-acct-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.xs-acct-swatch {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 2px solid var(--xs-bg);
+  border-radius: 10px;
+  outline: 1.5px solid var(--xs-line);
+  cursor: pointer;
+}
+
+.xs-acct-swatch[aria-pressed='true'] {
+  outline: 2.5px solid var(--xs-text);
+}
+
+/* 旧的 QQ Bot 面板只换颜色，逻辑不动 */
+.xs-acct-qqbot {
+  --xp-accent: var(--xs-pink-text);
+  --xp-accent-soft: var(--xs-tile);
+  --xp-accent-ink: var(--xs-text);
+  --xp-text: var(--xs-text);
+  --xp-text-sub: var(--xs-text-3);
+  --xp-border: var(--xs-line);
+  --xp-card: var(--xs-surface);
+  --xp-danger: var(--xs-pink-text);
+  --pp-win: var(--xs-text);
+  --pp-line: var(--xs-line);
+  padding: 0 0 14px;
+  border-bottom: 1px solid var(--xs-line);
+}
+
+/* ---- 登录／注册框 ---- */
+.xs-acct-auth {
+  gap: 20px;
+}
+
+.xs-acct-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.xs-acct-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 14px 16px;
+}
+
+.xs-acct-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--xs-text-3);
+}
+
+.xs-acct-fields small {
+  font-size: 12px;
+}
+
+/* 登录状态没存上时，右下角的一条提示 */
+.xs-acct-storage {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 8000;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 380px;
+  max-width: calc(100vw - 48px);
+  padding: 20px 22px;
+  background: var(--xs-note-bg);
+  color: var(--xs-note-fg);
+  border-color: var(--xs-note-line);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.xs-acct-storage > p {
+  margin: 0;
+}
+
+/* 头像和别处一样是方的，不用正圆 */
+.xs-acct-who > .xs-acct-avatar {
+  display: inline-flex;
+  flex: none;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.xs-acct-who > .xs-acct-avatar > * {
+  border-radius: 0 !important;
+}
+
+.xs-acct-form--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 760px) {
+  .xs-acct-form--two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- 作者主页 ---- */
+.xs-author-search {
+  flex: 0 1 260px;
+}
+
+.xs-author-list {
+  margin-top: 12px;
+}
+
+.xs-author-list > .xs-row {
+  align-items: center;
+  gap: 16px;
+}
+
+.xs-author-meta {
+  flex: none;
+  color: var(--xs-text-3);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .xs-author-meta {
+    display: none;
+  }
+}
+
+/* ---- 发一个新模组 ---- */
+.xs-newmod-slug {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.xs-newmod-slug > .xs-muted {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.xs-newmod-slug > .xs-input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.xs-newmod-file {
+  font: inherit;
+  font-size: 14px;
+  color: var(--xs-text-2);
+}
+
+.xs-newmod-file::file-selector-button {
+  height: 36px;
+  margin-right: 12px;
+  padding: 0 14px;
+  border: 1.5px solid var(--xs-outline-strong);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--xs-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.xs-newmod-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--xs-text-3);
+}
+
+.xs-acct-more {
+  align-self: flex-start;
+  margin-top: 12px;
+}

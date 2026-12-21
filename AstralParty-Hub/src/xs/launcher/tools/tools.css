@@ -1,0 +1,221 @@
+/* 工具页（网桥、观战、开房）共用的少量样式。颜色全部用变量。 */
+
+.xs-tool-lead {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.xs-tool-dot {
+  margin-right: 8px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--xs-outline);
+}
+
+.xs-tool-dot[data-on="true"] {
+  background: var(--xs-pink);
+  box-shadow: none;
+}
+
+.xs-tool-aside {
+  margin-left: 10px;
+  font-weight: 400;
+}
+
+.xs-tool-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+}
+
+.xs-tool-address > code,
+.xs-tool-log-type {
+  font-family: var(--xs-font-mono);
+  font-size: 13px;
+}
+
+.xs-facts .xs-tool-address > .xs-btn {
+  min-height: 28px;
+  margin: -4px 0;
+  padding: 0 10px;
+}
+
+.xs-tool-send {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.xs-tool-send > .xs-input {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+/* 消息记录：一行一条，点开看原文 */
+.xs-tool-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.xs-tool-log-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--xs-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.xs-tool-log-row:hover .xs-tool-log-type,
+.xs-tool-log-row[aria-expanded="true"] .xs-tool-log-type {
+  color: var(--xs-pink-text);
+}
+
+.xs-tool-log-row > .xs-tag {
+  flex: none;
+}
+
+.xs-tool-log-type {
+  flex: none;
+  font-weight: 600;
+}
+
+.xs-tool-log-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xs-tool-log-time {
+  flex: none;
+  font-family: var(--xs-font-mono);
+}
+
+.xs-tool-code {
+  max-height: 220px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  overflow: auto;
+  border: 1px solid var(--xs-line);
+  border-radius: var(--xs-r-btn);
+  background: var(--xs-well);
+  color: var(--xs-on-raised);
+  font-family: var(--xs-font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* -- 星枢开房 ------------------------------------------------------------------ */
+.xs-room-flag {
+  margin-left: 8px;
+  font-weight: 600;
+}
+
+.xs-btn > .xs-room-flag {
+  margin-left: 6px;
+}
+
+.xs-room-field {
+  width: 220px;
+  max-width: 100%;
+}
+
+.xs-room-submit {
+  align-items: center;
+  margin-top: 20px;
+}
+
+.xs-room-actions {
+  margin-bottom: 8px;
+}
+
+.xs-room-seats {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.xs-room-seat-tile {
+  font-family: var(--xs-font-serif);
+  font-weight: 900;
+}
+
+.xs-room-seat[data-empty="true"] > .xs-room-seat-tile {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--xs-outline);
+  color: var(--xs-text-3);
+}
+
+.xs-room-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.xs-room-side {
+  gap: 12px;
+}
+
+.xs-room-side > .xs-tool-send {
+  margin-bottom: 0;
+}
+
+.xs-room-found {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+}
+
+.xs-room-lobby-head {
+  margin: 8px 0 0;
+}
+
+.xs-room-lobby {
+  max-height: 360px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.xs-room-count {
+  margin-left: 8px;
+  font-weight: 400;
+}
+
+/* 右栏窄，输入框和按钮、房间和“复制房间号”都排在同一行 */
+.xs-room-side > .xs-tool-send > .xs-input {
+  flex: 1 1 120px;
+}
+
+.xs-room-lobby > .xs-row {
+  flex-wrap: nowrap;
+}
+
+.xs-room-lobby > .xs-row > .xs-row-main {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.xs-room-lobby > .xs-row > .xs-set-side {
+  flex: none;
+}

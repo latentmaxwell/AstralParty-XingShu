@@ -1,0 +1,273 @@
+/* 数据下面的页面：对战记录、玩家资料。只用 tokens.css 里的变量。 */
+
+.xs-data-bar {
+  align-items: center;
+}
+
+.xs-data-bar > .xs-select {
+  flex: 0 1 320px;
+}
+
+.xs-data-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.xs-data-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.xs-data-filters > .xs-select {
+  height: 36px;
+}
+
+.xs-data-filters > .xs-muted {
+  margin-left: auto;
+}
+
+/* 一局一行，整行可点 */
+.xs-match-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.xs-match-row:hover .xs-row-title {
+  color: var(--xs-pink-text);
+}
+
+div.xs-match-row {
+  cursor: default;
+}
+
+.xs-match-tile {
+  font-size: 17px;
+}
+
+.xs-match-when {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.xs-data-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.xs-data-code {
+  flex: 1 1 200px;
+}
+
+/* 侧栏 */
+.xs-data-side {
+  gap: 32px;
+}
+
+.xs-data-side > section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.xs-data-side .xs-facts {
+  margin-top: 4px;
+}
+
+.xs-data-sub {
+  margin-top: 12px;
+}
+
+.xs-data-form {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.xs-data-form > li {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
+  border: 1.5px solid var(--xs-outline);
+  border-radius: var(--xs-r-cell);
+  color: var(--xs-text-3);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.xs-data-form > li[data-on='true'] {
+  border-color: var(--xs-pink);
+  background: var(--xs-pink);
+  color: var(--xs-on-pink);
+}
+
+.xs-data-groups {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--xs-line);
+  list-style: none;
+}
+
+.xs-data-groups > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--xs-line);
+  font-size: 14px;
+}
+
+.xs-data-groups > li:last-child {
+  border-bottom: 0;
+}
+
+.xs-data-group-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.xs-data-track {
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--xs-tile);
+}
+
+.xs-data-track > span {
+  display: block;
+  height: 100%;
+  background: var(--xs-pink);
+}
+
+.xs-data-group-rate {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 84px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.xs-data-bag-row {
+  align-items: flex-start;
+  padding: 12px 0;
+}
+
+.xs-data-bag-type {
+  margin-left: 8px;
+  vertical-align: 2px;
+}
+
+.xs-data-bag-count {
+  flex: 0 0 auto;
+  padding-top: 2px;
+  color: var(--xs-text-2);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 一局的详情 */
+.xs-match-dialog {
+  width: 860px;
+  gap: 20px;
+}
+
+.xs-match-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.xs-match-head .xs-h-page {
+  font-size: 26px;
+}
+
+.xs-match-head > .xs-tile {
+  margin-top: 4px;
+}
+
+.xs-match-players > li {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--xs-line);
+}
+
+.xs-match-players > li:last-child {
+  border-bottom: 0;
+}
+
+.xs-match-player-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.xs-match-me {
+  margin-left: 8px;
+  vertical-align: 2px;
+}
+
+.xs-match-score {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.xs-match-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(60px, 1fr));
+  gap: 8px 12px;
+  margin: 0 0 0 54px;
+}
+
+.xs-match-metrics > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.xs-match-metrics dt {
+  color: var(--xs-text-3);
+  font-size: 12px;
+}
+
+.xs-match-metrics dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.xs-match-foot-actions {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}

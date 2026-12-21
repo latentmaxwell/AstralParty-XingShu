@@ -1,0 +1,121 @@
+import { useEffect, useRef, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { platformName } from '../../../shared/gameLibrary';
+import type { LibraryState } from '../../../pages/player/LibraryUI';
+
+type ReplayResult = { requestId: string; status: string; message: string };
+
+/** 手里有一串回放码：让开着的游戏把它放出来。平时收着，不占地方。 */
+export function ReplayCode({ state, zh }: { state: LibraryState; zh: boolean }) {
+  const [code, setCode] = useState('');
+  const [target, setTarget] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const generation = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const available = state.sessions.filter((session) => session.connectionState === 'CONNECTED' && session.livePlayerId);
+  const connection = available.find((session) => session.connectionId === target) || state.session || available[0];
+
+  useEffect(
+    () => () => {
+      generation.current++;
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const play = async () => {
+    if (!/^[0-9]{1,30}$/.test(code.trim())) {
+      setNotice(zh ? '回放码是 1 到 30 位的数字。' : 'A replay code is 1 to 30 digits.');
+      return;
+    }
+    if (!connection) {
+      setNotice(zh ? '先从星枢启动游戏，登录后停在大厅。' : 'Launch the game from XingShu and stay in the lobby first.');
+      return;
+    }
+    setBusy(true);
+    setNotice(zh ? '正在让游戏加载这份回放…' : 'Asking the game to load the replay…');
+    const current = ++generation.current;
+    try {
+      const response = await invoke<ReplayResult>('request_game_replay', { connectionId: connection.connectionId, replayId: code.trim() });
+      if (current !== generation.current) return;
+      setNotice(response.message);
+      const poll = async () => {
+        try {
+          const result = await invoke<ReplayResult>('get_game_replay_status', { requestId: response.requestId });
+          if (current !== generation.current) return;
+          setNotice(result.message);
+          if (result.status === 'loading') timer.current = setTimeout(() => void poll(), 1000);
+          else setBusy(false);
+        } catch {
+          if (current === generation.current) {
+            setBusy(false);
+            setNotice(zh ? '没读到回放的加载状态，确认一下游戏还开着。' : 'Could not read the replay status; check the game is still running.');
+          }
+        }
+      };
+      timer.current = setTimeout(() => void poll(), 800);
+    } catch (error) {
+      if (current === generation.current) {
+        setBusy(false);
+        setNotice(
+          typeof error === 'object' && error && 'message' in error
+            ? String(error.message)
+            : zh ? '回放没请求成，过一会儿再试。' : 'The replay request failed; try again later.',
+        );
+      }
+    }
+  };
+
+  return (
+    <details className="xs-set-history">
+      <summary>{zh ? '手里有回放码？让游戏播放它' : 'Have a replay code? Play it in the game'}</summary>
+      <p className="xs-muted xs-small">
+        {zh
+          ? '游戏要开着并停在大厅。太久以前的、或者版本对不上的回放可能放不了。'
+          : 'The game must be running in the lobby. Very old or mismatched replays may not load.'}
+      </p>
+      <form
+        className="xs-chip-row"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void play();
+        }}
+      >
+        <input
+          className="xs-input xs-data-code"
+          aria-label={zh ? '回放码' : 'Replay code'}
+          placeholder={zh ? '输入或粘贴数字回放码' : 'Replay code (digits)'}
+          inputMode="numeric"
+          maxLength={30}
+          value={code}
+          disabled={busy}
+          onChange={(event) => setCode(event.target.value)}
+        />
+        {available.length > 1 && (
+          <select
+            className="xs-select"
+            aria-label={zh ? '在哪个游戏里播放' : 'Which game'}
+            value={connection?.connectionId || ''}
+            disabled={busy}
+            onChange={(event) => setTarget(event.target.value)}
+          >
+            {available.map((session) => (
+              <option key={session.connectionId} value={session.connectionId}>
+                {platformName(session.platformId)} · UID {session.livePlayerId}
+              </option>
+            ))}
+          </select>
+        )}
+        <button type="submit" className="xs-btn xs-btn--outline" disabled={busy || !code.trim()}>
+          {busy ? (zh ? '正在加载…' : 'Loading…') : zh ? '在游戏里播放' : 'Play in the game'}
+        </button>
+      </form>
+      {notice && (
+        <p className="xs-muted xs-small" role="status">
+          {notice}
+        </p>
+      )}
+    </details>
+  );
+}

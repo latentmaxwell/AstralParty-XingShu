@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from '../../i18n';
 import { readNativeIdentity } from '../../shared/nativeCloudIdentity';
 import { isTauriRuntime } from '../../shared/runtime';
+import { warmHotHeroes } from './useHomeStats';
 import { useWindowReturn } from './useWindowReturn';
 import type { GameLaunchResult } from '../../shared/types';
 import { extensionChannels, useExtensionTarget } from '../../pages/extensions/ExtensionWorkspace';
@@ -532,6 +533,12 @@ const LaunchContext = createContext<LaunchController | null>(null);
 
 export function LaunchProvider({ active, children }: { active: boolean; children: ReactNode }) {
   const value = useLaunchState(active);
+  // 数据页右栏的全服出场率读一次要几秒，启动器打开后就在后台先读好。
+  // 等 1.5 秒再读，让开刚打开时读游戏目录、读模组清单的那一阵。
+  useEffect(() => {
+    const timer = window.setTimeout(warmHotHeroes, 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
   return <LaunchContext.Provider value={value}>{children}</LaunchContext.Provider>;
 }
 

@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { mergeCloudLibrary } from '../../shared/cloudLibrary';
-import type { LibraryAccount } from '../../shared/gameLibrary';
+import { gameCatalog, type LibraryAccount } from '../../shared/gameLibrary';
 import { readNativeLibrary, type NativeLibrary } from '../../shared/profileLibrary';
 import { profileRequests } from '../../shared/profileRequests';
-import { isTauriRuntime } from '../../shared/runtime';
+import { isTauriRuntime, webApiBaseUrl } from '../../shared/runtime';
 
 /**
  * 当前游戏账号的累计战绩（多少局、赢了多少局），主页和数据页共用。
@@ -108,4 +108,121 @@ export function useCareer(uid: number | null): Career | null {
   }, [uid]);
 
   return career;
+}
+
+// -- 全服最近在玩谁 --------------------------------------------------------------
+
+export interface HotHero {
+  heroId: number;
+  name: string;
+  /** 出场率，百分数（18.2 就是 18.2%）。 */
+  pickRate: number;
+}
+
+export interface HotHeroes {
+  days: number;
+  /** 这几天全服一共多少局；接口没给时是 0。 */
+  matches: number;
+  heroes: HotHero[];
+}
+
+const HOT_DAYS = 7;
+const HOT_TOP = 5;
+const HOT_CACHE_KEY = 'xingshu.data.hotHeroes.v1';
+/** 缓存只是为了一进页面就有东西看；超过这个时间才重新问服务器。 */
+const HOT_CACHE_TTL_MS = 30 * 60 * 1000;
+
+function readHotCache(): { at: number; data: HotHeroes } | null {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(HOT_CACHE_KEY) || 'null') as { at: number; data: HotHeroes } | null;
+    return parsed?.data?.heroes?.length && parsed.data.days === HOT_DAYS ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 角色名优先用本机图鉴里的；图鉴里没有（新角色）才用服务器给的，并去掉里面的标记。 */
+function heroName(heroId: number, fromServer: string): string {
+  const known = gameCatalog.characters.find((c) => c.id === heroId)?.name;
+  return known || String(fromServer || '').replace(/<[^>]*>/g, '').trim() || `#${heroId}`;
+}
+
+async function fetchHotHeroes(signal: AbortSignal): Promise<HotHeroes> {
+  const res = await fetch(`${webApiBaseUrl()}/api/stats/matches?slot=all&mode=all&days=${HOT_DAYS}`, { signal });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const payload = (await res.json()) as {
+    overview?: { uniqueMatches?: number };
+    heroes?: Array<{ heroId: number; name: string; picks: number; pickRate: number }>;
+  };
+  const heroes = [...(payload.heroes || [])]
+    .filter((h) => Number.isFinite(h.pickRate) && h.pickRate > 0)
+    .sort((a, b) => b.picks - a.picks)
+    .slice(0, HOT_TOP)
+    .map((h) => ({ heroId: h.heroId, name: heroName(h.heroId, h.name), pickRate: h.pickRate }));
+  return { days: HOT_DAYS, matches: Number(payload.overview?.uniqueMatches) || 0, heroes };
+}
+
+// 这个接口一次要 3 到 5 秒（它返回的是整张统计页的数据）。所以不等进了数据页才读：
+// 启动器一打开就在后台读好放着，所有地方共用这一次请求和同一份结果。
+
+export interface HotState {
+  hot: HotHeroes | null;
+  /** 还没有可以显示的东西，正在读。读到了或读失败了都是 false。 */
+  loading: boolean;
+}
+
+const firstCache = readHotCache();
+let hotState: HotState = { hot: firstCache?.data ?? null, loading: false };
+let hotFetchedAt = firstCache?.at ?? 0;
+let hotRequest: Promise<void> | null = null;
+const hotListeners = new Set<() => void>();
+
+function setHotState(next: HotState) {
+  hotState = next;
+  hotListeners.forEach((listener) => listener());
+}
+
+/** 需要时在后台读一次全服出场率；已经在读、或者手上的还新鲜，就什么都不做。 */
+export function warmHotHeroes(): void {
+  if (hotRequest || (hotState.hot && Date.now() - hotFetchedAt < HOT_CACHE_TTL_MS)) return;
+  const controller = new AbortController();
+  // 手上有旧的就先显示旧的，悄悄换新；什么都没有才算“正在读”。
+  if (!hotState.hot) setHotState({ hot: null, loading: true });
+  hotRequest = fetchHotHeroes(controller.signal)
+    .then((data) => {
+      if (data.heroes.length === 0) {
+        setHotState({ hot: hotState.hot, loading: false });
+        return;
+      }
+      hotFetchedAt = Date.now();
+      setHotState({ hot: data, loading: false });
+      try {
+        localStorage.setItem(HOT_CACHE_KEY, JSON.stringify({ at: hotFetchedAt, data }));
+      } catch {
+        /* 存不进缓存不影响显示 */
+      }
+    })
+    .catch(() => {
+      // 读不到就保持现状：有旧的用旧的，没有就不显示
+      setHotState({ hot: hotState.hot, loading: false });
+    })
+    .finally(() => {
+      hotRequest = null;
+    });
+}
+
+const subscribeHot = (listener: () => void) => {
+  hotListeners.add(listener);
+  return () => {
+    hotListeners.delete(listener);
+  };
+};
+
+/** 最近 7 天全服出场最多的几个角色。读不到时 hot 是 null、loading 是 false，页面上整块不显示。 */
+export function useHotHeroes(): HotState {
+  const state = useSyncExternalStore(subscribeHot, () => hotState);
+  useEffect(() => {
+    warmHotHeroes();
+  }, []);
+  return state;
 }
