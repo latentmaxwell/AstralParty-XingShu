@@ -135,6 +135,10 @@
   max-width: 100%;
 }
 
+.xs-room-wait {
+  align-items: center;
+}
+
 .xs-room-submit {
   align-items: center;
   margin-top: 20px;

@@ -7,6 +7,7 @@ import type { GameAccountBinding } from '../../../services/gameAccountService';
 import type { GameAccountRole } from '../../../types/gameAccount';
 import { SettingRow, SwitchRow } from '../controls';
 import { useLaunch } from '../launchController';
+import { usePluginGate } from '../launchNotes';
 import { platformText } from '../tools/spectator/words';
 import { useCloudLogin, type CloudLogin } from './useCloudLogin';
 import { readGamePath, saveGamePath, useLocalRoles, type RunningGame } from './useLocalRoles';
@@ -172,8 +173,16 @@ function QqPairing({ cloud, zh }: { cloud: CloudLogin; zh: boolean }) {
   );
 }
 
+/** 要先在游戏里装上星枢插件才行。游戏正连着星枢的，说明插件在起作用，不用再说。 */
+function useNeedsPlugin(): boolean {
+  const { session } = useLaunch();
+  const gate = usePluginGate();
+  return gate !== null && !session?.runtimeVersion;
+}
+
 function SignIn({ cloud, zh }: { cloud: CloudLogin; zh: boolean }) {
   const { account, channels } = cloud;
+  const needsPlugin = useNeedsPlugin();
   const rememberRow = (
     <SwitchRow
       title={zh ? '在这台电脑上记住登录' : 'Remember the sign-in on this PC'}
@@ -229,9 +238,13 @@ function SignIn({ cloud, zh }: { cloud: CloudLogin; zh: boolean }) {
                     ? '正在同步队友的手牌。'
                     : 'Teammates’ hands are syncing right now.'
                   : cloud.cloudHands.enabled
-                    ? zh
-                      ? '已开启。进入允许观战的合作对局后，队友的手牌会自动同步。'
-                      : 'On. In a co-op match that allows spectating, teammates’ hands sync automatically.'
+                    ? needsPlugin
+                      ? zh
+                        ? '已开启，在游戏中安装星枢插件后才会生效。进入允许观战的合作对局后，队友的手牌会自动同步。'
+                        : 'On, but it needs the XingShu plugin in the game. In a co-op match that allows spectating, teammates’ hands sync automatically.'
+                      : zh
+                        ? '已开启。进入允许观战的合作对局后，队友的手牌会自动同步。'
+                        : 'On. In a co-op match that allows spectating, teammates’ hands sync automatically.'
                     : zh
                       ? '当前已关闭。'
                       : 'Currently off.'
@@ -440,6 +453,7 @@ function AltGamePath({ binding, zh }: { binding: GameAccountBinding; zh: boolean
 
 function Roles({ zh }: { zh: boolean }) {
   const roles = useLocalRoles();
+  const needsPlugin = useNeedsPlugin();
   const [editing, setEditing] = useState<{ role: GameAccountRole; seed: RunningGame | null } | null>(null);
 
   const row = (role: GameAccountRole, binding: GameAccountBinding | null) => {
@@ -546,7 +560,9 @@ function Roles({ zh }: { zh: boolean }) {
       )}
       {roles.pendingCount === 0 && roles.running.length === 0 && (!roles.main || !roles.alt) && (
         <p className="xs-row-note xs-acct-foot">
-          {zh ? '不想手动填写时，可以启动相应账号的游戏并进入大厅，这里会自动识别，点击即可记录。' : 'To skip typing, open that account’s game to the lobby and it shows up here to pick.'}
+          {zh
+            ? `不想手动填写时，可以启动相应账号的游戏并进入大厅，这里会自动识别，点击即可记录${needsPlugin ? '（需先为那处游戏安装星枢插件）' : ''}。`
+            : `To skip typing, open that account’s game to the lobby and it shows up here to pick${needsPlugin ? ' (that game needs the XingShu plugin installed)' : ''}.`}
         </p>
       )}
     </section>
@@ -559,6 +575,7 @@ function Roles({ zh }: { zh: boolean }) {
  */
 export function GameAccountsPage() {
   const { zh } = useLaunch();
+  const needsPlugin = useNeedsPlugin();
   const [searchParams] = useSearchParams();
   const cloud = useCloudLogin(zh, searchParams.get('platform'));
   const { account, desktop } = cloud;
@@ -605,8 +622,8 @@ export function GameAccountsPage() {
           {desktop && cloud.loaded && !account && (
             <p className="xs-muted">
               {zh
-                ? '登录一次后，星枢即可读取你自己的资料和对战记录，合作对局中队友的手牌也会自动同步。QQ Bot 使用的也是这份登录。'
-                : 'Sign in once and XingShu can read your own profile and match history, and teammates’ hands sync in co-op. The QQ Bot uses this sign-in too.'}
+                ? `登录一次后，星枢即可读取你自己的资料和对战记录，合作对局中队友的手牌也会自动同步${needsPlugin ? '（需先在游戏中安装星枢插件）' : ''}。QQ Bot 使用的也是这份登录。`
+                : `Sign in once and XingShu can read your own profile and match history, and teammates’ hands sync in co-op${needsPlugin ? ' (needs the XingShu plugin in the game)' : ''}. The QQ Bot uses this sign-in too.`}
             </p>
           )}
         </header>

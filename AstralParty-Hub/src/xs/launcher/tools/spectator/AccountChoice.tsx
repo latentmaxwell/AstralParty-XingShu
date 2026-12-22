@@ -63,8 +63,8 @@ export function AccountChoice({
         note={
           selectedMode === null
             ? zh
-              ? '选择后，你进入对局时，所选账号会自动跟随。'
-              : 'Once chosen, this account follows you into every match.'
+              ? '选择由哪个账号跟随你的对局。'
+              : 'Pick the account that follows your matches.'
             : managedActive
               ? zh
                 ? '由星枢提供一个账号代为观战。'

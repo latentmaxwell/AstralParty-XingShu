@@ -7,6 +7,7 @@ import { isTauriRuntime } from '../../../shared/runtime';
 import { fetchPublicPlayer, type PublicPlayerSnapshot } from '../../../shared/webCloudClient';
 import { useGameLibrary } from '../../../pages/player/LibraryUI';
 import { useLaunch } from '../launchController';
+import { usePluginGate } from '../launchNotes';
 import { AccountBar, accountSentence } from './AccountBar';
 import { Bag } from './Bag';
 import { ResultTile, resultWords } from './matchWords';
@@ -161,6 +162,7 @@ function UidLookup({ zh }: { zh: boolean }) {
 /** 玩家资料：左边是你自己同步下来的账号，右边按 UID 查别人。 */
 export function ProfilePage() {
   const { zh } = useLaunch();
+  const blocker = usePluginGate();
   const desktop = isTauriRuntime();
   const state = useGameLibrary();
   const account = state.account ?? null;
@@ -197,8 +199,8 @@ export function ProfilePage() {
       <div className="xs-page-main">
         <header className="xs-look-head">
           <h1 className="xs-h-page">{headline}</h1>
-          {desktop && !settling && <p className="xs-muted">{accountSentence(state, zh)}</p>}
-          {desktop && <AccountBar state={state} zh={zh} />}
+          {desktop && !settling && <p className="xs-muted">{accountSentence(state, zh, blocker)}</p>}
+          {desktop && <AccountBar state={state} zh={zh} issue={blocker} />}
         </header>
 
         {data && account && (

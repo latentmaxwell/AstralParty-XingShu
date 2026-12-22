@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { extensionChannels } from '../../pages/extensions/ExtensionWorkspace';
+import { locationError } from './errorText';
 import { channelLabel, useLaunch } from './launchController';
 import { useMods } from './modsController';
 
@@ -110,7 +111,7 @@ export function LocationDialog() {
           </form>
           {target.error && (
             <p className="xs-mods-error" role="alert">
-              {target.error}
+              {locationError(target.error, zh)}
             </p>
           )}
         </div>

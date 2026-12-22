@@ -1,7 +1,7 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { openPlatformAuthModal, usePlatformAccount } from '../../shared/platformAccountClient';
 import { openExternalUrl } from '../../shared/runtime';
-import { CareerBlock } from './CareerBlock';
+import { CareerBlock, CareerEmpty } from './CareerBlock';
 import { useLaunch } from './launchController';
 import { STATS_WEB_URL, useCareer, useHotHeroes, type HotHeroes } from './useHomeStats';
 
@@ -91,8 +91,7 @@ function HotHeroesBlock({ hot, zh }: { hot: HotHeroes; zh: boolean }) {
 export function DataPage() {
   const launch = useLaunch();
   const { zh, account } = launch;
-  const { user } = usePlatformAccount();
-  const career = useCareer(account ? Number(account.uid) || null : null);
+  const { career, reading } = useCareer(account ? Number(account.uid) || null : null);
   const { hot, loading: hotLoading } = useHotHeroes();
 
   const mine: Entry[] = [
@@ -138,23 +137,7 @@ export function DataPage() {
             {career.name && <span className="xs-muted xs-small">{zh ? `游戏账号：${career.name}` : `Game account: ${career.name}`}</span>}
           </>
         ) : (
-          <>
-            <div className="xs-cells" aria-hidden="true">
-              {Array.from({ length: 12 }, (_, index) => (
-                <span key={index} />
-              ))}
-            </div>
-            <span className="xs-muted">
-              {!user
-                ? zh ? '登录星枢并绑定游戏账号后，可在此查看自己的胜率。' : 'Sign in and link your game account to see your win rate.'
-                : zh ? '暂无你的战绩。启动游戏并完成一局对战后再来查看。' : 'No record yet. Launch the game and finish a match first.'}
-            </span>
-            {!user && (
-              <button type="button" className="xs-btn xs-btn--outline xs-home-side-btn" onClick={() => openPlatformAuthModal('login')}>
-                {zh ? '登录星枢' : 'Sign in'}
-              </button>
-            )}
-          </>
+          <CareerEmpty reading={reading} />
         )}
         {hot ? (
           <HotHeroesBlock hot={hot} zh={zh} />
@@ -188,6 +171,8 @@ export function DataPage() {
 export function ToolsPage() {
   const launch = useLaunch();
   const { zh } = launch;
+  /** 悬浮球没打开的原因，写在它自己那一行里。 */
+  const [ballProblem, setBallProblem] = useState('');
 
   const online: Entry[] = [
     { to: '/room', zh: '星枢开房', en: 'Rooms', noteZh: '创建房间，并向朋友发送邀请', noteEn: 'Open a room and invite friends' },
@@ -196,7 +181,15 @@ export function ToolsPage() {
   ];
   const look: Entry[] = [
     { to: '/customize', zh: '游戏外观', en: 'Game look', noteZh: '将游戏大厅的背景更换为自己的图片或视频', noteEn: 'Swap the game lobby background for your own picture or video' },
-    { run: launch.openModulePanel, zh: '悬浮球', en: 'Floating ball', noteZh: '游戏运行时，可用这个小窗口启用或停用模组', noteEn: 'A small window to turn mods on or off while the game runs', actionZh: '打开', actionEn: 'Open' },
+    {
+      run: () => void launch.openModulePanel().then(setBallProblem),
+      zh: '悬浮球',
+      en: 'Floating ball',
+      noteZh: ballProblem ? `未能打开悬浮球：${ballProblem}` : '游戏运行时，可用这个小窗口启用或停用模组',
+      noteEn: ballProblem ? `Could not open it: ${ballProblem}` : 'A small window to turn mods on or off while the game runs',
+      actionZh: '打开',
+      actionEn: 'Open',
+    },
   ];
   const upkeep: Entry[] = [
     { to: '/player/accounts', zh: '游戏账号', en: 'Game accounts', noteZh: '登录游戏账号，记录观战用的主账号和小号', noteEn: 'Sign in a game account; set the main and alt for spectating' },

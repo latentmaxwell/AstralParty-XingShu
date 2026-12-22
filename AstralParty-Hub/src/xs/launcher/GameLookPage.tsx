@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { Link } from 'react-router-dom';
-import { errorMessage } from '../../pages/launcher/launcherModel';
+import { errorText } from './errorText';
 import { isTauriRuntime } from '../../shared/runtime';
 import { Choice, Range, SettingRow, SwitchRow, formatBytes } from './controls';
 import { useLaunch } from './launchController';
+import { useMods } from './modsController';
 import { useWindowReturn } from './useWindowReturn';
 
 /**
@@ -55,6 +56,7 @@ function kindWord(kind: string, zh: boolean): [glyph: string, word: string] {
 
 export function GameLookPage() {
   const launch = useLaunch();
+  const mods = useMods();
   const { zh, installationId } = launch;
   const desktop = isTauriRuntime();
   const ready = desktop && Boolean(installationId);
@@ -72,7 +74,7 @@ export function GameLookPage() {
     try {
       setState(await invoke<LobbyState>('customize_get_lobby_bg_state', { installationId }));
     } catch (issue) {
-      setNotice({ text: errorMessage(issue), bad: true });
+      setNotice({ text: errorText(issue, zh), bad: true });
     }
   }, [installationId, ready]);
 
@@ -94,7 +96,7 @@ export function GameLookPage() {
       setState(next);
       if (done) setNotice({ text: done(next) });
     } catch (issue) {
-      setNotice({ text: errorMessage(issue), bad: true });
+      setNotice({ text: errorText(issue, zh), bad: true });
     } finally {
       setBusy(false);
     }
@@ -123,7 +125,7 @@ export function GameLookPage() {
         multi: true,
       });
     } catch (issue) {
-      setNotice({ text: errorMessage(issue), bad: true });
+      setNotice({ text: errorText(issue, zh), bad: true });
       return;
     }
     if (!paths?.length) return;
@@ -159,21 +161,37 @@ export function GameLookPage() {
     stretch: ['拉伸至满屏，画面可能变形。', 'Stretches to fill the screen; the picture may distort.'],
   };
 
+  // 大厅背景由游戏里的星枢插件显示：插件没装上，就不能说“回到大厅即可看到”。
+  const noPlugin = Boolean(launch.pluginIssue) || launch.disk?.state === 'installable';
+  // 插件里管这件事的是一个官方模组，它没启用，背景也不会出来。清单还没读完时先不说。
+  const lobbyMod = mods.items.find((item) => item.officialMod?.id === 'lobby-background');
+  const modOff = mods.ready && lobbyMod !== undefined && !lobbyMod.enabled;
+
   const headline = !desktop
     ? zh ? '更换大厅背景要在星枢启动器里操作。' : 'Changing the lobby background needs the XingShu launcher.'
     : !installationId
       ? zh ? '先告诉星枢游戏装在哪，才能更换大厅背景。' : 'Tell XingShu where the game is before changing the lobby background.'
       : !state
         ? zh ? '正在读取游戏当前的背景…' : 'Reading the current background…'
-        : current
-          ? zh ? '大厅现在用的是你自己的背景。' : 'The lobby is using your own background.'
-          : zh ? '大厅现在是游戏自带的背景。' : 'The lobby is using the game’s own background.';
+        : current && launch.pluginIssue
+          ? zh ? `你的大厅背景${launch.pluginIssue.effect}。` : `Your lobby background ${launch.pluginIssue.effect}.`
+          : current && noPlugin
+            ? zh ? '安装星枢插件后，你的大厅背景才会生效。' : 'Your lobby background takes effect once the XingShu plugin is installed.'
+          : current && modOff
+            ? zh ? '你的大厅背景暂时不会生效。' : 'Your lobby background will not show for now.'
+          : current
+            ? zh ? '大厅现在用的是你自己的背景。' : 'The lobby is using your own background.'
+            : zh ? '大厅现在是游戏自带的背景。' : 'The lobby is using the game’s own background.';
 
   const facts = current
     ? `${current.fileName} · ${kindWord(current.kind, zh)[1]} · ${formatBytes(current.sizeBytes)}`
-    : zh
-      ? '选择一张图片或一段视频，星枢会将其添加到游戏，回到大厅即可看到。'
-      : 'Pick a picture or a video. XingShu puts it into the game and it shows the next time you are in the lobby.';
+    : noPlugin || modOff
+      ? zh
+        ? '选择一张图片或一段视频，星枢会将其添加到游戏。'
+        : 'Pick a picture or a video, and XingShu puts it into the game.'
+      : zh
+        ? '选择一张图片或一段视频，星枢会将其添加到游戏，回到大厅即可看到。'
+        : 'Pick a picture or a video. XingShu puts it into the game and it shows the next time you are in the lobby.';
 
   const streamUrl =
     current && ready
@@ -217,11 +235,27 @@ export function GameLookPage() {
               {notice.text}
             </p>
           )}
-          {state && !launch.hasPlugin && (
+          {state && noPlugin && (
             <p className="xs-note xs-look-note">
-              {zh ? '大厅背景由星枢插件显示。当前尚未安装插件，安装后才会生效。' : 'The lobby background is drawn by the XingShu plugin, which is not installed yet.'}{' '}
+              {launch.pluginIssue
+                ? zh
+                  ? `大厅背景由星枢插件显示。${launch.pluginIssue.title}，这里的设置${launch.pluginIssue.effect}。`
+                  : `The lobby background is drawn by the XingShu plugin. ${launch.pluginIssue.title}, so these settings ${launch.pluginIssue.effect}.`
+                : modOff
+                  ? zh
+                    ? `大厅背景由星枢插件显示。当前尚未安装插件，安装插件并启用官方模组“${lobbyMod.name}”后才会生效。`
+                    : `The lobby background is drawn by the XingShu plugin, which is not installed yet. The official mod “${lobbyMod.name}” has to be on as well.`
+                  : zh ? '大厅背景由星枢插件显示。当前尚未安装插件，安装后才会生效。' : 'The lobby background is drawn by the XingShu plugin, which is not installed yet.'}{' '}
               <Link className="xs-look-note-link" to="/extensions/launcher">
-                {zh ? '前往模组页安装' : 'Install it on the Mods page'}
+                {launch.pluginIssue ? (zh ? '前往模组页查看' : 'See the Mods page') : zh ? '前往模组页安装' : 'Install it on the Mods page'}
+              </Link>
+            </p>
+          )}
+          {state && !noPlugin && modOff && (
+            <p className="xs-note xs-look-note">
+              {zh ? `大厅背景由官方模组“${lobbyMod.name}”显示，它尚未启用。` : `The lobby background is drawn by the official mod “${lobbyMod.name}”, which is off.`}{' '}
+              <Link className="xs-look-note-link" to="/extensions/launcher">
+                {zh ? '前往模组页启用' : 'Turn it on on the Mods page'}
               </Link>
             </p>
           )}
@@ -396,15 +430,19 @@ export function GameLookPage() {
           {current && (
             <p className="xs-mod-desc">
               {current.kind !== 'image' && current.kind !== 'video'
-                ? zh ? '动效包无法在此预览，进入游戏大厅即可看到。' : 'Animation packs cannot be previewed here; open the game lobby to see it.'
+                ? noPlugin
+                  ? zh ? '动效包无法在此预览。' : 'Animation packs cannot be previewed here.'
+                  : zh ? '动效包无法在此预览，进入游戏大厅即可看到。' : 'Animation packs cannot be previewed here; open the game lobby to see it.'
                 : zh ? '这里按 16:9 大致示意，实际效果以游戏内为准。' : 'A rough 16:9 preview; the game is the final word.'}
             </p>
           )}
-          <p className="xs-mod-desc xs-mod-hint">
-            {zh
-              ? '游戏运行时也可更换图片，回到大厅后生效。'
-              : 'Pictures can be swapped while the game is running; they apply when you return to the lobby.'}
-          </p>
+          {!noPlugin && (
+            <p className="xs-mod-desc xs-mod-hint">
+              {zh
+                ? '游戏运行时也可更换图片，回到大厅后生效。'
+                : 'Pictures can be swapped while the game is running; they apply when you return to the lobby.'}
+            </p>
+          )}
         </div>
       </aside>
     </div>

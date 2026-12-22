@@ -6,6 +6,7 @@ import { isTauriRuntime } from '../../../../shared/runtime';
 import { useGameLibrary } from '../../../../pages/player/LibraryUI';
 import { Choice } from '../../controls';
 import { useLaunch } from '../../launchController';
+import { usePluginGate } from '../../launchNotes';
 import { AccountBar, accountSentence } from '../AccountBar';
 import { CodexNav, GameArt, GameProse, ModArt, ModArtBar, ModNote, useArtMods } from './art';
 import './codex.css';
@@ -75,6 +76,7 @@ function SkillList({ skills, preview, zh }: { skills: LibrarySkill[]; preview: b
 /** 角色图鉴：先是所有角色的一面墙，点一个进去看技能、成长、羁绊、皮肤和档案。 */
 export function CharactersPage() {
   const { zh } = useLaunch();
+  const blocker = usePluginGate();
   const desktop = isTauriRuntime();
   const state = useGameLibrary();
   const mods = useArtMods('character');
@@ -119,8 +121,8 @@ export function CharactersPage() {
                 ? zh ? `${released.length} 个角色里，你有 ${ownedCount} 个。` : `You own ${ownedCount} of ${released.length} characters.`
                 : zh ? `一共 ${released.length} 个角色。` : `${released.length} characters.`}
             </h1>
-            {desktop && <p className="xs-muted">{accountSentence(state, zh)}</p>}
-            {desktop && <AccountBar state={state} zh={zh} />}
+            {desktop && <p className="xs-muted">{accountSentence(state, zh, blocker)}</p>}
+            {desktop && <AccountBar state={state} zh={zh} issue={blocker} />}
             <CodexNav zh={zh} />
           </header>
 

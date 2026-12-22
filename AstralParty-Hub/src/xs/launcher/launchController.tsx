@@ -3,7 +3,11 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from '../../i18n';
 import { readNativeIdentity } from '../../shared/nativeCloudIdentity';
+import { nativeLoginIssue } from '../../shared/profileLibrary';
+import { profileRequests } from '../../shared/profileRequests';
 import { isTauriRuntime } from '../../shared/runtime';
+import { errorText, isCoreConflict, isGameGone, locationError } from './errorText';
+import { conflictIssue, pluginIssue as explainPluginIssue } from './pluginIssue';
 import { warmHotHeroes } from './useHomeStats';
 import { useWindowReturn } from './useWindowReturn';
 import type { GameLaunchResult } from '../../shared/types';
@@ -12,9 +16,9 @@ import {
   LAUNCH_TIPS_EN,
   LAUNCH_TIPS_ZH,
   type LaunchPhase,
+  type ConflictInspectReport,
   type LauncherDiskState,
   type LauncherSession,
-  errorMessage,
   launchPhaseProgress,
   launcherAction,
   shortFolderName,
@@ -93,14 +97,22 @@ function useLaunchState(active: boolean) {
   const [componentProgress, setComponentProgress] = useState<ComponentProgress | null>(null);
   const [locationOpen, setLocationOpen] = useState(false);
   const [tipIndex, setTipIndex] = useState(0);
-  const [problem, setProblem] = useState('');
-  const [conflict, setConflict] = useState(false);
+  /** 上一次检查没有成功。任何一次检查成功，包括自动重看的那些，就不再提。 */
+  const [checkProblem, setCheckProblem] = useState('');
+  /** 上一次启动没有成功。再次启动、点“重新检查”之后不再提。 */
+  const [launchProblem, setLaunchProblem] = useState('');
+  /** 在哪个游戏位置查出过和星枢插件冲突的文件。检查插件状态时看不出冲突，所以单独记着，装上插件或者查过没有了才清掉。 */
+  const [conflictAt, setConflictAt] = useState('');
   const [busy, setBusy] = useState(false);
   const [refreshes, setRefreshes] = useState(0);
-  const [diskTick, setDiskTick] = useState(0);
+  const [rechecking, setRechecking] = useState(false);
   const forceCoreRefresh = useRef(false);
   const launching = useRef(false);
   const mounted = useRef(true);
+  const here = useRef(installationId);
+  here.current = installationId;
+  /** 装上或卸掉过几次插件。检查途中发生过，那次读到的就是旧的。 */
+  const pluginChanges = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
@@ -109,31 +121,100 @@ function useLaunchState(active: boolean) {
     };
   }, []);
 
+  const accountReads = useRef(0);
+  const readAccount = (refresh = false) => {
+    const mine = ++accountReads.current;
+    const latest = () => mounted.current && mine === accountReads.current;
+    readNativeIdentity(undefined, refresh).then(
+      (next) => {
+        if (!latest()) return;
+        setAccount(next);
+        setAccountError(false);
+      },
+      () => {
+        if (!latest()) return;
+        // 只是这一次没读成，登录还在：照旧显示原来的账号。
+        const uid = profileRequests.cloudOwner;
+        setAccount((current) => (uid ? (current?.uid === uid ? current : { uid }) : null));
+        setAccountError(!uid);
+      },
+    );
+  };
   useEffect(() => {
-    let alive = true;
-    readNativeIdentity(undefined, refreshes > 0)
-      .then((nextAccount) => {
-        if (alive) {
-          setAccount(nextAccount);
-          setAccountError(false);
-        }
-      })
-      .catch(() => {
-        if (alive) {
-          setAccount(null);
-          setAccountError(true);
-        }
-      });
-    return () => {
-      alive = false;
-    };
+    readAccount(refreshes > 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshes]);
 
+  // 在“游戏账号”页登录、退出或换了账号，这里跟着变，不用等下一次检查。
   useEffect(() => {
-    setProblem('');
-    setConflict(false);
+    const offOwner = profileRequests.subscribeOwner(() => {
+      const uid = profileRequests.cloudOwner;
+      setAccount((current) => (uid ? (current?.uid === uid ? current : { uid }) : null));
+      // 登录过期、被拒绝时，要请玩家去看登录状态；自己退出的不用。
+      setAccountError(!uid && Boolean(nativeLoginIssue()));
+    });
+    // 登录、退出星枢账号时，游戏账号也会先被清空，其实还登录着，要再读一次才知道。只在这时重读：
+    // 登录被拒绝也会清空，那时再读只会又被拒绝，没完没了。
+    const offSession = profileRequests.subscribePrivate((change) => {
+      if (change !== 'session') return;
+      accountReads.current++; // 正在读的那次会被取消，不算数
+      setAccount(undefined);
+      setAccountError(false);
+      // 等这一轮清理做完再读，否则刚发出去的请求会被一起取消；清理时已经换上了新账号的，不用再读。
+      queueMicrotask(() => {
+        if (!profileRequests.cloudOwner) readAccount();
+      });
+    });
+    return () => {
+      offOwner();
+      offSession();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const clearConflict = (id: string) => setConflictAt((at) => (at === id ? '' : at));
+  const noteDisk = (id: string, value: LauncherDiskState) => {
+    cachedDiskByInstallId.set(id, { value, at: Date.now() });
+    if (!mounted.current || here.current !== id) return;
+    setDiskRead({ id, value });
+    setCheckProblem('');
+    if (value.state === 'installed') clearConflict(id);
+  };
+  const readDisk = async (id: string, forceRefresh = false) => {
+    const before = pluginChanges.current;
+    const value = await invoke<LauncherDiskState>('launcher_check', { installationId: id, forceRefresh });
+    if (before === pluginChanges.current) noteDisk(id, value);
+    return value;
+  };
+  /** 刚装上或卸掉插件：后端会把新的状态一起带回来，直接用，页面不用等整套检查再跑一遍才改口。 */
+  const notePluginChange = (value: LauncherDiskState) => {
+    pluginChanges.current++;
+    noteDisk(installationId, value);
+    clearConflict(installationId);
+    // 上一次没启动成功多半就是插件没装上，现在动过了，不再提。
+    setLaunchProblem('');
+  };
+  /** 查出了冲突的文件，或者查过确实没有。 */
+  const noteConflict = (found: boolean) => (found ? setConflictAt(installationId) : clearConflict(installationId));
+  /** 查出过冲突的，重新检查时顺便看文件还在不在：玩家可能已经自己挪走了。没查成就保持原样。 */
+  const recheckConflict = async (id: string) => {
+    if (!id || id !== conflictAt || launching.current) return;
+    const report = await invoke<ConflictInspectReport>('launcher_inspect_conflicts', { installationId: id }).catch(() => undefined);
+    if (report && !report.hasConflicts && mounted.current && !launching.current) clearConflict(id);
+  };
+
+  // 换了游戏位置，上一处的结果就不算数了。
+  useEffect(() => {
+    setCheckProblem('');
+    setLaunchProblem('');
     setPhase('idle');
-    if (!installationId) return;
+  }, [installationId]);
+
+  useEffect(() => {
+    if (!installationId) {
+      setRechecking(false);
+      return;
+    }
     const forceRefresh = forceCoreRefresh.current;
     forceCoreRefresh.current = false;
     const cachedDisk = cachedDiskByInstallId.get(installationId);
@@ -144,44 +225,42 @@ function useLaunchState(active: boolean) {
       return;
     }
     let alive = true;
-    invoke<LauncherDiskState>('launcher_check', { installationId, forceRefresh })
-      .then((value) => {
-        cachedDiskByInstallId.set(installationId, { value, at: Date.now() });
-        if (alive) setDiskRead({ id: installationId, value });
-      })
-      .catch((error) => {
-        if (alive) {
-          setDiskRead(undefined);
-          setProblem(errorMessage(error));
-        }
-      });
+    void Promise.all([
+      readDisk(installationId, forceRefresh).catch((error) => {
+        if (!alive) return;
+        // 之前读到的也不留，否则下次重新检查会先闪一下旧状态。
+        cachedDiskByInstallId.delete(installationId);
+        setDiskRead(undefined);
+        setCheckProblem(errorText(error, zh));
+      }),
+      recheckConflict(installationId),
+    ]).finally(() => {
+      if (alive) setRechecking(false);
+    });
     return () => {
       alive = false;
     };
+    // 只在换了位置、点了重新检查时做；换语言不用重查。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [installationId, refreshes]);
 
-  // 悄悄重看一遍“星枢插件装没装、是哪个版本”：不清提示、不打断正在进行的启动。
+  // 悄悄重看一遍“星枢插件装没装、是哪个版本”：没读成就保持原样，不打断正在进行的启动。
   // 撤销了一次安装、或者用户离开窗口又回来之后用它，免得页面还说着旧状态。
-  useEffect(() => {
-    if (!diskTick || !installationId) return;
-    let alive = true;
-    invoke<LauncherDiskState>('launcher_check', { installationId, forceRefresh: false })
-      .then((value) => {
-        cachedDiskByInstallId.set(installationId, { value, at: Date.now() });
-        if (alive) setDiskRead({ id: installationId, value });
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [diskTick]);
-  const recheck = () => {
-    if (!launching.current) setDiskTick((count) => count + 1);
+  // changed：刚动过插件，在那之前发出去的检查读到的都是旧的，不算数。
+  const recheck = async (changed = false) => {
+    const id = here.current;
+    if (changed) {
+      pluginChanges.current++;
+      setLaunchProblem('');
+    }
+    if (id && (changed || !launching.current)) await readDisk(id).catch(() => undefined);
   };
-  useWindowReturn(recheck, 10_000);
+  useWindowReturn(() => {
+    void recheck();
+    void recheckConflict(here.current);
+  }, 10_000);
 
-  // 只在启动栏看得见（或正在启动）的时候轮询游戏是否在运行，别的页面不打扰后端。
+  // 只在要说“游戏在不在运行”的页面（或正在启动）才轮询，别的页面不打扰后端。
   const polling = active || busy;
   useEffect(() => {
     if (!installationId || !polling) return;
@@ -190,6 +269,7 @@ function useLaunchState(active: boolean) {
       setSessionRead({ id: installationId, value: cachedSess });
     }
     let alive = true;
+    let gone = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function poll() {
       if (!alive) return;
@@ -197,14 +277,24 @@ function useLaunchState(active: boolean) {
         timer = setTimeout(poll, 5000);
         return;
       }
-      const result = await invoke<LauncherSession>('launcher_session', { installationId }).catch(() => undefined);
+      let missing = '';
+      const result = await invoke<LauncherSession>('launcher_session', { installationId }).catch((error) => {
+        if (isGameGone(error)) missing = errorText(error, zh);
+        return undefined;
+      });
       if (!alive) return;
+      // 开着星枢时游戏被移走或卸载了，要说出来，不能一直写“正在检查”；又回来了（比如重新接上硬盘）就再看一遍。
+      if (missing) setCheckProblem(missing);
+      else if (gone && result) void recheck();
+      gone = Boolean(missing) || (gone && !result);
       if (result) {
         cachedSessionByInstallId.set(installationId, result);
       } else {
         cachedSessionByInstallId.delete(installationId);
       }
       setSessionRead(result ? { id: installationId, value: result } : undefined);
+      // 游戏已经开起来了，刚才没启动成功就不用再提。
+      if (result?.running) setLaunchProblem('');
       if (result?.runtimeVersion) setPhase((previous) => (previous === 'waiting' ? 'connected' : previous));
       const delay = phaseRef.current === 'waiting' ? 2000 : 5000;
       timer = setTimeout(poll, delay);
@@ -259,30 +349,26 @@ function useLaunchState(active: boolean) {
     return () => clearInterval(timer);
   }, [busy, tips.length]);
 
-  const launch = async (behavior: 'install' | 'start' | 'both') => {
+  /** 启动游戏。both 是先装上星枢插件再启动，start 是直接启动。 */
+  const launch = async (behavior: 'start' | 'both') => {
     if (!installationId || launching.current) return;
     launching.current = true;
     setLocationOpen(false);
     setTipIndex((index) => (index + 1) % tips.length);
     setBusy(true);
-    setConflict(false);
-    setProblem('');
+    setLaunchProblem('');
     setPhase('checking');
     try {
-      const current = await invoke<LauncherDiskState>('launcher_check', { installationId });
+      const current = await readDisk(installationId);
       if (!mounted.current) return;
-      cachedDiskByInstallId.set(installationId, { value: current, at: Date.now() });
-      setDiskRead({ id: installationId, value: current });
-      if (behavior !== 'start' && current.state !== 'installed') {
+      let installed = current.state === 'installed';
+      // 点的时候页面上的状态可能已经过时（比如游戏刚更新），以刚读到的为准：装得上才装，装不上就直接启动。
+      if (behavior === 'both' && current.state === 'installable') {
         setPhase('installing');
-        const installed = await invoke<LauncherDiskState>('launcher_install', { installationId });
+        const value = await invoke<LauncherDiskState>('launcher_install', { installationId });
         if (!mounted.current) return;
-        cachedDiskByInstallId.set(installationId, { value: installed, at: Date.now() });
-        setDiskRead({ id: installationId, value: installed });
-      }
-      if (behavior === 'install') {
-        setPhase('idle');
-        return;
+        notePluginChange(value);
+        installed = value.state === 'installed';
       }
       setPhase('starting');
       const start = await invoke<GameLaunchResult>('launcher_start', { installationId });
@@ -301,14 +387,14 @@ function useLaunchState(active: boolean) {
           return;
         }
         // An official-only launch is complete when its process is confirmed.
-        if (value?.running && behavior === 'start' && current.state !== 'installed') break;
+        if (value?.running && !installed) break;
         await new Promise((resolve) => setTimeout(resolve, 1100));
       }
       if (mounted.current) setPhase('waiting');
     } catch (error) {
       if (!mounted.current) return;
-      setProblem(errorMessage(error));
-      setConflict(Boolean(error && typeof error === 'object' && 'code' in error && error.code === 'CONFLICT_CONFIRM_REQUIRED'));
+      if (isCoreConflict(error)) noteConflict(true);
+      else setLaunchProblem(errorText(error, zh));
       setPhase('idle');
     } finally {
       launching.current = false;
@@ -317,18 +403,32 @@ function useLaunchState(active: boolean) {
   };
 
   const refresh = async () => {
+    setRechecking(true);
+    // 在点的这一下就清掉，不等检查完：那时可能已经又启动过一次，会把新的报错也清掉。
+    setLaunchProblem('');
     forceCoreRefresh.current = true;
     await target.refresh(true);
     if (mounted.current) setRefreshes((count) => count + 1);
   };
 
-  const openModulePanel = () => {
-    void invoke('open_module_panel', { installationId: installationId || null }).catch((error) =>
-      setProblem(errorMessage(error)),
+  /** 打开悬浮球。没打开时返回原因，成功返回空串。 */
+  const openModulePanel = () =>
+    invoke('open_module_panel', { installationId: installationId || null }).then(
+      () => '',
+      (error) => errorText(error, zh),
     );
-  };
 
   const channelShort = channelLabel(target.channel, zh);
+  // 星枢插件现在装不上的原因，只看文件；已经装了、或者启动时会自动装的，是 null。
+  const diskIssue = explainPluginIssue(disk, { id: target.channel, name: channelShort }, zh);
+  // 游戏里的插件正连着，说明它在起作用，文件认不认得都不影响。
+  const pluginIssue = session?.runtimeVersion ? null : diskIssue;
+  // 文件能不能装（diskIssue）已经说清楚的，不再另说冲突；插件已经装着的，冲突只碍着更新，点更新时会说。
+  const conflict = disk?.state === 'installable' && conflictAt === installationId;
+  /** 要靠插件的功能现在为什么用不了：插件装不上，或者有冲突的文件要先处理。只看文件，游戏连没连着由各页自己看。 */
+  const blocker = diskIssue ?? (conflict ? conflictIssue(zh) : null);
+  /** 要靠插件的模组现在启用了，也得等插件装上才生效。启动时会自动装上插件的不算。 */
+  const waitsForPlugin = Boolean(pluginIssue) || conflict;
   const action = launcherAction(disk, session);
   const componentUpdate = disk?.state === 'updateAvailable';
   const hasPlugin = disk?.state === 'installed' || componentUpdate;
@@ -381,7 +481,7 @@ function useLaunchState(active: boolean) {
         unsupported: zh ? '此渠道暂无插件' : 'Unsupported edition',
       }[disk.state]
     : installationId
-      ? problem
+      ? checkProblem
         ? zh
           ? '检查未完成'
           : 'Check failed'
@@ -498,16 +598,21 @@ function useLaunchState(active: boolean) {
     accountError,
     phase,
     busy,
-    problem,
+    checkProblem,
     conflict,
-    activeError: problem || target.error,
+    noteConflict,
+    // 已经选好位置时，在对话框里填错路径不影响检查和启动，只在对话框里说。
+    activeError: launchProblem || checkProblem || (installationId ? '' : locationError(target.error, zh)),
     locationOpen,
     setLocationOpen,
     tip: tips[tipIndex % tips.length],
     nextTip: () => setTipIndex((index) => (index + 1) % tips.length),
     launch,
     refresh,
+    /** 点了“重新检查”、还没出结果。 */
+    rechecking,
     recheck,
+    notePluginChange,
     openModulePanel,
     channelShort,
     folderShort,
@@ -516,6 +621,10 @@ function useLaunchState(active: boolean) {
     progressText,
     phasePercent,
     hasPlugin: Boolean(hasPlugin),
+    diskIssue,
+    pluginIssue,
+    blocker,
+    waitsForPlugin,
     componentUpdate,
     installedComponentVersion,
     availableComponentVersion,
@@ -531,6 +640,7 @@ export type LaunchController = ReturnType<typeof useLaunchState>;
 
 const LaunchContext = createContext<LaunchController | null>(null);
 
+/** active：现在这一页要说游戏在不在运行、星枢连没连上，要一直看着。 */
 export function LaunchProvider({ active, children }: { active: boolean; children: ReactNode }) {
   const value = useLaunchState(active);
   // 数据页右栏的全服出场率读一次要几秒，启动器打开后就在后台先读好。

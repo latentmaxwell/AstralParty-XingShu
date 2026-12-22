@@ -12,6 +12,8 @@ import {
 } from '../../../pages/room/roomTemplateData';
 import { SettingRow, SwitchRow } from '../controls';
 import { useLaunch } from '../launchController';
+import { useLaunchNotes } from '../launchNotes';
+import { pluginBlocks } from '../pluginIssue';
 import { useRoom, type RoomController, type RoomPlayer } from './useRoom';
 import './tools.css';
 
@@ -66,7 +68,7 @@ function useCopy() {
 }
 
 /** 房间规则：没进房间时是“要开一个什么样的房”，进了房间以后房主可以接着改。 */
-function Rules({ room, zh }: { room: RoomController; zh: boolean }) {
+function Rules({ room, zh, blocked }: { room: RoomController; zh: boolean; blocked: boolean }) {
   const { draft, setDraft, mode, maps, map, inRoom, isHost, inLobby, busy } = room;
   const locked = inRoom && !isHost;
   const name = <T extends { label: string; enLabel: string }>(option: T) => (zh ? option.label : option.enLabel);
@@ -221,7 +223,7 @@ function Rules({ room, zh }: { room: RoomController; zh: boolean }) {
               {busy === 'create' ? (zh ? '正在创建房间…' : 'Creating…') : zh ? '在游戏中创建房间' : 'Create the room in game'}
             </button>
           )}
-          {!inRoom && !inLobby && <span className="xs-muted xs-small">{zh ? '游戏进入大厅后才能创建。' : 'Available once the game is in the lobby.'}</span>}
+          {!inRoom && !inLobby && !blocked && <span className="xs-muted xs-small">{zh ? '游戏进入大厅后才能创建。' : 'Available once the game is in the lobby.'}</span>}
         </div>
       )}
     </section>
@@ -500,7 +502,15 @@ export function RoomPage() {
   const { zh, installationId } = launch;
   const hasAccount = Boolean(launch.account);
   const room = useRoom(installationId, hasAccount, zh);
+  const { error, conflict } = useLaunchNotes();
   const { state, snapshot, inLobby, inRoom, isHost, notice } = room;
+  // 开房要靠游戏里的星枢插件。游戏已经连上星枢的，说明插件在起作用。
+  const issue = state?.connected ? null : launch.pluginIssue;
+  const running = launch.action === 'running' || Boolean(state?.connected);
+  // 游戏开着，插件却还没装：这一次的游戏里没有星枢，等不到连接，要退出重开。
+  const startedWithout = running && !state?.connected && launch.disk?.state === 'installable';
+  // 进了大厅也开不了的，不能再说“先让游戏进入大厅”。
+  const cannot = startedWithout || (issue !== null && issue.kind !== 'files');
 
   const people = snapshot ? `${snapshot.players.length}/${snapshot.maxPlayers || 4}` : '';
   const headline = !room.desktop
@@ -523,9 +533,13 @@ export function RoomPage() {
           ? zh
             ? '游戏现在不在大厅，回到大厅才能开房。'
             : 'The game is not in the lobby. Go back there to open a room.'
-          : zh
-            ? '先让游戏进入大厅，才能开房。'
-            : 'Get the game to the lobby first.';
+          : cannot
+            ? zh
+              ? '现在还不能开房。'
+              : 'Rooms are not available right now.'
+            : zh
+              ? '先让游戏进入大厅，才能开房。'
+              : 'Get the game to the lobby first.';
   const lead = !room.desktop
     ? ''
     : inRoom
@@ -538,7 +552,9 @@ export function RoomPage() {
 
   const waiting = room.desktop && !inLobby;
   const launching = launch.busy;
-  const running = launch.action === 'running' || Boolean(state?.connected);
+  // 从这里启动能解决的才给启动按钮：版本或渠道不支持时，启动了也开不了房。
+  const canLaunch = !running && (!issue || issue.kind === 'files' || issue.kind === 'resource');
+  const failed = conflict ?? error;
 
   return (
     <div className="xs-page">
@@ -547,27 +563,46 @@ export function RoomPage() {
           <h1 className="xs-h-page">{headline}</h1>
           {lead && <p className="xs-muted">{lead}</p>}
           {waiting && (
-            <div className="xs-chip-row">
-              {!running && (
+            <div className="xs-chip-row xs-room-wait">
+              {canLaunch && (
                 <button
                   type="button"
                   className="xs-btn xs-btn--primary"
-                  disabled={launching || launch.action === 'checking'}
-                  onClick={() => (installationId ? void launch.launch(launch.disk?.state === 'installable' ? 'both' : 'start') : launch.setLocationOpen(true))}
+                  disabled={launching || (Boolean(installationId) && launch.action === 'checking')}
+                  onClick={() => (installationId ? void launch.launch('both') : launch.setLocationOpen(true))}
                 >
                   {!installationId ? (zh ? '选择游戏位置' : 'Pick the game folder') : launching ? (zh ? '正在启动…' : 'Launching…') : zh ? '启动游戏' : 'Launch game'}
                 </button>
               )}
               <span className="xs-muted xs-small">
-                {running
-                  ? zh
-                    ? '游戏正在运行。在游戏中登录并回到大厅后，这里会自动变为可开房。'
-                    : 'The game is running. Sign in and return to the main lobby; this page will unlock by itself.'
-                  : zh
-                    ? '需带星枢插件启动，星枢才能向游戏发送指令。'
-                    : 'It needs to start with the XingShu plugin so commands can reach the game.'}
+                {issue
+                  ? pluginBlocks(issue, { zh: '开房', en: 'rooms' }, zh)
+                  : startedWithout
+                    ? zh
+                      ? '正在运行的游戏没有安装星枢插件。请退出游戏，再从这里启动。'
+                      : 'The running game does not have the XingShu plugin. Quit it, then launch it from here.'
+                    : running
+                      ? zh
+                        ? '游戏正在运行。在游戏中登录并回到大厅后，这里会自动变为可开房。'
+                        : 'The game is running. Sign in and return to the main lobby; this page will unlock by itself.'
+                      : zh
+                        ? '需带星枢插件启动，星枢才能向游戏发送指令。'
+                        : 'It needs to start with the XingShu plugin so commands can reach the game.'}{' '}
+                {issue && (
+                  <Link className="xs-inline-link" to="/extensions/launcher">
+                    {zh ? '前往模组页查看' : 'See the Mods page'}
+                  </Link>
+                )}
               </span>
             </div>
+          )}
+          {waiting && !running && !launching && failed && (
+            <p className="xs-note xs-look-note" role="alert">
+              {failed.line}{' '}
+              <Link className="xs-look-note-link" to={conflict ? '/extensions/launcher' : '/dashboard'}>
+                {conflict ? (zh ? '前往模组页处理' : 'Sort it out on the Mods page') : zh ? '前往主页处理' : 'Sort it out on the home page'}
+              </Link>
+            </p>
           )}
           {state?.playerId && state.playerId > 0 ? (
             <p className="xs-muted xs-small xs-look-facts">{zh ? `游戏当前登录的是 UID ${state.playerId}。` : `The game is signed in as UID ${state.playerId}.`}</p>
@@ -592,7 +627,7 @@ export function RoomPage() {
         </header>
 
         {inRoom && <Current room={room} zh={zh} />}
-        {room.desktop && <Rules room={room} zh={zh} />}
+        {room.desktop && <Rules room={room} zh={zh} blocked={cannot} />}
       </div>
 
       {room.desktop && <Others room={room} zh={zh} hasAccount={hasAccount} />}

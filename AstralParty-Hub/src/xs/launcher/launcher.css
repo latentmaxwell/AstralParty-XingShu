@@ -418,6 +418,12 @@
   white-space: nowrap;
 }
 
+/* What went wrong, or which mods will not load: long, and worth reading in full. */
+.xs-dock-note.is-long {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 /* -- Drop overlay ----------------------------------------------------------------- */
 .xs-drop-overlay {
   position: absolute;
@@ -482,6 +488,15 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* Plugin updates and conflict checks start from the list above, so their progress and result show right under it. */
+.xs-home-result {
+  margin-top: 12px;
+}
+
+.xs-home-result:empty {
+  display: none;
 }
 
 /* What the last preset switch did, with a way to switch back. Empty most of the time. */
@@ -1276,7 +1291,8 @@
   gap: 8px;
 }
 
-.xs-mods-status > p {
+.xs-mods-status > p,
+.xs-conflict > p {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1284,7 +1300,8 @@
   font-size: 14px;
 }
 
-.xs-mods-status > p > span:first-child {
+.xs-mods-status > p > span:first-child,
+.xs-conflict > p > span:first-child {
   flex: 1 1 260px;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1593,6 +1610,37 @@
 .xs-mods-status > .xs-note {
   padding: 12px 16px;
   border-radius: var(--xs-r-btn-lg);
+}
+
+/* The files that conflict with the plugin, one per line, each with a way to go and look at it. */
+.xs-conflict > ul {
+  margin: 10px 0 0;
+  padding: 0;
+  font-size: 14px;
+  list-style: none;
+}
+
+.xs-conflict > ul > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--xs-note-line);
+}
+
+.xs-conflict > ul > li > .xs-link {
+  flex: none;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.xs-conflict code {
+  display: block;
+  font-family: var(--xs-font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .xs-home-change {

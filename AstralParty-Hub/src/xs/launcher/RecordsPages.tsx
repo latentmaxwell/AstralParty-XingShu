@@ -5,6 +5,7 @@ import { api } from '../../shared/api/tauri';
 import launcherModules from '../../shared/launcherModules.json';
 import { isTauriRuntime } from '../../shared/runtime';
 import type { Backup, InstallTransaction } from '../../shared/types';
+import { errorText } from './errorText';
 import { useLaunch } from './launchController';
 import { useMods } from './modsController';
 import { useWindowReturn } from './useWindowReturn';
@@ -26,9 +27,6 @@ function when(iso: string, zh: boolean): string {
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleString(zh ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 }
-
-const errorText = (error: unknown) =>
-  error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error);
 
 /** 安装记录：每次装、更新、卸载都留一条；装之前有备份的，可以撤销回去。 */
 export function InstallHistoryPage() {
@@ -94,10 +92,10 @@ export function InstallHistoryPage() {
       });
       // 模组页、主页和启动栏上的状态是另一处记着的，撤销改了游戏里的文件，要叫它们重新看一遍。
       mods.reload();
-      launch.recheck();
+      void launch.recheck(true);
       await load();
     } catch (error) {
-      setNotice({ text: zh ? `撤销失败：${errorText(error)}` : `Could not undo: ${errorText(error)}`, bad: true });
+      setNotice({ text: zh ? `撤销失败：${errorText(error, zh)}` : `Could not undo: ${errorText(error, zh)}`, bad: true });
     } finally {
       setUndoing('');
     }
@@ -222,8 +220,8 @@ export function BackupsPage() {
           <h1 className="xs-h-page">{headline}</h1>
           <p className="xs-muted">
             {zh
-              ? '安装模组包之前，星枢会先备份将要改动的文件。如需还原，请在安装记录中点击相应记录的“撤销”。'
-              : 'Before a mod package is installed, XingShu saves the files it will change. To go back, undo that install in the install history.'}
+              ? '安装模组之前，星枢会先备份将要改动的文件。如需还原，请在安装记录中点击相应记录的“撤销”；安装记录里没有的，请在模组页卸载此模组。'
+              : 'Before a mod is installed, XingShu saves the files it will change. To go back, undo that install in the install history, or remove the mod on the Mods page if it is not listed there.'}
           </p>
           {desktop && (
             <div className="xs-chip-row">

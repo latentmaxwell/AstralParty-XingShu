@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { platformName } from '../../../shared/gameLibrary';
 import type { LibraryState } from '../../../pages/player/LibraryUI';
+import { pluginBlocks, type PluginIssue } from '../pluginIssue';
+import { outOfReach } from './AccountBar';
 
 type ReplayResult = { requestId: string; status: string; message: string };
 
-/** 手里有一串回放码：让开着的游戏把它放出来。平时收着，不占地方。 */
-export function ReplayCode({ state, zh }: { state: LibraryState; zh: boolean }) {
+/** 手里有一串回放码：让开着的游戏把它放出来。平时收着，不占地方。issue 是星枢插件现在装不上的原因，这时指挥不了游戏。 */
+export function ReplayCode({ state, zh, issue }: { state: LibraryState; zh: boolean; issue?: PluginIssue | null }) {
   const [code, setCode] = useState('');
   const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,7 +32,12 @@ export function ReplayCode({ state, zh }: { state: LibraryState; zh: boolean }) 
       return;
     }
     if (!connection) {
-      setNotice(zh ? '请先从星枢启动游戏，登录后停在大厅。' : 'Launch the game from XingShu and stay in the lobby first.');
+      const blocked = outOfReach(state, issue);
+      setNotice(
+        blocked
+          ? pluginBlocks(blocked, { zh: '在游戏中播放回放', en: 'replays in the game' }, zh)
+          : zh ? '请先从星枢启动游戏，登录后停在大厅。' : 'Launch the game from XingShu and stay in the lobby first.',
+      );
       return;
     }
     setBusy(true);

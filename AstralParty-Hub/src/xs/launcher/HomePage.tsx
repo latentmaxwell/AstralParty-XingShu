@@ -1,13 +1,14 @@
+import { useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import updateBuild from '../../../src-tauri/src/update_build.json';
 import { useAppUpdateState } from '../../shared/appUpdateStore';
-import { openPlatformAuthModal, usePlatformAccount } from '../../shared/platformAccountClient';
 import { isLauncherPreview } from '../../shared/runtime';
-import { CareerBlock } from './CareerBlock';
+import { CareerBlock, CareerEmpty } from './CareerBlock';
 import { useLaunch } from './launchController';
+import { useLaunchNotes, type LaunchNote } from './launchNotes';
 import { ModsNotices, useNoticeScope } from './ModActions';
 import { PRESETS_PATH, PresetChips, presetSummary } from './ModPresets';
-import { useMods } from './modsController';
+import { CORE_KEY, useMods } from './modsController';
 import { useCareer } from './useHomeStats';
 
 /**
@@ -16,14 +17,6 @@ import { useCareer } from './useHomeStats';
  * 右边：我的战绩（胜率），和一键换一整套开关的模组方案。启动按钮在窗口底部的启动栏里。
  */
 
-interface Todo {
-  key: string;
-  title: string;
-  note: string;
-  action: string;
-  run: () => void;
-}
-
 export function HomePage() {
   const launch = useLaunch();
   const mods = useMods();
@@ -31,28 +24,39 @@ export function HomePage() {
   const { zh, installationId, disk, session, account } = launch;
   const navigate = useNavigate();
   const update = useAppUpdateState();
-  const { user } = usePlatformAccount();
-  const career = useCareer(account ? Number(account.uid) || null : null);
+  const { career, reading } = useCareer(account ? Number(account.uid) || null : null);
   const count = mods.enabledCount;
+  const { error, conflict, plugin } = useLaunchNotes();
+  // 星枢插件装不上时，已启用的模组里有几个会受影响。
+  const blocked = mods.blockedCount;
+  // 这个版本多半不能从星枢启动，没有受影响的模组也要说。游戏已经开着就不用了。
+  const officialOnly = Boolean(launch.pluginIssue?.officialOnly) && !session?.running;
+  // 没有启用要靠插件的模组时，启动不会去装插件，冲突就不碍事。
+  const stuck = launch.conflict && blocked > 0;
 
   // -- 标题：一句完整的话说现在的状态 --------------------------------------
+  const attention: [string, string] = zh ? ['有件事', '需要你看一下。'] : ['Something needs', 'your attention.'];
   const headline: [string, string?] = !installationId
     ? launch.target.busy
       ? zh ? ['正在找游戏，', '稍等一下。'] : ['Looking for the game.']
       : zh ? ['先告诉星枢，', '游戏装在哪。'] : ['First, tell XingShu', 'where the game lives.']
-    : launch.activeError
-      ? zh ? ['有件事', '需要你看一下。'] : ['Something needs', 'your attention.']
-      : launch.busy
-        ? zh ? ['正在启动，', '马上就好。'] : ['Launching,', 'almost there.']
+    : launch.busy
+      ? zh ? ['正在启动，', '马上就好。'] : ['Launching,', 'almost there.']
+      : error || stuck
+        ? attention
         : session?.runtimeVersion
           ? zh ? ['游戏正在运行，', '星枢已经连上。'] : ['The game is running', 'and XingShu is connected.']
           : session?.running
             ? zh ? ['游戏正在运行。'] : ['The game is running.']
             : launch.action === 'checking' || (!mods.ready && mods.loading)
               ? zh ? ['正在检查游戏，', '稍等一下。'] : ['Checking the game.']
-              : count > 0
-                ? zh ? ['一切就绪，', `${count} 个模组已经待命。`] : ['All set.', `${count} mods are standing by.`]
-                : zh ? ['一切就绪，', '这次不带模组。'] : ['All set', 'for a vanilla launch.'];
+              : blocked > 0 && launch.pluginIssue
+                ? zh ? [`有 ${blocked} 个模组`, `${launch.pluginIssue.effect}。`] : [`${blocked} of your mods`, `${launch.pluginIssue.effect}.`]
+                : officialOnly
+                  ? attention
+                  : count > 0
+                    ? zh ? ['一切就绪，', `${count} 个模组已经待命。`] : ['All set.', `${count} mods are standing by.`]
+                    : zh ? ['一切就绪，', '这次不带模组。'] : ['All set', 'for a vanilla launch.'];
 
   const facts = [
     launch.installedComponentVersion && (zh ? `星枢插件 ${launch.installedComponentVersion}` : `Plugin ${launch.installedComponentVersion}`),
@@ -62,7 +66,7 @@ export function HomePage() {
   ].filter(Boolean);
 
   // -- 等你处理的事：只有真有事才出现，而且能当场办的就当场办 ----------------
-  const todos: Todo[] = [];
+  const todos: Array<Omit<LaunchNote, 'line'>> = [];
   if (!installationId && !launch.target.busy) {
     todos.push({
       key: 'game',
@@ -72,19 +76,9 @@ export function HomePage() {
       run: () => launch.setLocationOpen(true),
     });
   }
-  if (launch.activeError) {
-    todos.push({
-      key: 'error',
-      title: launch.conflict
-        ? zh ? '游戏文件夹中存在与星枢冲突的文件' : 'Files in the game folder conflict with XingShu'
-        : zh ? '检查或启动时出现问题' : 'Checking or launching failed',
-      note: launch.conflict
-        ? zh ? `${launch.activeError} 星枢可先备份这些文件再安装，之后可随时还原。` : `${launch.activeError} XingShu can back them up first.`
-        : launch.activeError,
-      action: launch.conflict ? (zh ? '备份后安装' : 'Back up and install') : zh ? '重新检查' : 'Check again',
-      run: () => (launch.conflict ? void mods.installCore(true) : void launch.refresh()),
-    });
-  }
+  if (error) todos.push(error);
+  if (conflict && stuck) todos.push(conflict);
+  if (plugin && (blocked > 0 || officialOnly)) todos.push(plugin);
   if (launch.uidMismatch) {
     todos.push({
       key: 'uid',
@@ -118,7 +112,7 @@ export function HomePage() {
     todos.push({
       key: 'mod-adapt',
       title: zh ? `${mods.adaptCount} 个模组需重新适配` : `${mods.adaptCount} mods need re-adapting`,
-      note: zh ? '游戏更新后资源发生了变化。在模组页找到标有“需重新适配”的模组，查看其中说明的原因。' : 'Game resources changed. Look for the ones tagged “Needs re-adapting” on the Mods page.',
+      note: zh ? '在模组页找到标有“需重新适配”的模组，查看其中说明的原因。' : 'Look for the ones tagged “Needs re-adapting” on the Mods page. Each one says why.',
       action: zh ? '前往模组页' : 'Open Mods',
       run: () => navigate('/extensions/launcher'),
     });
@@ -132,6 +126,16 @@ export function HomePage() {
       run: () => navigate('/settings'),
     });
   }
+
+  // 更新插件、检查冲突文件是在左边点的，进度和结果也显示在左边；切换方案的显示在右边的方案下面。
+  const aboutCore = (mods.progress ? mods.pendingKey : mods.notice?.about?.key) === CORE_KEY;
+  const resultAtPresets = mods.presets.length > 0 && !aboutCore;
+  // 事情多、窗口小的时候，左边的结果会落在看不见的地方，出来时滚过去。
+  const resultRef = useRef<HTMLDivElement>(null);
+  const working = Boolean(mods.progress);
+  useEffect(() => {
+    if (aboutCore) resultRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [aboutCore, mods.notice, working]);
 
   const todoTitle = zh
     ? todos.length === 1 ? '有一件事需要你处理' : todos.length === 2 ? '有两件事需要你处理' : `有 ${todos.length} 件事需要你处理`
@@ -172,13 +176,16 @@ export function HomePage() {
                     <span className="xs-row-title">{todo.title}</span>
                     <span className="xs-row-note">{todo.note}</span>
                   </div>
-                  <button type="button" className="xs-btn xs-btn--outline" disabled={Boolean(mods.pendingKey) || launch.busy} onClick={todo.run}>
+                  <button type="button" className="xs-btn xs-btn--outline" disabled={Boolean(mods.pendingKey) || launch.busy || todo.waiting} onClick={todo.run}>
                     {todo.action}
                   </button>
                 </div>
               ))}
             </div>
           )}
+          <div className="xs-mods-status xs-home-result" aria-live="polite" ref={resultRef}>
+            {!resultAtPresets && <ModsNotices />}
+          </div>
         </section>
       </div>
 
@@ -190,29 +197,7 @@ export function HomePage() {
               {zh ? '完整数据' : 'All data'}
             </Link>
           </div>
-          {career ? (
-            <CareerBlock career={career} zh={zh} />
-          ) : (
-            <>
-              <div className="xs-cells" aria-hidden="true">
-                {Array.from({ length: 12 }, (_, index) => (
-                  <span key={index} />
-                ))}
-              </div>
-              <span className="xs-muted">
-                {!user
-                  ? zh ? '登录星枢并绑定游戏账号后，这里会显示你的对局数和胜率。' : 'Sign in and link your game account to see your matches and win rate here.'
-                  : !account
-                    ? zh ? '启动一次游戏，星枢识别到你的游戏账号后，这里会显示你的胜率。' : 'Launch the game once so XingShu can recognise your account.'
-                    : zh ? '暂无此账号的战绩，完成一局对战后再来查看。' : 'No record for this account yet. Check back after a match.'}
-              </span>
-              {!user && (
-                <button type="button" className="xs-btn xs-btn--outline xs-home-side-btn" onClick={() => openPlatformAuthModal('login')}>
-                  {zh ? '登录星枢' : 'Sign in'}
-                </button>
-              )}
-            </>
-          )}
+          {career ? <CareerBlock career={career} zh={zh} /> : <CareerEmpty reading={reading} />}
         </section>
 
         <section className="xs-home-block" aria-label={zh ? '模组方案' : 'Mod presets'}>
@@ -230,7 +215,7 @@ export function HomePage() {
                 <PresetChips disabled={launch.busy} />
               </div>
               <div className="xs-mods-status xs-home-preset-result" aria-live="polite">
-                <ModsNotices />
+                {resultAtPresets && <ModsNotices />}
               </div>
               <span className="xs-muted">
                 {mods.presetDrift.length > 0
@@ -238,7 +223,7 @@ export function HomePage() {
                     ? `${presetSummary(mods)}可在“管理方案”中保存或撤销。`
                     : `${presetSummary(mods)} Save or undo them under Manage.`
                   : zh
-                    ? '选择方案即可切换整套模组开关，下次启动游戏时生效。'
+                    ? `选择方案即可切换整套模组开关${launch.waitsForPlugin ? '' : '，下次启动游戏时生效'}。`
                     : 'One click swaps the whole set of switches.'}
               </span>
             </>

@@ -1,0 +1,60 @@
+import { errorMessage } from '../../pages/launcher/launcherModel.ts';
+
+export function errorCode(error: unknown): string {
+  return error && typeof error === 'object' && 'code' in error ? String((error as { code?: unknown }).code || '') : '';
+}
+
+/** 游戏文件夹里有别的插件的文件，后端要先得到确认才肯装星枢插件。 */
+export const isCoreConflict = (error: unknown) =>
+  errorCode(error) === 'CONFLICT_CONFIRM_REQUIRED' || errorMessage(error).includes('CONFLICT_CONFIRM_REQUIRED');
+
+/** 选好的那处游戏不在了：被移动、卸载，或者装它的硬盘断开了。 */
+export const isGameGone = (error: unknown) => ['GAME_NOT_FOUND', 'GAME_MISSING'].includes(errorCode(error));
+
+/**
+ * 选游戏位置时的报错。后端在中文原因前面拼了一句英文，去掉它；认不出游戏版本、路径不对的，换成能照着做的话。
+ */
+export function locationError(message: string, zh: boolean): string {
+  const detail = message.replace(/^Astral Party installation not found: /, '');
+  if (detail.includes('唯一确认渠道')) {
+    return zh
+      ? '星枢无法识别这个文件夹中的游戏版本。请确认渠道是否选对。如果游戏刚更新，请先将星枢更新到最新版本；暂无新版本时，请从官方启动器启动游戏。'
+      : 'XingShu does not recognise the game version in this folder. Check that the edition is right. If the game was just updated, update XingShu first; until a new version is out, start the game from its official launcher.';
+  }
+  return detail;
+}
+
+/**
+ * 出错时给玩家看的字。后端写的大多可以直接显示，这里只换掉几句：
+ * 有的写死了英文，有的看完不知道该做什么。
+ */
+export function errorText(error: unknown, zh: boolean): string {
+  const message = errorMessage(error);
+  switch (errorCode(error)) {
+    case 'INSTALL_GAME_RUNNING':
+      return zh ? '游戏正在运行，请先退出游戏，然后重试。' : 'The game is running. Quit it first, then try again.';
+    case 'GAME_NOT_FOUND':
+    case 'GAME_MISSING':
+      return zh
+        ? '未找到游戏，它可能已被移动或卸载，请重新选择游戏位置。'
+        : 'The game was not found. It may have been moved or removed. Pick its folder again.';
+    case 'FILE_READ_ERROR':
+      return zh
+        ? '无法读取文件，它可能正在更新，或者被其他程序占用，请稍后重试。'
+        : 'A file could not be read. It may be updating or in use by another program. Try again in a moment.';
+    case 'INSUFFICIENT_DISK_SPACE':
+      return zh ? '磁盘空间不足，请先清理出一些空间，然后重试。' : 'Not enough disk space. Free up some space, then try again.';
+    case 'INCOMPATIBLE':
+      if (message === '所选渠道的版本需要检查。') {
+        return zh ? '当前的游戏版本暂时无法安装星枢插件。' : 'The XingShu plugin cannot be installed into this game version right now.';
+      }
+      if (message.startsWith('请从官方渠道启动')) {
+        return zh
+          ? '星枢无法识别当前的游戏版本，请从官方启动器启动游戏。如果选错了渠道或游戏位置，请更改后重试。'
+          : 'XingShu does not recognise this game version. Start the game from its official launcher. If the edition or folder is wrong, change it and try again.';
+      }
+      return message;
+    default:
+      return message;
+  }
+}

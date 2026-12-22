@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useLaunch } from './launchController';
+import type { LaunchNote } from './launchNotes';
 import { useMods, type ModItem } from './modsController';
 
 /**
@@ -39,11 +40,11 @@ export function ModActions({ item, onPage = false }: { item: ModItem; onPage?: b
         ? zh ? '尚未安装' : 'Not installed'
         : !item.enabled
           ? zh ? '已停用' : 'Off'
-          : item.needsCore && launch.disk && !launch.hasPlugin
-            ? launch.disk.state === 'installable'
+          : item.viaPlugin && launch.waitsForPlugin
+            ? zh ? '已启用，安装星枢插件后生效' : 'On, takes effect once the plugin is installed'
+            : item.needsCore && launch.disk?.state === 'installable'
               ? zh ? '已启用，启动游戏时会自动安装星枢插件' : 'On. Launching the game installs the plugin'
-              : zh ? '已启用，安装星枢插件后生效' : 'On, takes effect once the plugin is installed'
-            : zh ? '已启用，下次启动游戏时生效' : 'On from the next launch';
+              : zh ? '已启用，下次启动游戏时生效' : 'On from the next launch';
 
   return (
     <>
@@ -111,19 +112,63 @@ export function ModsNotices({ about }: { about?: ModItem }) {
     );
   }
   if (!mods.notice) return null;
-  const { text } = mods.notice;
+  const { text, files, action } = mods.notice;
   // 说的是别的模组，而文字里又没提它的名字时，把名字补在前面。
   const other = about && mods.notice.about && mods.notice.about.key !== about.key && !text.includes(mods.notice.about.name) ? mods.notice.about.name : '';
-  return (
-    <p className={mods.notice.kind === 'error' ? 'xs-note' : 'xs-mods-ok'} role={mods.notice.kind === 'error' ? 'alert' : 'status'}>
-      <span>{other ? (zh ? `“${other}”：${text}` : `${other}: ${text}`) : text}</span>
-      {mods.notice.action && (
-        <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={busy} onClick={mods.notice.action.run}>
-          {mods.notice.action.label}
+  const buttons = (
+    <>
+      {action && (
+        <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={busy} onClick={action.run}>
+          {action.label}
         </button>
       )}
       <button type="button" className="xs-link" onClick={mods.clearNotice}>
         {zh ? '知道了' : 'Dismiss'}
+      </button>
+    </>
+  );
+  if (files?.length) {
+    return (
+      <div className="xs-note xs-conflict">
+        <p>
+          <span>{text}</span>
+          {buttons}
+        </p>
+        <ul>
+          {files.map((file) => (
+            <li key={file.path}>
+              <span>
+                {file.owner}
+                <code>{file.path}</code>
+              </span>
+              {file.open && (
+                <button type="button" className="xs-link" aria-label={zh ? `打开 ${file.path} 的位置` : `Open the location of ${file.path}`} onClick={file.open}>
+                  {zh ? '打开位置' : 'Open location'}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+  return (
+    <p className={mods.notice.kind === 'error' ? 'xs-note' : 'xs-mods-ok'} role={mods.notice.kind === 'error' ? 'alert' : 'status'}>
+      <span>{other ? (zh ? `“${other}”：${text}` : `${other}: ${text}`) : text}</span>
+      {buttons}
+    </p>
+  );
+}
+
+/** 标题下面的一行：启动和星枢插件方面要处理的事，加一个当场能点的按钮。模组页和方案页都用它。 */
+export function NoteStrip({ note }: { note: Pick<LaunchNote, 'line' | 'action' | 'run' | 'waiting'> }) {
+  const mods = useMods();
+  const launch = useLaunch();
+  return (
+    <p className="xs-note">
+      <span>{note.line}</span>
+      <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={Boolean(mods.pendingKey) || launch.busy || note.waiting} onClick={note.run}>
+        {note.action}
       </button>
     </p>
   );

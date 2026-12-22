@@ -64,8 +64,12 @@ function pickCareer(accounts: LibraryAccount[] | null | undefined, uid: number |
   };
 }
 
-export function useCareer(uid: number | null): Career | null {
+/** 战绩读得怎样了：busy 正在读，done 读到了结果（可能是没有），failed 没读到。 */
+export type CareerReading = 'busy' | 'done' | 'failed';
+
+export function useCareer(uid: number | null): { career: Career | null; reading: CareerReading } {
   const [career, setCareer] = useState<Career | null>(() => readCachedCareer(uid));
+  const [reading, setReading] = useState<CareerReading>('busy');
 
   useEffect(() => {
     return profileRequests.subscribePrivate((change) => {
@@ -83,9 +87,11 @@ export function useCareer(uid: number | null): Career | null {
       return;
     }
     const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setCareer(readCachedCareer(uid));
+    setReading('busy');
     // 累计战绩在云端同步的那份资料里，和本机的合并后再取。
-    void Promise.allSettled([
+    const read = (tries: number) => void Promise.allSettled([
       invoke<LibraryAccount[]>('get_game_library'),
       readNativeLibrary(() => invoke<NativeLibrary>('get_cloud_game_library'), controller.signal),
     ]).then(([local, remote]) => {
@@ -104,13 +110,21 @@ export function useCareer(uid: number | null): Career | null {
         setCareer(null);
         writeCachedCareer(uid, null);
       }
+      // 刚去点了同步、云端还没做完：隔几秒再读，同步好了数字会自己出来。
+      if (!fresh && remote.status === 'fulfilled' && remote.value.sync?.status === 'running' && tries < 30) {
+        timer = setTimeout(() => read(tries + 1), 6000);
+        return;
+      }
+      setReading(remote.status === 'fulfilled' ? 'done' : 'failed');
     });
+    read(0);
     return () => {
       controller.abort();
+      clearTimeout(timer);
     };
   }, [uid]);
 
-  return career;
+  return { career, reading };
 }
 
 // -- 全服最近在玩谁 --------------------------------------------------------------

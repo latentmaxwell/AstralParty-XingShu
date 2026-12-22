@@ -7,6 +7,7 @@ import { isTauriRuntime } from '../../../shared/runtime';
 import { useGameLibrary } from '../../../pages/player/LibraryUI';
 import { Choice } from '../controls';
 import { useLaunch } from '../launchController';
+import { usePluginGate } from '../launchNotes';
 import { AccountBar, accountSentence } from './AccountBar';
 import { MatchDialog } from './MatchDialog';
 import { ResultTile, resultWords } from './matchWords';
@@ -22,6 +23,7 @@ const PAGE_SIZE = 20;
  */
 export function MatchesPage() {
   const { zh } = useLaunch();
+  const blocker = usePluginGate();
   const desktop = isTauriRuntime();
   const state = useGameLibrary();
   const account = state.account ?? null;
@@ -94,8 +96,8 @@ export function MatchesPage() {
       <div className="xs-page-main">
         <header className="xs-look-head">
           <h1 className="xs-h-page">{headline}</h1>
-          {desktop && <p className="xs-muted">{accountSentence(state, zh)}</p>}
-          {desktop && <AccountBar state={state} zh={zh} />}
+          {desktop && <p className="xs-muted">{accountSentence(state, zh, blocker)}</p>}
+          {desktop && <AccountBar state={state} zh={zh} issue={blocker} />}
         </header>
 
         {records && records.length > 0 && (
@@ -190,7 +192,7 @@ export function MatchesPage() {
           </section>
         )}
 
-        {desktop && <ReplayCode state={state} zh={zh} />}
+        {desktop && <ReplayCode state={state} zh={zh} issue={blocker} />}
       </div>
 
       {desktop && records && records.length > 0 && <RecordSide records={reviewed} zh={zh} />}
@@ -202,6 +204,7 @@ export function MatchesPage() {
           state={state}
           account={account}
           zh={zh}
+          pluginIssue={blocker}
           previousIssue={issues.get(selected)}
           onReview={onReview}
           close={() => setSelection(null)}

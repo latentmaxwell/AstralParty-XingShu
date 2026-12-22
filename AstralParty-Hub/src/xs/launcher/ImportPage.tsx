@@ -5,6 +5,8 @@ import { api, type DroppedModInspectResult, type DroppedModInstallResult } from 
 import { usePendingDroppedModPaths } from '../../shared/modDropBridge';
 import { isTauriRuntime } from '../../shared/runtime';
 import { formatModBytes } from '../../shared/workshopClient';
+import { errorMessage } from '../../pages/launcher/launcherModel';
+import { errorCode, errorText } from './errorText';
 import { useLaunch } from './launchController';
 import { useMods } from './modsController';
 import { useWindowReturn } from './useWindowReturn';
@@ -36,12 +38,8 @@ const TARGET_KIND: Record<string, [string, string]> = {
 
 const label = (table: Record<string, [string, string]>, key: string, zh: boolean) => table[key]?.[zh ? 0 : 1] ?? key;
 
-const errorCode = (error: unknown) =>
-  error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : '';
-const errorText = (error: unknown) =>
-  error && typeof error === 'object' && 'message' in error ? String((error as { message: unknown }).message) : String(error);
 const isPasswordError = (error: unknown) => {
-  const text = `${errorCode(error)} ${errorText(error)}`;
+  const text = `${errorCode(error)} ${errorMessage(error)}`;
   return text.includes('ARCHIVE_PASSWORD_REQUIRED') || text.includes('ARCHIVE_PASSWORD_INVALID');
 };
 const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
@@ -97,12 +95,12 @@ export function ImportModsPage() {
       } catch (caught) {
         setResult(null);
         if (isPasswordError(caught)) setNeedsPassword(true);
-        setError(errorText(caught));
+        setError(errorText(caught, zh));
       } finally {
         setBusy('');
       }
     },
-    [installationId],
+    [installationId, zh],
   );
 
   // 拖到窗口任何地方的文件，外壳会送到这里。
@@ -137,7 +135,7 @@ export function ImportModsPage() {
       setQueue([staged]);
       await inspect(staged);
     } catch (caught) {
-      setError(errorText(caught));
+      setError(errorText(caught, zh));
       setBusy('');
     }
   };
@@ -158,7 +156,7 @@ export function ImportModsPage() {
       mods.reload();
     } catch (caught) {
       if (isPasswordError(caught)) setNeedsPassword(true);
-      setError(errorText(caught));
+      setError(errorText(caught, zh));
     } finally {
       setBusy('');
     }
@@ -173,7 +171,7 @@ export function ImportModsPage() {
       const saved = await api.exportDroppedModAndroidPack(installationId, current.sourcePath, password.trim() || undefined);
       setNotice(zh ? `安卓版可用的贴图包已导出到：${saved}` : `The Android texture pack was saved to: ${saved}`);
     } catch (caught) {
-      setError(errorText(caught));
+      setError(errorText(caught, zh));
     } finally {
       setBusy('');
     }
@@ -278,7 +276,17 @@ export function ImportModsPage() {
               {notice}
             </p>
           )}
-          {installed?.backupId && (
+          {/* 只有 .xspkg 会记进安装记录，能在那里撤销；其他的在模组页卸载，文件就还原了。 */}
+          {installed?.backupId && !installed.transactionId && (
+            <p className="xs-muted xs-small">
+              {zh ? '原文件已备份。如需还原，可在 ' : 'The original files are backed up. To go back, open the '}
+              <Link className="xs-link xs-inline-link" to="/extensions/launcher">
+                {zh ? '模组页' : 'Mods page'}
+              </Link>
+              {zh ? ' 找到此模组，点击“卸载”。' : ', find this mod and click “Remove”.'}
+            </p>
+          )}
+          {installed?.backupId && installed.transactionId && (
             <p className="xs-muted xs-small">
               {zh ? '原文件已备份。如需还原，可在 ' : 'The original files are backed up. To go back, open '}
               <Link className="xs-link xs-inline-link" to="/maintenance/transactions">
@@ -514,11 +522,11 @@ function OtherFiles({ installationId, zh, blocked, onChanged }: { installationId
       const next = await invoke<ModReport>('get_external_mod_report', { installationId });
       if (mine === ticket.current && alive.current) setReport(next);
     } catch (caught) {
-      if (mine === ticket.current && alive.current) setError(errorText(caught));
+      if (mine === ticket.current && alive.current) setError(errorText(caught, zh));
     } finally {
       if (mine === ticket.current && alive.current) setBusy(false);
     }
-  }, [installationId]);
+  }, [installationId, zh]);
 
   useWindowReturn(() => {
     if (!acting && !busy) void load();
@@ -553,7 +561,7 @@ function OtherFiles({ installationId, zh, blocked, onChanged }: { installationId
         await load();
       }
     } catch (caught) {
-      if (alive.current) setError(errorText(caught));
+      if (alive.current) setError(errorText(caught, zh));
     } finally {
       if (alive.current) {
         setBusy(false);
@@ -571,7 +579,7 @@ function OtherFiles({ installationId, zh, blocked, onChanged }: { installationId
       const path = await invoke<string>('archive_external_mod_report', { installationId });
       if (alive.current) setNotice(zh ? `检查结果和相应文件的副本已保存到：${path}。原文件不受影响。` : `The report and copies of those files were saved to: ${path}. The originals are untouched.`);
     } catch (caught) {
-      if (alive.current) setError(errorText(caught));
+      if (alive.current) setError(errorText(caught, zh));
     } finally {
       if (alive.current) setBusy(false);
     }

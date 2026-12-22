@@ -11,8 +11,9 @@ import {
 } from '../../pages/launcher/modPresets';
 import { ConfirmButton } from './account/parts';
 import { useLaunch } from './launchController';
-import { ModsNotices, useNoticeScope } from './ModActions';
-import { useMods, type ModsController } from './modsController';
+import { useLaunchNotes } from './launchNotes';
+import { ModsNotices, NoteStrip, useNoticeScope } from './ModActions';
+import { CORE_KEY, useMods, type ModsController } from './modsController';
 
 /**
  * 模组方案：记录一组模组开关状态，之后一键切换。
@@ -338,6 +339,12 @@ export function PresetsView() {
     }
   };
 
+  // 启用了要靠星枢插件的模组，而插件装不上：上面说的“下次启动游戏时生效”不成立，要说明原因。
+  const { conflict, plugin } = useLaunchNotes();
+  // 下面的提示正说着插件的事、带着按钮时，不重复。
+  const told = Boolean(mods.notice?.action) && mods.notice?.about?.key === CORE_KEY;
+  const pluginNote = mods.blockedCount > 0 && !told ? conflict ?? plugin : null;
+
   const detail = selected ? presetStatus(mods.presetItems, selected) : null;
   const isCurrent = Boolean(selected && selected.name === currentPreset?.name);
   const modified = isCurrent && Boolean(detail?.changes.length);
@@ -369,6 +376,7 @@ export function PresetsView() {
       )}
 
       <div className="xs-mods-status" aria-live="polite">
+        {pluginNote && !noGame && <NoteStrip note={pluginNote} />}
         <ModsNotices />
       </div>
 

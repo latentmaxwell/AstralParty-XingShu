@@ -6,7 +6,9 @@ import { isTauriRuntime } from '../../shared/runtime';
 import type { ProbeResult, ProviderMetadata } from '../../shared/types';
 import type { Inventory } from '../../pages/extensions/ExtensionWorkspace';
 import { selectedRuntimeSessions } from '../../pages/runtime/selectedRuntimeSessions';
+import { errorText } from './errorText';
 import { useLaunch } from './launchController';
+import { fileWarnings } from './pluginIssue';
 import { useWindowReturn } from './useWindowReturn';
 
 interface Session {
@@ -33,9 +35,6 @@ interface Check {
   note?: string;
   action?: ReactNode;
 }
-
-const errorText = (error: unknown) =>
-  error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error);
 
 const GLYPH: Record<CheckState, string> = { ok: '✓', warn: '!', idle: '–', busy: '…' };
 
@@ -68,7 +67,7 @@ export function DiagnosticsPage() {
       const value = await invoke<Inventory>('get_extension_inventory', { installationId: game.id });
       if (mine === ticket.current) setInventory({ id: game.id, value });
     } catch (error) {
-      if (mine === ticket.current) setInventoryError(errorText(error));
+      if (mine === ticket.current) setInventoryError(errorText(error, zh));
     } finally {
       if (mine === ticket.current) setChecking(false);
     }
@@ -102,8 +101,8 @@ export function DiagnosticsPage() {
         process: process.status === 'fulfilled' ? process.value : null,
         error: [sessions, process]
           .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
-          .map((result) => errorText(result.reason))
-          .join('；'),
+          .map((result) => errorText(result.reason, zh))
+          .join(zh ? '；' : '; '),
       });
       timer = setTimeout(poll, 3000);
     };
@@ -120,7 +119,7 @@ export function DiagnosticsPage() {
     void readFiles();
   };
   useWindowReturn(() => {
-    launch.recheck();
+    void launch.recheck();
     void readFiles();
   }, 5000);
 
@@ -139,6 +138,10 @@ export function DiagnosticsPage() {
       {zh ? '前往模组页' : 'Open Mods'}
     </Link>
   );
+
+  // 游戏里没有插件的两种情况：装不上，或者还没装。都连不上，“尚未连接”那一行要说这个原因。
+  const notInstalled = zh ? '游戏中尚未安装星枢插件' : 'The XingShu plugin is not installed';
+  const missing = launch.blocker?.title ?? (disk?.state === 'installable' ? notInstalled : '');
 
   const checks: Check[] = [];
 
@@ -167,10 +170,13 @@ export function DiagnosticsPage() {
       ),
     });
 
-    if (!disk) {
+    if (connected && (!disk || launch.diskIssue)) {
+      // 游戏里的插件正连着，说明它在起作用：文件没读成、或者认不出来，都不要紧。
+      checks.push({ key: 'plugin', state: 'ok', title: zh ? '星枢插件已安装到游戏' : 'The XingShu plugin is installed' });
+    } else if (!disk) {
       checks.push(
-        launch.problem
-          ? { key: 'plugin', state: 'warn', title: zh ? '无法确认星枢插件是否已安装' : 'Could not read the XingShu plugin', note: launch.problem }
+        launch.checkProblem
+          ? { key: 'plugin', state: 'warn', title: zh ? '无法确认星枢插件是否已安装' : 'Could not read the XingShu plugin', note: launch.checkProblem }
           : { key: 'plugin', state: 'busy', title: zh ? '正在检测星枢插件是否已安装…' : 'Checking the XingShu plugin…' },
       );
     } else if (disk.state === 'installed') {
@@ -190,25 +196,22 @@ export function DiagnosticsPage() {
           : `Installed ${launch.installedComponentVersion ?? 'older'}, available ${launch.availableComponentVersion ?? 'newer'}. Go to the home page and click “Upgrade now”.`,
         action: goHome,
       });
-    } else if (disk.state === 'unsupported' || disk.state === 'incompatible') {
+    } else if (launch.blocker) {
+      const { kind, title, note } = launch.blocker;
       checks.push({
         key: 'plugin',
         state: 'warn',
-        title: zh ? '星枢暂不支持当前的游戏版本' : 'XingShu does not support this game version yet',
-        note: zh
-          ? '游戏刚更新时会出现这种情况。请等待星枢发布新版本后再启动，期间可先不带模组游玩。'
-          : 'This happens right after a game update. Wait for a XingShu release; you can play without mods meanwhile.',
+        title,
+        note,
+        action: kind === 'resource' ? goHome : kind === 'files' || kind === 'conflict' ? goMods : undefined,
       });
     } else {
       checks.push({
         key: 'plugin',
         state: 'warn',
-        title: zh ? '游戏中尚未安装星枢插件' : 'The XingShu plugin is not installed',
-        note:
-          disk.state === 'installable'
-            ? zh ? '前往模组页点击“立即安装”即可。' : 'Open the Mods page and click “Install now”.'
-            : zh ? '游戏资源尚未就绪。请先从主页启动游戏并进入大厅，再回来重新检查。' : 'The game’s resources are not ready. Launch the game from the home page, reach the lobby, then check again.',
-        action: disk.state === 'installable' ? goMods : goHome,
+        title: notInstalled,
+        note: zh ? '前往模组页点击“立即安装”即可。' : 'Open the Mods page and click “Install now”.',
+        action: goMods,
       });
     }
 
@@ -235,11 +238,20 @@ export function DiagnosticsPage() {
             }
           : {
               key: 'link',
-              state: 'warn',
+              // 插件没装上就连不上，这是同一件事，上面已经算过一处，这里只说明原因。
+              state: missing ? 'idle' : 'warn',
               title: zh ? '游戏正在运行，但星枢尚未连接' : 'The game is running but XingShu is not connected',
-              note: zh
-                ? '刚启动时需等待十几秒。如果始终无法连接，请退出游戏，回到主页点击“启动游戏”重新启动。'
-                : 'Give it ten seconds or so after launch. If it never connects, close the game and launch it from the home page.',
+              note: !missing
+                ? zh
+                  ? '刚启动时需等待十几秒。如果始终无法连接，请退出游戏，回到主页点击“启动游戏”重新启动。'
+                  : 'Give it ten seconds or so after launch. If it never connects, close the game and launch it from the home page.'
+                : launch.diskIssue?.kind === 'files'
+                  ? zh
+                    ? `刚启动时需等待十几秒。如果始终无法连接，请查看上面“${missing}”的说明。`
+                    : `Give it ten seconds or so after launch. If it never connects, see “${missing}” above.`
+                  : zh
+                    ? `星枢要通过星枢插件连接游戏，请查看上面“${missing}”的说明。`
+                    : `XingShu connects through its plugin in the game. See “${missing}” above.`,
             },
       );
     } else {
@@ -252,16 +264,22 @@ export function DiagnosticsPage() {
     }
 
     if (current?.process) {
+      const withPlugin = launch.hasPlugin || connected;
       checks.push(
         current.process.bepInExFilesDetected
           ? {
               key: 'loader',
               state: 'warn',
               title: zh ? '游戏中还安装了 BepInEx' : 'BepInEx is also installed in the game',
-              note: zh
-                ? '它可以和星枢同时使用，但两边安装了同类功能时会冲突。模组表现异常时，可先停用其中一方排查。'
-                : 'It can run next to XingShu, but overlapping features conflict. If mods misbehave, try disabling one side first.',
-              action: (
+              // 安装助手把它当成冲突：不移走就不给安装或更新星枢插件。
+              note: withPlugin
+                ? zh
+                  ? '它可以和星枢同时使用，但两边安装了同类功能时会冲突，更新星枢插件前也需要先备份并移走它。模组表现异常时，可先停用其中一方排查。'
+                  : 'It can run next to XingShu, but overlapping features conflict, and it has to be backed up and moved away before the XingShu plugin is updated. If mods misbehave, try disabling one side first.'
+                : zh
+                  ? '安装星枢插件前，需要先备份并移走它。'
+                  : 'It has to be backed up and moved away before the XingShu plugin can be installed.',
+              action: withPlugin && (
                 <Link className="xs-btn xs-btn--outline xs-btn--sm" to="/tools/plugin-guide">
                   {zh ? '查看共存方法' : 'How they coexist'}
                 </Link>
@@ -272,7 +290,8 @@ export function DiagnosticsPage() {
     }
   }
 
-  const problems = checks.filter((check) => check.state === 'warn').length + (files?.warnings.length ?? 0);
+  const warnings = fileWarnings(files?.warnings ?? [], connected ? null : launch.blocker?.kind);
+  const problems = checks.filter((check) => check.state === 'warn').length + warnings.length + (inventoryError ? 1 : 0);
   const stillChecking = checks.some((check) => check.state === 'busy');
 
   const headline = !desktop
@@ -316,7 +335,7 @@ export function DiagnosticsPage() {
                   {check.action && <div className="xs-set-side">{check.action}</div>}
                 </li>
               ))}
-              {files?.warnings.map((warning) => (
+              {warnings.map((warning) => (
                 <li className="xs-row xs-set-row" key={warning}>
                   <span className="xs-tile xs-tile--warn" aria-hidden="true">
                     !

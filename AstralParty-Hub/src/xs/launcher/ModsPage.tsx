@@ -4,9 +4,10 @@ import { OFFICIAL_SUB_GROUPS } from '../../pages/launcher/launcherModMeta';
 import { usePendingDroppedModPaths } from '../../shared/modDropBridge';
 import { WORKSHOP_CATEGORIES } from '../../shared/workshopClient';
 import { useLaunch } from './launchController';
-import { ModActions, ModsNotices, useNoticeScope } from './ModActions';
+import { useLaunchNotes } from './launchNotes';
+import { ModActions, ModsNotices, NoteStrip, useNoticeScope } from './ModActions';
 import { PresetStrip, PresetsView } from './ModPresets';
-import { useMods, type ModItem } from './modsController';
+import { CORE_KEY, useMods, type ModItem } from './modsController';
 import { readWebOpen, type WebOpenState } from './webOpen';
 
 /**
@@ -165,6 +166,41 @@ function ModsList({ view }: { view: View }) {
   const busy = Boolean(mods.pendingKey);
   const noGame = !launch.installationId && !launch.target.busy;
   const needCore = Boolean(launch.installationId) && launch.disk && !launch.hasPlugin && launch.disk.state === 'installable';
+  const { conflict, plugin } = useLaunchNotes();
+  // 清单上方一次只说一件事：先说有冲突、插件装不上，再说有新版本、还没安装。
+  // 下面的提示正说着插件的事、带着按钮时，这里不重复。别的带按钮的提示（应用方案后的“撤销”）不影响说明原因。
+  const told = Boolean(mods.notice?.action) && (mods.notice?.about?.key === CORE_KEY || !(conflict || plugin));
+  const strip =
+    noGame || told
+      ? null
+      : conflict
+        ? conflict
+        : inWorkshop
+          ? null
+          : plugin
+            ? plugin
+            : launch.componentUpdate
+              ? {
+                  line: zh
+                    ? `星枢插件有新版本${launch.availableComponentVersion ? ` ${launch.availableComponentVersion}` : ''}。`
+                    : 'A newer XingShu plugin is available.',
+                  action: zh ? '立即更新' : 'Upgrade now',
+                  run: () => void mods.installCore(),
+                }
+              : needCore
+                ? {
+                    // 启用了要靠它的模组，启动时才会自动装。清单还没读完时不知道有没有，先照有的说，免得一会儿又变。
+                    line: mods.enabledNeedCore || !mods.ready
+                      ? zh
+                        ? '官方模组需要安装星枢插件后才会在游戏中生效。启动游戏时会自动安装，也可以立即安装。'
+                        : 'Official mods need the XingShu plugin. It installs automatically on launch, or you can install it now.'
+                      : zh
+                        ? '官方模组需要安装星枢插件后才会在游戏中生效，可以立即安装。'
+                        : 'Official mods need the XingShu plugin. You can install it now.',
+                    action: zh ? '立即安装' : 'Install now',
+                    run: () => void mods.installCore(),
+                  }
+                : null;
 
   // 介绍页的返回键回到来的这张清单，不是一律回“我的模组”。
   const backState = {
@@ -269,7 +305,7 @@ function ModsList({ view }: { view: View }) {
                       }}
                     >
                       {confirmUninstall
-                        ? zh ? '再次点击，确认卸载并还原为原版游戏' : 'Click again to remove and restore the vanilla game'
+                        ? zh ? '再次点击，确认卸载并还原插件替换的游戏文件' : 'Click again to remove it and restore the game file it replaced'
                         : zh ? '卸载星枢插件' : 'Remove the XingShu plugin'}
                     </button>
                   )}
@@ -307,22 +343,7 @@ function ModsList({ view }: { view: View }) {
               </button>
             </p>
           )}
-          {!noGame && !inWorkshop && (needCore || launch.componentUpdate) && !mods.notice?.action && (
-            <p className="xs-note">
-              <span>
-                {launch.componentUpdate
-                  ? zh
-                    ? `星枢插件有新版本${launch.availableComponentVersion ? ` ${launch.availableComponentVersion}` : ''}。`
-                    : 'A newer XingShu plugin is available.'
-                  : zh
-                    ? '官方模组需要安装星枢插件后才会在游戏中生效。启动游戏时会自动安装，也可以立即安装。'
-                    : 'Official mods need the XingShu plugin. It installs automatically on launch, or you can install it now.'}
-              </span>
-              <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={busy} onClick={() => void mods.installCore()}>
-                {launch.componentUpdate ? (zh ? '立即更新' : 'Upgrade now') : zh ? '立即安装' : 'Install now'}
-              </button>
-            </p>
-          )}
+          {strip && <NoteStrip note={strip} />}
           <ModsNotices />
         </div>
 
@@ -396,7 +417,9 @@ function ModsList({ view }: { view: View }) {
                     : inWorkshop
                       ? zh ? '此分类的工坊模组已全部安装。' : 'You already have every mod in this category.'
                       : filter === 'on'
-                        ? zh ? '当前没有已启用的模组，游戏将以原版启动。' : 'No mods are on. The game will launch vanilla.'
+                        ? launch.blocker?.kind === 'files' || launch.blocker?.kind === 'conflict'
+                          ? zh ? '当前没有已启用的模组。' : 'No mods are on.'
+                          : zh ? '当前没有已启用的模组，游戏将以原版启动。' : 'No mods are on. The game will launch vanilla.'
                         : zh ? '此分类暂无模组。' : 'No mods in this category yet.'}
             </p>
           )}

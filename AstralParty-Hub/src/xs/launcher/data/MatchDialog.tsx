@@ -7,6 +7,8 @@ import { matchModeName, rateMatch, ratingMethod } from '../../../shared/matchRat
 import { matchMode, matchOwner, matchResult, matchResultIssue } from '../../../shared/matchResults';
 import type { LibraryState } from '../../../pages/player/LibraryUI';
 import { matchReplayPath } from '../../../pages/player/replay/replayLink';
+import { pluginBlocks, type PluginIssue } from '../pluginIssue';
+import { outOfReach } from './AccountBar';
 import { ResultTile, resultWords } from './matchWords';
 import { useMatchDetail } from './useMatchDetail';
 
@@ -48,6 +50,7 @@ export function MatchDialog({
   state,
   account,
   zh,
+  pluginIssue,
   previousIssue,
   onReview,
   close,
@@ -56,6 +59,8 @@ export function MatchDialog({
   state: LibraryState;
   account: LibraryAccount;
   zh: boolean;
+  /** 星枢插件现在装不上的原因，这时没存过的详情从游戏里读不到。 */
+  pluginIssue?: PluginIssue | null;
   previousIssue?: string;
   onReview: (issue?: string) => void;
   close: () => void;
@@ -106,13 +111,16 @@ export function MatchDialog({
     matchDate(record.time),
     record.version ? (zh ? `版本 ${record.version}` : `v${record.version}`) : '',
   ].filter(Boolean);
+  const blocked = outOfReach(state, pluginIssue);
   const status = loading
     ? zh ? '正在读取这一局的战绩和回放结算…' : 'Loading this match…'
     : detail?.status === 'ready'
       ? zh ? `已保存在本机，读取于 ${new Date(detail.observedAt).toLocaleString('zh-CN')}。` : `Saved locally, read ${new Date(detail.observedAt).toLocaleString('en-US')}.`
       : state.isCloud
         ? zh ? '云端已保存这一局，点击“重新读取”可再次获取回放结算。' : 'Saved in the cloud; read again to refresh the replay stats.'
-        : zh ? '首次读取需启动此账号的游戏并停在大厅，之后无需启动游戏即可查看。' : 'The first read needs the game running in the lobby; afterwards it works offline.';
+        : blocked
+          ? pluginBlocks(blocked, { zh: '从游戏读取这一局', en: 'reading this match from the game' }, zh)
+          : zh ? '首次读取需启动此账号的游戏并停在大厅，之后无需启动游戏即可查看。' : 'The first read needs the game running in the lobby; afterwards it works offline.';
 
   return (
     <div
@@ -208,7 +216,9 @@ export function MatchDialog({
             <p className="xs-look-empty xs-muted">
               {state.session
                 ? zh ? '这一局尚未保存详情。可点击“重新读取”重试；时间过久的回放，服务器可能已不再保留。' : 'No details saved yet. Try reading again; very old replays may be gone.'
-                : zh ? '这一局尚未保存详情。请启动此账号的游戏并停在大厅，再回来读取。' : 'No details saved yet. Launch the game for this account, stay in the lobby, then read again.'}
+                : blocked
+                  ? zh ? '这一局尚未保存详情。' : 'No details saved yet.'
+                  : zh ? '这一局尚未保存详情。请启动此账号的游戏并停在大厅，再回来读取。' : 'No details saved yet. Launch the game for this account, stay in the lobby, then read again.'}
             </p>
           )
         )}

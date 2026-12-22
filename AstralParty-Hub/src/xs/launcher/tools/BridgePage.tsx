@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useTranslation } from '../../../i18n';
 import { api } from '../../../shared/api/tauri';
 import { isTauriRuntime } from '../../../shared/runtime';
 import type { BridgeConnectionState, BridgeLogEntry } from '../../../shared/types';
 import { SwitchRow } from '../controls';
+import { useLaunch } from '../launchController';
+import { pluginBlocks } from '../pluginIssue';
 import './tools.css';
 
 const errorText = (error: unknown) =>
@@ -43,7 +44,8 @@ const DIRECTION: Record<BridgeLogEntry['direction'], [string, string]> = {
  * 玩家来这里只想知道“连上没有”；排查问题的人还要看收发了什么、发一条测试消息。
  */
 export function BridgePage() {
-  const zh = useTranslation().locale === 'zh-CN';
+  const launch = useLaunch();
+  const { zh } = launch;
   const desktop = isTauriRuntime();
   const [status, setStatus] = useState<BridgeConnectionState | null>(null);
   const [live, setLive] = useState(true);
@@ -67,6 +69,9 @@ export function BridgePage() {
   }, [live, load]);
 
   const connected = Boolean(status?.runtimeConnected);
+  // 连接的另一头是游戏里的星枢插件：插件没装上，启动游戏也连不上。
+  const issue = launch.blocker;
+  const noPlugin = Boolean(issue) || launch.disk?.state === 'installable';
   const tcp = status?.activeTransport === 'LOOPBACK_TCP' || Boolean(status?.tcpConnected);
   const address = status ? (tcp ? status.tcpAddr : status.namedPipe) || '' : '';
   const messages = status?.recentMessages ?? [];
@@ -130,9 +135,15 @@ export function BridgePage() {
       ? zh
         ? '启动器通过这条连接向游戏发送消息，游戏里的星枢插件也通过它回报状态。'
         : 'The launcher uses this link to send messages into the game, and the in-game plugin reports back over it.'
-      : zh
-        ? '启动游戏后会自动连接，无需手动操作。这条连接只在本机内部，不经过网络。'
-        : 'It connects by itself once the game starts. The link stays inside this computer and never touches the network.';
+      : issue
+        ? pluginBlocks(issue, { zh: '连接游戏', en: 'the link' }, zh)
+        : noPlugin
+          ? zh
+            ? '游戏中尚未安装星枢插件，安装后启动游戏才会自动连接。'
+            : 'The XingShu plugin is not in the game yet. Once it is, the link comes up by itself when the game starts.'
+          : zh
+            ? '启动游戏后会自动连接，无需手动操作。这条连接只在本机内部，不经过网络。'
+            : 'It connects by itself once the game starts. The link stays inside this computer and never touches the network.';
 
   const unknown = zh ? '尚未获取' : 'Not known yet';
 
@@ -144,11 +155,19 @@ export function BridgePage() {
           {lead && <p className="xs-muted">{lead}</p>}
           {desktop && !connected && status !== null && (
             <p className="xs-muted xs-small">
-              {zh ? '游戏正在运行却始终无法连接？前往' : 'Game running but still not connected? Open '}
-              <Link className="xs-look-foot-link" to="/diagnostics">
-                {zh ? '检查问题' : 'Diagnostics'}
-              </Link>
-              {zh ? '页，查看是哪个环节未连通。' : ' to see which part is failing.'}
+              {noPlugin ? (
+                <Link className="xs-look-foot-link" to="/extensions/launcher">
+                  {issue ? (zh ? '前往模组页查看' : 'See the Mods page') : zh ? '前往模组页安装' : 'Install it on the Mods page'}
+                </Link>
+              ) : (
+                <>
+                  {zh ? '游戏正在运行却始终无法连接？前往' : 'Game running but still not connected? Open '}
+                  <Link className="xs-look-foot-link" to="/diagnostics">
+                    {zh ? '检查问题' : 'Diagnostics'}
+                  </Link>
+                  {zh ? '页，查看是哪个环节未连通。' : ' to see which part is failing.'}
+                </>
+              )}
             </p>
           )}
         </header>
@@ -163,7 +182,11 @@ export function BridgePage() {
                 <dt>{zh ? '当前状态' : 'Right now'}</dt>
                 <dd>
                   <span className="xs-dot xs-tool-dot" data-on={connected} aria-hidden="true" />
-                  {connected ? (zh ? '已连接，可收发' : 'Connected, two-way') : zh ? '等待游戏启动' : 'Waiting for the game'}
+                  {connected
+                    ? zh ? '已连接，可收发' : 'Connected, two-way'
+                    : noPlugin
+                      ? zh ? '未连接' : 'Not connected'
+                      : zh ? '等待游戏启动' : 'Waiting for the game'}
                 </dd>
               </div>
               <div>
@@ -194,7 +217,8 @@ export function BridgePage() {
               </div>
               <div>
                 <dt>{zh ? '游戏进程' : 'Game process'}</dt>
-                <dd>{status.gamePid ? `PID ${status.gamePid}` : zh ? '未找到正在运行的游戏' : 'No running game found'}</dd>
+                {/* 进程号要由游戏里的插件报上来。没有插件时，游戏开着这里也不知道。 */}
+                <dd>{status.gamePid ? `PID ${status.gamePid}` : noPlugin ? unknown : zh ? '未找到正在运行的游戏' : 'No running game found'}</dd>
               </div>
               <div>
                 <dt>{zh ? '游戏版本' : 'Game version'}</dt>

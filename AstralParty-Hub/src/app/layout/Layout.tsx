@@ -59,6 +59,8 @@ function markSplashPlayed(): void {
 const REBUILT_ROUTES = new Set(['/extensions/android', '/player/accounts', '/platform-account', '/dashboard', '/extensions/launcher', '/data', '/tools', '/settings', '/customize', '/diagnostics', '/maintenance/transactions', '/maintenance/backups', '/extensions/import', '/player/matches', '/player/profile', '/player/characters', '/player/cards', '/player/chips', '/player/maps', '/player/replay', '/bridge', '/room', '/spectator']);
 /** 底部启动栏出现在哪些页面。 */
 const DOCK_ROUTES = new Set(['/dashboard', '/extensions/launcher']);
+/** 没有启动栏、但也要说游戏在不在运行、星枢连没连上的页面。 */
+const LIVE_ROUTES = new Set(['/room', '/customize', '/player/accounts']);
 
 export const DesktopLayout: React.FC = () => {
   const { locale } = useTranslation();
@@ -306,7 +308,7 @@ export const DesktopLayout: React.FC = () => {
   const legacyAttrs = { 'data-pcl-theme': theme, 'data-pcl-scheme': scheme };
 
   return (
-    <LaunchProvider active={showDock}>
+    <LaunchProvider active={showDock || LIVE_ROUTES.has(pathname) || pathname.startsWith('/mod/')}>
       <ModsProvider>
       <div
         className={`xs-root xs-shell xs-stage-${startupStage}${customBgUrl ? ' has-bg' : ''}`}

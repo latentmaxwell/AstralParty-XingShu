@@ -245,6 +245,19 @@ function ModPageBody({ modId }: { modId: string }) {
                 <span>{zh ? `需重新适配：${item.adaptation}` : `Needs re-adapting: ${item.adaptation}`}</span>
               </p>
             )}
+            {item?.viaPlugin && launch.waitsForPlugin && !checking && !noGame && (
+              <p className="xs-note">
+                <span>
+                  {launch.pluginIssue
+                    ? zh
+                      ? `${launch.pluginIssue.title}，此模组${launch.pluginIssue.effect}。`
+                      : `${launch.pluginIssue.title}. This mod ${launch.pluginIssue.effect}.`
+                    : zh
+                      ? '此模组需要星枢插件。游戏文件夹中存在与星枢冲突的文件，请前往模组页处理后再安装插件。'
+                      : 'This mod needs the XingShu plugin. Files in the game folder conflict with it. Sort them out on the Mods page first.'}
+                </span>
+              </p>
+            )}
             {noGame && !(item?.canSwitch || item?.canInstall) && (
               <p className="xs-note">
                 <span>{zh ? '尚未选择游戏位置，目前只能查看，无法安装或启用模组。' : 'No game folder yet, so mods cannot be installed or turned on.'}</span>

@@ -5,6 +5,8 @@ import { gameAccountService } from '../../../../services/gameAccountService';
 import { liveMatchContext, livePlayerId } from '../../../../services/runtimeTruth';
 import { isTauriRuntime } from '../../../../shared/runtime';
 import { useLaunch } from '../../launchController';
+import { usePluginGate } from '../../launchNotes';
+import { pluginBlocks } from '../../pluginIssue';
 import { AccountChoice } from './AccountChoice';
 import { FollowDetails, FollowStatus } from './FollowStatus';
 import { Hands } from './Hands';
@@ -18,7 +20,8 @@ import './spectator.css';
  * 状态和后端调用都在 pages/spectator/useSpectatorState.ts 里，这个文件只管怎么摆。
  */
 export function SpectatorPage() {
-  const { zh } = useLaunch();
+  const { zh, target } = useLaunch();
+  const blocker = usePluginGate();
   const desktop = isTauriRuntime();
   const {
     lifecycleState,
@@ -57,6 +60,15 @@ export function SpectatorPage() {
   const watchCode = liveMatchContext(mainSession?.session)?.spectatorCode || '';
   /** 选了托管、但没开本机验证：托管服务还没上线，这时什么都不会自动发生 */
   const managedIdle = accountMode === 'XINGSHU_MANAGED' && managedAccountInfo.executionMode !== 'LOCAL_VALIDATION';
+  // 自动跟随要两边的游戏都连上星枢。还没连上的那一边玩的就是当前选的这处游戏、星枢插件又装不上时，会一直等不到。
+  // 这个渠道已经有游戏连着的，说明插件在起作用，差的只是认出是哪个账号。
+  const mainBinding = gameAccountService.getBindingByRole('MAIN');
+  const linked = resolvedSessions.some((client) => client.platformId === target.channel && client.status === 'CONNECTED');
+  const altIssue = !linked && !spectatorSession && altPlatformId === target.channel ? blocker : null;
+  const mainIssue = !linked && !altIssue && !mainSession && (!mainBinding || mainBinding.platformId === target.channel) ? blocker : null;
+  const followIssue = altIssue ?? mainIssue;
+  // 确定跟不了时，不再说“小号已经就位”“进入对局后，小号会自动跟随”。
+  const cannotFollow = followIssue !== null && followIssue.kind !== 'files' && (autoFollowState === 'IDLE' || autoFollowState === 'MAIN_MATCH_ENDED');
   const others = resolvedSessions.filter((client) => client.connectionId !== mainSession?.connectionId && client.connectionId !== spectatorSession?.connectionId);
 
   // 从别处带着 ?view=hands 过来时，直接滚到手牌
@@ -71,14 +83,15 @@ export function SpectatorPage() {
     setLaunchNote(null);
     const result = await launchSpectatorClient();
     setLaunching(false);
+    const unreachable = altIssue && pluginBlocks(altIssue, { zh: '让小号连接星枢', en: 'connecting the alt' }, zh);
     if (!result) {
       setLaunchNote(zh ? `无法启动 ${altPlatform} 上的游戏。请确认这个渠道已安装游戏后重试。` : `Could not start the game on ${altPlatform}. Check that it is installed there, then try again.`);
     } else if (result.alreadyRunning) {
-      setLaunchNote(zh ? '小号的游戏已在运行。连接星枢后，上方的状态会自动更新。' : 'The alt’s game is already running. The row above updates once it connects.');
+      setLaunchNote(`${zh ? '小号的游戏已在运行。' : 'The alt’s game is already running. '}${unreachable ?? (zh ? '连接星枢后，上方的状态会自动更新。' : 'The row above updates once it connects.')}`);
     } else if (!result.success) {
       setLaunchNote(zh ? `启动失败：${result.message || '游戏没有回应'}。` : `Could not start: ${result.message || 'the game did not respond'}.`);
     } else {
-      setLaunchNote(zh ? `已通知 ${altPlatform} 启动游戏。在游戏中登录小号后，这里会自动更新。` : `Asked ${altPlatform} to start the game. Log the alt in there and this page updates by itself.`);
+      setLaunchNote(`${zh ? `已通知 ${altPlatform} 启动游戏。` : `Asked ${altPlatform} to start the game. `}${unreachable ?? (zh ? '在游戏中登录小号后，这里会自动更新。' : 'Log the alt in there and this page updates by itself.')}`);
     }
   };
 
@@ -100,6 +113,7 @@ export function SpectatorPage() {
     if (autoFollowState === 'AUTO_JOINING') return zh ? '正在让小号进入你的对局。' : 'Sending the alt into your match.';
     if (autoFollowState === 'SPECTATING') return zh ? '小号进房了，正在等第一份手牌。' : 'The alt is in the room; waiting for the first hands.';
     if (autoFollowState === 'LAUNCHING_SPECTATOR_CLIENT') return zh ? '正在启动小号的游戏。' : 'Starting the alt’s game.';
+    if (cannotFollow) return zh ? '现在还不能自动跟随你的对局。' : 'Auto-follow is not available right now.';
     if (!spectatorSession) {
       if (!altBinding) return zh ? '先告诉星枢，哪个账号是你的小号。' : 'First tell XingShu which account is your alt.';
       return zh ? '先启动小号的游戏。' : 'Start the alt’s game first.';
@@ -182,6 +196,16 @@ export function SpectatorPage() {
             <h2 className="xs-h-section xs-page-section" id="xs-spec-follow">
               {zh ? '自动跟随' : 'Auto-follow'}
             </h2>
+            {followIssue && !managedIdle && (
+              <p className="xs-note xs-look-note">
+                <span>
+                  {pluginBlocks(followIssue, altIssue ? { zh: '让小号连接星枢', en: 'connecting the alt' } : { zh: '自动跟随主账号的对局', en: 'following your matches' }, zh)}{' '}
+                  <Link className="xs-look-note-link" to="/extensions/launcher">
+                    {zh ? '前往模组页查看' : 'See the Mods page'}
+                  </Link>
+                </span>
+              </p>
+            )}
             {accountMode === null ? (
               <p className="xs-spec-follow-now">{zh ? '尚未选择观战账号，因此暂不会自动跟随。' : 'No spectating account is chosen yet, so nothing follows automatically.'}</p>
             ) : managedIdle ? (
@@ -189,7 +213,9 @@ export function SpectatorPage() {
                 {zh ? '托管服务尚未上线，因此暂不会自动跟随。可开启下方的本机托管验证，或切换为自己的小号。' : 'The managed service is not live, so nothing follows automatically. Turn on local validation below, or switch to your own alt.'}
               </p>
             ) : (
-              <FollowStatus state={autoFollowState} context={autoFollowContext} onRetry={() => void retryAutoFollow()} onManualJoin={(code) => void manualJoinAutoFollow(code)} onReset={resetAutoFollow} zh={zh} />
+              !cannotFollow && (
+                <FollowStatus state={autoFollowState} context={autoFollowContext} onRetry={() => void retryAutoFollow()} onManualJoin={(code) => void manualJoinAutoFollow(code)} onReset={resetAutoFollow} zh={zh} />
+              )
             )}
             <div className="xs-rows">
               <AccountChoice
