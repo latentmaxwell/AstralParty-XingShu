@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { OFFICIAL_SUB_GROUPS } from '../../pages/launcher/launcherModMeta';
 import { usePendingDroppedModPaths } from '../../shared/modDropBridge';
 import { WORKSHOP_CATEGORIES } from '../../shared/workshopClient';
@@ -7,6 +7,7 @@ import { useLaunch } from './launchController';
 import { ModActions, ModsNotices, useNoticeScope } from './ModActions';
 import { PresetStrip, PresetsView } from './ModPresets';
 import { useMods, type ModItem } from './modsController';
+import { readWebOpen, type WebOpenState } from './webOpen';
 
 /**
  * 模组页（第二版）。
@@ -30,6 +31,11 @@ function sourceTag(item: ModItem, zh: boolean): string {
   return item.containsCode ? (zh ? '社区 · 含代码' : 'Community · has code') : zh ? '社区' : 'Community';
 }
 
+/** 网页上“复制 ID”复制的是模组的编号或网址里的名字，网页会让玩家拿它来这里搜，所以这两样也认。 */
+function matchesQuery(item: ModItem, needle: string): boolean {
+  return !needle || `${item.name} ${item.brief} ${item.author} ${item.id} ${item.slug ?? ''}`.toLowerCase().includes(needle);
+}
+
 export function ModsPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -41,6 +47,12 @@ export function ModsPage() {
     const section = params.get('section');
     if (droppedPaths.length || section === 'inspect' || section === 'local') navigate('/extensions/import', { replace: true });
   }, [droppedPaths, params, navigate]);
+
+  // 从网页唤起、点名要看某个模组：转到它的介绍页。
+  // state 要一直是同一个对象：每次重绘都换一个新的，Navigate 就会在介绍页载入完之前反复跳。
+  const webOpen = useMemo(() => readWebOpen(params), [params]);
+  const webState = useMemo<WebOpenState | undefined>(() => (webOpen ? { xsFromWeb: { version: webOpen.version } } : undefined), [webOpen]);
+  if (webOpen) return <Navigate replace to={`/mod/${encodeURIComponent(webOpen.modRef)}`} state={webState} />;
 
   if (view === 'presets') return <PresetsView />;
   // 两张清单各记各的选中和分类，所以换的时候整块重来。
@@ -78,7 +90,11 @@ function ModsList({ view }: { view: View }) {
 
   useEffect(() => {
     const slug = params.get('module');
-    if (slug && /^[a-z0-9-]{2,64}$/.test(slug)) setSelectedKey(`xingshu.launcher.${slug}`);
+    if (!slug || !/^[a-z0-9-]{2,64}$/.test(slug)) return;
+    // 上次留下的分类或搜索可能正好把它挡住，先清掉。
+    setFilter('all');
+    setQuery('');
+    setSelectedKey(`xingshu.launcher.${slug}`);
   }, [params]);
 
   useEffect(() => {
@@ -110,20 +126,40 @@ function ModsList({ view }: { view: View }) {
         ...(hasCommunity ? [{ id: 'community', label: zh ? '社区和导入' : 'Community' }] : []),
       ];
 
-  const list = useMemo(() => {
-    const source = inWorkshop ? mods.workshop.filter((item) => !item.mine) : mods.mine;
+  const { list, elsewhere } = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return source.filter((item) => {
-      if (inWorkshop) {
-        if (filter !== 'all' && item.category !== filter) return false;
-      } else if (filter === 'on') {
-        if (!item.enabled) return false;
-      } else if (filter !== 'all' && item.group !== filter) {
-        return false;
-      }
-      return !needle || `${item.name} ${item.brief} ${item.author}`.toLowerCase().includes(needle);
+    const available = mods.workshop.filter((item) => !item.mine);
+    const found = (inWorkshop ? available : mods.mine).filter((item) => matchesQuery(item, needle));
+    const shown = found.filter((item) => {
+      if (filter === 'all') return true;
+      if (inWorkshop) return item.category === filter;
+      return filter === 'on' ? item.enabled : item.group === filter;
     });
+    // 这里搜不到时，看看是不是在别的分类，或者在另一张清单里。
+    const missing = Boolean(needle) && shown.length === 0;
+    return {
+      list: shown,
+      elsewhere: {
+        sameList: missing ? found.length : 0,
+        otherList: missing && !found.length ? (inWorkshop ? mods.mine : available).filter((item) => matchesQuery(item, needle)).length : 0,
+      },
+    };
   }, [filter, inWorkshop, mods.mine, mods.workshop, query]);
+
+  // 在模组页搜不到时会顺便看工坊里有没有。工坊清单没读到就看不全，得说出来，不然像是没有这个模组。
+  const workshopUnread =
+    inWorkshop || elsewhere.sameList || elsewhere.otherList
+      ? ''
+      : mods.workshopLoading
+        ? zh ? '正在读取工坊清单…' : 'Still loading the workshop…'
+        : mods.workshopError
+          ? zh ? '无法连接工坊，搜索结果可能不完整。' : 'The workshop is unreachable, so results may be incomplete.'
+          : '';
+
+  const searchOtherList = () => {
+    remembered[inWorkshop ? 'mine' : 'workshop'] = { key: '', filter: 'all', query };
+    setParams(inWorkshop ? {} : { view: 'workshop' });
+  };
 
   const selected = list.find((item) => item.key === selectedKey) ?? list[0];
   const busy = Boolean(mods.pendingKey);
@@ -356,12 +392,36 @@ function ModsList({ view }: { view: View }) {
                 : inWorkshop && mods.workshopError
                   ? zh ? `无法连接工坊：${mods.workshopError}` : `The workshop is unreachable: ${mods.workshopError}`
                   : query.trim()
-                    ? zh ? `未找到“${query.trim()}”。` : `Nothing matches “${query.trim()}”.`
+                    ? zh ? `未找到“${query.trim()}”。${workshopUnread}` : `Nothing matches “${query.trim()}”. ${workshopUnread}`
                     : inWorkshop
                       ? zh ? '此分类的工坊模组已全部安装。' : 'You already have every mod in this category.'
                       : filter === 'on'
                         ? zh ? '当前没有已启用的模组，游戏将以原版启动。' : 'No mods are on. The game will launch vanilla.'
                         : zh ? '此分类暂无模组。' : 'No mods in this category yet.'}
+            </p>
+          )}
+          {elsewhere.sameList > 0 && (
+            <p className="xs-mods-elsewhere">
+              <span>{zh ? `其他分类中有 ${elsewhere.sameList} 个符合的模组。` : `${elsewhere.sameList} matching in other categories.`}</span>
+              <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={() => setFilter('all')}>
+                {zh ? '在全部分类中查看' : 'Show all categories'}
+              </button>
+            </p>
+          )}
+          {elsewhere.otherList > 0 && (
+            <p className="xs-mods-elsewhere">
+              <span>
+                {inWorkshop
+                  ? zh
+                    ? `官方模组和已安装的模组在模组页中，有 ${elsewhere.otherList} 个符合。`
+                    : `Official and installed mods are on the Mods page: ${elsewhere.otherList} matching.`
+                  : zh
+                    ? `工坊中有 ${elsewhere.otherList} 个符合的模组${mods.ready ? '尚未安装' : ''}。`
+                    : `${elsewhere.otherList} matching in the workshop${mods.ready ? ', not installed yet' : ''}.`}
+              </span>
+              <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={searchOtherList}>
+                {inWorkshop ? (zh ? '在模组页中查看' : 'Show on the Mods page') : zh ? '在工坊中查看' : 'Show in the workshop'}
+              </button>
             </p>
           )}
         </section>

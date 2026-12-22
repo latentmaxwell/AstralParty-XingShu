@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { createBrowserRouter, Navigate, RouterProvider, useNavigate } from 'react-router-dom';
 import { I18nProvider } from '../i18n';
+import { api, type DeepLinkPayload } from '../shared/api/tauri';
 import { isTauriRuntime } from '../shared/runtime';
 import { HomePage } from '../xs/launcher/HomePage';
 import { ModsPage } from '../xs/launcher/ModsPage';
@@ -33,6 +34,30 @@ function LauncherLayout() {
       if (active) stop = unlisten;
       else unlisten();
     }).catch(() => {});
+    return () => { active = false; stop?.(); };
+  }, [navigate]);
+
+  // 网页上的“用星枢启动器安装”会用 xingshu:// 唤起启动器，后端把它换成启动器里的一个地址交过来。
+  // 这里只负责转到那个地址，装不装由用户在页面上决定。
+  // 启动器原本没开时，地址先存在后端，等页面准备好了来取；已经开着时，后端直接发事件。
+  // 先听事件、再去取，两步之间来的也不会漏。
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let active = true;
+    let stop: (() => void) | undefined;
+    const open = (link: DeepLinkPayload | null | undefined) => {
+      if (active && link?.route?.startsWith('/extensions/launcher')) navigate(link.route);
+    };
+    void listen<DeepLinkPayload>('xingshu:deep-link', ({ payload }) => {
+      open(payload);
+      // 后端还留着同样的一份，取走它，不然页面重新加载时会再跳一次。
+      void api.takePendingDeepLink();
+    }).then((unlisten) => {
+      if (active) stop = unlisten;
+      else unlisten();
+    }).catch(() => {}).then(async () => {
+      if (active) open(await api.takePendingDeepLink());
+    });
     return () => { active = false; stop?.(); };
   }, [navigate]);
   return <DesktopLayout />;

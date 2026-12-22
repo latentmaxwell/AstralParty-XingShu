@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { extensionChannels } from '../../pages/extensions/ExtensionWorkspace';
 import { channelLabel, useLaunch } from './launchController';
+import { useMods } from './modsController';
 
 /**
  * “游戏装在哪”对话框：选渠道、选或粘贴游戏位置。
@@ -8,7 +9,10 @@ import { channelLabel, useLaunch } from './launchController';
  */
 export function LocationDialog() {
   const launch = useLaunch();
-  const { zh, target, installationId, busy } = launch;
+  const { zh, target, installationId } = launch;
+  // 正在安装、卸载或切换模组时不能换：做到一半换了位置，剩下的步骤和结果就落到另一处游戏上了。
+  const working = Boolean(useMods().pendingKey);
+  const busy = launch.busy || working;
   const open = launch.locationOpen;
   const close = () => launch.setLocationOpen(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -19,7 +23,8 @@ export function LocationDialog() {
       if (event.key === 'Escape') launch.setLocationOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    cardRef.current?.querySelector<HTMLElement>('button[aria-pressed="true"]')?.focus();
+    const card = cardRef.current;
+    (card?.querySelector<HTMLElement>('button[aria-pressed="true"]:enabled') ?? card?.querySelector<HTMLElement>('.xs-dialog-foot .xs-btn--primary'))?.focus();
     return () => window.removeEventListener('keydown', onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -37,6 +42,11 @@ export function LocationDialog() {
         <h2 className="xs-h-page" id="xs-location-title">
           {zh ? '游戏装在哪' : 'Where is the game'}
         </h2>
+        {working && (
+          <p className="xs-muted" role="status">
+            {zh ? '正在处理模组，完成后即可更改渠道或游戏位置。' : 'A mod is being processed. You can change the folder once it finishes.'}
+          </p>
+        )}
 
         <fieldset className="xs-location-group" disabled={busy}>
           <legend className="xs-h-section">{zh ? '选择游戏渠道' : 'Which edition do you play'}</legend>

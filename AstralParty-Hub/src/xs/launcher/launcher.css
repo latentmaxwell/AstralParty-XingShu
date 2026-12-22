@@ -242,6 +242,25 @@
   font-weight: 700;
 }
 
+/* 窗口缩到最窄（900）时把顶栏收紧一点，不然二级页面的名字只剩一个字。 */
+@media (max-width: 1000px) {
+  .xs-topbar {
+    column-gap: 16px;
+  }
+
+  .xs-topbar-sub {
+    gap: 12px;
+  }
+
+  .xs-nav-item {
+    padding: 0 8px 0 20px;
+  }
+
+  .xs-nav-item > .xs-dot {
+    left: 6px;
+  }
+}
+
 .xs-topbar-right {
   display: flex;
   flex: 0 0 auto;
@@ -1387,6 +1406,16 @@
   border-top: 1px solid var(--xs-line);
 }
 
+/* 这里搜不到、别处有时的那一行：一句话加一个过去的按钮 */
+.xs-mods-elsewhere {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  color: var(--xs-text-2);
+  font-size: 14px;
+}
+
 .xs-switch:disabled {
   opacity: 0.45;
 }
@@ -1466,9 +1495,15 @@
   font-size: 14px;
 }
 
+.xs-mod-state > span {
+  flex: none;
+}
+
+/* 说得长时（“启动游戏时会自动安装星枢插件”）分成差不多长的两行，不把最后一个字单独甩下来 */
 .xs-mod-state > strong {
   font-weight: 600;
   text-align: right;
+  text-wrap: balance;
 }
 
 .xs-mod-actions {
@@ -1488,6 +1523,7 @@
 }
 
 .xs-mod-confirm {
+  display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 12px;
@@ -2218,6 +2254,10 @@
   flex: 0 1 340px;
 }
 
+.xs-modpage-card .xs-mods-status:empty {
+  display: none;
+}
+
 .xs-modpage-card .xs-mod-heading > h1 {
   font-family: var(--xs-font-serif);
   font-size: 28px;
@@ -2226,8 +2266,25 @@
 }
 
 .xs-modpage-main {
+  flex-basis: 360px;
   gap: 32px;
   max-width: 760px;
+}
+
+/* 窗口很矮时先把装饰收小，安装按钮不用滚动就看得到。 */
+@media (max-height: 700px) {
+  .xs-modpage-card .xs-mod-banner {
+    min-height: 56px;
+    padding: 12px 24px;
+  }
+
+  .xs-modpage-card .xs-mod-banner > .xs-serif {
+    font-size: 36px;
+  }
+
+  .xs-modpage-card .xs-mod-heading > h1 {
+    font-size: 24px;
+  }
 }
 
 .xs-facts {

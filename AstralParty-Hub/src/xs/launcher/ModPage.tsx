@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { usePlatformAccount } from '../../shared/platformAccountClient';
 import { openExternalUrl } from '../../shared/runtime';
 import { fetchWorkshopModDetail, formatModBytes, workshopAssetUrl, type WorkshopModItem } from '../../shared/workshopClient';
-import { ModActions } from './ModActions';
-import { useMods } from './modsController';
+import { useLaunch } from './launchController';
+import { ModActions, ModsNotices, useNoticeScope } from './ModActions';
+import { useMods, type ModItem } from './modsController';
 import { WEB_BASE_URL } from './useHomeStats';
+import { otherVersionPicked, readWebOpenState } from './webOpen';
 
 /**
  * 模组介绍页：左边一张卡说“这是什么、现在怎样、能做什么”，右边是截图、作者写的介绍、
  * 含代码时的文件清单和更新记录。评论、收藏和作者自己的管理工具在网页上。
+ * 网页上点“用星枢启动器安装”以后也落在这一页（见 webOpen.ts）。
  */
 
 const WEB_BASE = WEB_BASE_URL;
@@ -74,10 +77,31 @@ function day(iso: string | null | undefined, zh: boolean): string {
   return date.toLocaleDateString(zh ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
+/** 从网页打开时多说一句：安装要自己点；官方模组没有“安装”，对应的是“启用”。 */
+function webHint(item: ModItem, zh: boolean): string {
+  if (!item.mine && item.canInstall) {
+    return zh ? '从网页打开的模组不会自动安装，请核对信息后点击“安装此模组”。' : 'Nothing has been installed yet. Check the details, then choose “Install this mod”.';
+  }
+  if (item.source === 'official' && !item.enabled && item.canSwitch) {
+    return zh ? '官方模组无需单独安装，点击“启用此模组”即可启用。' : 'Official mods need no separate install. Just choose “Turn this mod on”.';
+  }
+  return '';
+}
+
+/** 一个模组一份：从一个模组直接换到另一个（比如接连从网页打开两个，再按鼠标侧键返回）时整块重来，不会还留着上一个的内容。 */
 export function ModPage() {
   const { modId = '' } = useParams();
+  return <ModPageBody key={modId} modId={modId} />;
+}
+
+function ModPageBody({ modId }: { modId: string }) {
+  const { state } = useLocation();
   const mods = useMods();
+  const launch = useLaunch();
   const { zh } = mods;
+  const noteDetail = useRef(mods.noteDetail);
+  noteDetail.current = mods.noteDetail;
+  useNoticeScope();
   const platform = usePlatformAccount();
   const [detail, setDetail] = useState<WorkshopModItem | null>(null);
   const [error, setError] = useState('');
@@ -93,6 +117,7 @@ export function ModPage() {
         if (alive) {
           setDetail(next);
           setShot(0);
+          noteDetail.current(next);
         }
       })
       .catch((caught) => {
@@ -109,9 +134,12 @@ export function ModPage() {
   useEffect(() => load(), [load]);
 
   const item = useMemo(
-    () => (detail ? mods.items.find((entry) => entry.workshopId === detail.id) : undefined),
+    () => (detail ? mods.items.find((entry) => entry.id === detail.id) : undefined),
     [detail, mods.items],
   );
+  const noGame = !launch.installationId && !launch.target.busy;
+  // 游戏文件夹里装了什么还没读完，这时候说“尚未安装”不准。
+  const checking = !mods.ready && !noGame;
 
   if (!detail) {
     return (
@@ -163,6 +191,15 @@ export function ModPage() {
     ? detail.changelog.map((entry) => ({ version: entry.version, date: entry.date, text: [entry.title, entry.notes].filter(Boolean).join('\n') }))
     : (detail.versions ?? []).map((entry) => ({ version: entry.version, date: entry.publishedAt, text: [entry.title, entry.notes].filter(Boolean).join('\n') }));
 
+  const fromWeb = readWebOpenState(state);
+  // 还没选游戏位置，或者这个模组启动器装不了的时候，先不提版本的事，下面有更要紧的话。
+  const otherVersion =
+    fromWeb && item && mods.ready && (item.mine || item.canInstall) ? otherVersionPicked(fromWeb.version, detail.version, item.installedVersion) : '';
+  // 和进度、结果用同一块地方（按钮下面），它们出来时让位，按钮不会上下跳。
+  const hint = fromWeb && item && !mods.pendingKey && !mods.notice && mods.codeConfirm?.key !== item.key ? webHint(item, zh) : '';
+  // 官方模组和原版立绘在网页上没有可下载的文件。
+  const webHasFiles = detail.installKind !== 'xspkg' && detail.installKind !== 'native_config';
+
   const webUrl = `${WEB_BASE}/mod/${encodeURIComponent(detail.slug || detail.id)}`;
   const about = (detail.longDescription || '').trim();
 
@@ -174,7 +211,7 @@ export function ModPage() {
             {Array.from(detail.name)[0]}
           </span>
           <span className="xs-mod-badge">
-            {detail.containsCode ? (zh ? '含代码' : 'Has code') : detail.isOfficialSeed ? (zh ? '官方' : 'Official') : detail.categoryLabel}
+            {detail.containsCode ? (zh ? '含代码' : 'Has code') : detail.id.startsWith('xingshu.launcher.') ? (zh ? '官方' : 'Official') : detail.categoryLabel}
           </span>
         </div>
         <div className="xs-mod-body">
@@ -193,28 +230,44 @@ export function ModPage() {
           </div>
           <p className="xs-mod-desc">{detail.description}</p>
 
-          {item ? (
-            <ModActions item={item} />
+          <div className="xs-mods-status">
+            {otherVersion && (
+              <p className="xs-note">
+                <span>
+                  {zh
+                    ? `你在网页上选择的版本是 ${otherVersion}，启动器只能安装当前版本 ${detail.version}。${webHasFiles ? `如需 ${otherVersion}，请在网页的版本列表中下载。` : ''}`
+                    : `You picked version ${otherVersion} on the web. The launcher installs the current version, ${detail.version}.${webHasFiles ? ` To get ${otherVersion}, download it from the version list on the web.` : ''}`}
+                </span>
+              </p>
+            )}
+            {item?.adaptation && !checking && (
+              <p className="xs-note">
+                <span>{zh ? `需重新适配：${item.adaptation}` : `Needs re-adapting: ${item.adaptation}`}</span>
+              </p>
+            )}
+            {noGame && !(item?.canSwitch || item?.canInstall) && (
+              <p className="xs-note">
+                <span>{zh ? '尚未选择游戏位置，目前只能查看，无法安装或启用模组。' : 'No game folder yet, so mods cannot be installed or turned on.'}</span>
+                <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={() => launch.setLocationOpen(true)}>
+                  {zh ? '选择游戏位置' : 'Pick the folder'}
+                </button>
+              </p>
+            )}
+          </div>
+
+          {item && !checking ? (
+            <ModActions item={item} onPage />
           ) : (
             <p className="xs-muted xs-small">
-              {mods.workshopLoading
+              {checking || mods.workshopLoading
                 ? zh ? '正在检测是否已安装…' : 'Checking whether you have it…'
                 : zh ? '此模组不在工坊清单中，暂时无法在启动器中安装。' : 'This mod is not in the workshop list, so it cannot be installed from the launcher right now.'}
             </p>
           )}
-          {mods.notice && (
-            <p className={mods.notice.kind === 'error' ? 'xs-mods-error' : 'xs-muted xs-small'} role={mods.notice.kind === 'error' ? 'alert' : 'status'}>
-              {mods.notice.text}
-            </p>
-          )}
-          {mods.progress && item && mods.pendingKey === item.key && (
-            <p className="xs-set-progress" role="status">
-              <span>{mods.progress.detail || (zh ? '正在下载…' : 'Downloading…')}</span>
-              <span className="xs-mods-progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(mods.progress.percent)}>
-                <i style={{ width: `${Math.min(100, Math.max(0, mods.progress.percent))}%` }} />
-              </span>
-            </p>
-          )}
+          {hint && !checking && <p className="xs-muted xs-small">{hint}</p>}
+          <div className="xs-mods-status" aria-live="polite">
+            <ModsNotices about={item} />
+          </div>
 
           <dl className="xs-facts">
             {facts.map(([name, value]) => (

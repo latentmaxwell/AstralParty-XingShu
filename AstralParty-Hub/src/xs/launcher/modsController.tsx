@@ -107,6 +107,8 @@ export interface ModItem {
   /** 能不能在游戏里的悬浮球调设置。 */
   hasInGameSettings: boolean;
   workshopId?: string;
+  /** 工坊网址里的名字。网页上“复制 ID”复制的就是它，所以搜索也认。 */
+  slug?: string;
   downloads?: number;
   officialMod?: ModRow;
   localState?: WorkshopLocalItemState;
@@ -119,6 +121,8 @@ export interface ModsNotice {
   text: string;
   /** 这条提示对应的补救动作，比如“跳过冲突文件继续安装”。 */
   action?: { label: string; run: () => void };
+  /** 说的是哪个模组。装到一半时可能已经转到另一个模组的介绍页，靠它说清楚这条提示是谁的。 */
+  about?: { key: string; name: string };
 }
 
 export interface ModsController {
@@ -155,6 +159,11 @@ export interface ModsController {
   coreConflict: ConflictInspectReport | null;
   openFolder: () => void;
   reload: () => void;
+  /**
+   * 介绍页刚读到一个模组时交过来。清单可能是几小时前读的，之后上架的模组、出的新版本都不在里面，
+   * 所以以刚读到的这份为准：该能安装的能安装，该有“更新”的有“更新”。
+   */
+  noteDetail: (detail: WorkshopModItem) => void;
   presets: StoredPreset[];
   /** 方案管的那些开关现在各是开是关。原版立绘不在里面。 */
   presetItems: PresetItem[];
@@ -194,6 +203,7 @@ function useModsState(): ModsController {
   const [dropped, setDropped] = useState<DroppedModRecord[]>([]);
   const [nativeArt, setNativeArt] = useState<NativeArtState | null>(null);
   const [workshopItems, setWorkshopItems] = useState<WorkshopModItem[]>(() => cachedWorkshop ?? []);
+  const [detailed, setDetailed] = useState<ReadonlyMap<string, WorkshopModItem>>(() => new Map());
   const [workshopLoading, setWorkshopLoading] = useState(() => !cachedWorkshop);
   const [workshopError, setWorkshopError] = useState('');
   const [revision, setRevision] = useState(0);
@@ -282,9 +292,15 @@ function useModsState(): ModsController {
     void fetchWorkshopMods('all', '', controller.signal)
       .then(({ items }) => {
         if (controller.signal.aborted) return;
+        const before = new Set((cachedWorkshop ?? []).map((item) => item.id));
+        const now = new Set(items.map((item) => item.id));
         cachedWorkshop = items;
         cachedWorkshopAt = Date.now();
         setWorkshopItems(items);
+        // 清单刚读过，以它为准：里面有的用清单那份；原来有、现在没有的是下架了，也不留。
+        // 仅凭链接访问的，和刚上架、清单还没跟上的继续留着，介绍页才装得了。
+        const keep = (item: WorkshopModItem) => !now.has(item.id) && (item.visibility === 'unlisted' || !before.has(item.id));
+        setDetailed((prev) => (prev.size ? new Map([...prev].filter(([, item]) => keep(item))) : prev));
       })
       .catch((issue) => {
         if (!controller.signal.aborted) setWorkshopError(errorMessage(issue));
@@ -362,9 +378,18 @@ function useModsState(): ModsController {
     setPresetName(installationId ? readCurrentPresetName(installationId) : '');
   }, [installationId]);
 
+  // 换了游戏位置，上一个位置留下的提示和确认就过时了：上面的按钮（跳过冲突、备份后安装、撤销）
+  // 动的还是原来那个文件夹。处理途中换不了位置，见 LocationDialog。
+  useEffect(() => {
+    setNotice(null);
+    setCodeConfirm(null);
+    setCoreConflict(null);
+  }, [installationId]);
+
   // -- 把三种来源合成一张清单 ----------------------------------------------
   const items = useMemo<ModItem[]>(() => {
     const ws = new Map(workshopItems.map((item) => [item.id, item]));
+    for (const item of detailed.values()) ws.set(item.id, item);
     const states = ready ? localStates : {};
     const linkedDrops = new Set(Object.values(states).map((state) => state.linkedDropId).filter(Boolean));
     const list: ModItem[] = [];
@@ -422,6 +447,7 @@ function useModsState(): ModsController {
         needsCore: true,
         hasInGameSettings: true,
         workshopId: remote ? id : undefined,
+        slug: remote?.slug,
         downloads: remote?.downloads,
         officialMod: mod,
         localState: local,
@@ -481,9 +507,11 @@ function useModsState(): ModsController {
         canInstall: ready && !installed && Boolean(remote?.downloadable && remote.downloadUrl?.startsWith('/api/workshop/')),
         hasUpdate: update.hasUpdate,
         adaptation: update.needsAdaptation ? update.adaptationReason || (zh ? '游戏更新后资源有变化，此模组需要重新安装。' : 'Game resources changed; reinstall this mod.') : undefined,
-        needsCore: Boolean(remote?.containsCode || remote?.installKind === 'xspkg'),
+        // 工坊那份读不到时（断网、已下架、仅凭链接访问），看本机装的是哪一类。
+        needsCore: Boolean(remote?.containsCode || remote?.installKind === 'xspkg' || local?.installKind === 'xspkg' || local?.installKind === 'plugin_mod'),
         hasInGameSettings: false,
         workshopId: remote ? id : undefined,
+        slug: remote?.slug,
         downloads: remote?.downloads,
         localState: local,
       });
@@ -517,10 +545,14 @@ function useModsState(): ModsController {
       });
     }
     return list;
-  }, [catalog?.modules, dropped, ready, localStates, nativeArt, target.channel, workshopItems, zh]);
+  }, [catalog?.modules, detailed, dropped, ready, localStates, nativeArt, target.channel, workshopItems, zh]);
 
   const mine = useMemo(() => items.filter((item) => item.mine), [items]);
-  const workshop = useMemo(() => items.filter((item) => item.source === 'community' && item.workshopId), [items]);
+  // 工坊页列的、数的只算正式清单里的。介绍页单独读来的（清单还没读到时先打开的、仅凭链接访问的）不混进来。
+  const workshop = useMemo(() => {
+    const listed = new Set(workshopItems.map((item) => item.id));
+    return items.filter((item) => item.source === 'community' && item.workshopId && listed.has(item.workshopId));
+  }, [items, workshopItems]);
   const enabledCount = useMemo(() => mine.filter((item) => item.enabled).length, [mine]);
   const updatableCount = useMemo(() => mine.filter((item) => item.hasUpdate).length, [mine]);
   const adaptCount = useMemo(() => mine.filter((item) => item.adaptation).length, [mine]);
@@ -554,6 +586,7 @@ function useModsState(): ModsController {
   };
 
   const toggle = async (item: ModItem) => {
+    const about = { key: item.key, name: item.name };
     if (item.native) {
       if (!isTauriRuntime() || busy.current || pendingKey) return;
       busy.current = true;
@@ -572,24 +605,28 @@ function useModsState(): ModsController {
             : zh ? '已停用“原版立绘”，游戏设置已还原。' : 'Original artwork is off.',
         });
       } catch (issue) {
-        setNotice({ kind: 'error', text: errorMessage(issue) });
+        setNotice({ kind: 'error', text: errorMessage(issue), about });
       } finally {
         finish();
       }
       return;
     }
     if (!item.canSwitch || !begin(item.key)) return;
+    // 没装星枢插件、启动时又不会自动装上的（比如游戏刚更新，插件还没适配），启用了也要等装好插件。
+    const waitsForPlugin = item.needsCore && launch.disk && !hasPlugin && launch.disk.state !== 'installable';
     const next = !item.enabled;
     try {
       await flip(item, next);
       setNotice({
         kind: 'ok',
         text: next
-          ? zh ? `已启用“${item.name}”，下次启动游戏时生效。` : `${item.name} is on from the next launch.`
+          ? waitsForPlugin
+            ? zh ? `已启用“${item.name}”，安装星枢插件后生效。` : `${item.name} is on. It takes effect once the plugin is installed.`
+            : zh ? `已启用“${item.name}”，下次启动游戏时生效。` : `${item.name} is on from the next launch.`
           : zh ? `已停用“${item.name}”。` : `${item.name} is off.`,
       });
     } catch (issue) {
-      setNotice({ kind: 'error', text: errorMessage(issue) });
+      setNotice({ kind: 'error', text: errorMessage(issue), about });
     } finally {
       finish();
       reload();
@@ -599,6 +636,7 @@ function useModsState(): ModsController {
   const runInstall = async (item: ModItem, skipConflicts: boolean) => {
     if (!item.workshopId || !begin(item.key)) return;
     const updating = item.hasUpdate;
+    const about = { key: item.key, name: item.name };
     setProgress({
       percent: 2,
       detail: updating
@@ -614,9 +652,9 @@ function useModsState(): ModsController {
         skipConflicts,
         replaceExisting: updating,
       });
-      const remote = workshopItems.find((entry) => entry.id === item.workshopId);
+      const remote = detailed.get(item.workshopId) ?? workshopItems.find((entry) => entry.id === item.workshopId);
       if (remote && remote.sizeBytes > 0) void reportWorkshopDownloadComplete(remote.id, { bytesReceived: remote.sizeBytes });
-      setNotice({ kind: 'ok', text: result.message });
+      setNotice({ kind: 'ok', text: result.message, about });
     } catch (issue) {
       const message = errorMessage(issue);
       const code = errorCode(issue);
@@ -628,12 +666,14 @@ function useModsState(): ModsController {
           kind: 'error',
           text: message,
           action: {
-            label: zh ? '跳过冲突的文件，继续安装' : 'Skip the conflicting files and install',
+            // 后端的说明里就是这么叫它的，两边的字要一样。
+            label: zh ? '跳过冲突文件继续安装' : 'Skip the conflicting files and install',
             run: () => void runInstall(item, true),
           },
+          about,
         });
       } else {
-        setNotice({ kind: 'error', text: message });
+        setNotice({ kind: 'error', text: message, about });
       }
     } finally {
       if (!keepBusy) finish();
@@ -651,15 +691,16 @@ function useModsState(): ModsController {
 
   const remove = async (item: ModItem) => {
     if (!item.canRemove || !begin(item.key)) return;
+    const about = { key: item.key, name: item.name };
     try {
       const message = item.droppedRecord
         ? await api.restoreDroppedMod(installationId, item.droppedRecord.modId)
         : item.localState
           ? await api.workshopRestoreMod(installationId, item.localState.modId)
           : '';
-      setNotice({ kind: 'ok', text: message || (zh ? `已卸载“${item.name}”。` : `Removed ${item.name}.`) });
+      setNotice({ kind: 'ok', text: message || (zh ? `已卸载“${item.name}”。` : `Removed ${item.name}.`), about });
     } catch (issue) {
-      setNotice({ kind: 'error', text: errorMessage(issue) });
+      setNotice({ kind: 'error', text: errorMessage(issue), about });
     } finally {
       finish();
       reload();
@@ -757,6 +798,12 @@ function useModsState(): ModsController {
       reload();
       void launch.refresh();
     }
+  };
+
+  const noteDetail = (detail: WorkshopModItem) => {
+    // 还没过审的、作者设为不公开的，只有作者自己登录后看得到，启动器下载不到。
+    if ((detail.status && detail.status !== 'approved') || detail.visibility === 'private') return;
+    setDetailed((prev) => new Map(prev).set(detail.id, detail));
   };
 
   const openFolder = () => {
@@ -936,6 +983,7 @@ function useModsState(): ModsController {
     coreConflict,
     openFolder,
     reload,
+    noteDetail,
     presets,
     presetItems,
     currentPreset,
