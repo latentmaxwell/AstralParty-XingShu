@@ -384,10 +384,10 @@ runTest('Test 5: DiagnosticsPage.tsx conforms to truth rules and consumes requir
   assert(content.includes('mine === ticket.current'), 'Stale directory reads cannot overwrite the selected directory');
   assert(content.includes('if (cancelled) return'), 'Polls from a previous selection are discarded');
   assert(content.includes('live.id === game.id'), 'Live evidence must belong to the current installation');
-  for (const label of ['星枢插件已经装进游戏', '游戏开着', '星枢已经连上游戏', '游戏没开']) {
+  for (const label of ['星枢插件已安装到游戏', '游戏正在运行', '星枢已连接游戏', '游戏未运行']) {
     assert(content.includes(label), `Renders independent evidence: ${label}`);
   }
-  assert(content.includes('游戏开着，但星枢还没连上'), 'A running game with installed files is still reported as not connected until a live session exists');
+  assert(content.includes('游戏正在运行，但星枢尚未连接'), 'A running game with installed files is still reported as not connected until a live session exists');
 
   // 6. Must NOT contain unconditional "{isZh ? '正在运行' : 'RUNNING ACTIVE'}" or similar false claim
   const forbiddenUnconditionalRunning = /ver\.is_active\s*&&\s*\(?<span[^>]*>[^<]*正在运行/;

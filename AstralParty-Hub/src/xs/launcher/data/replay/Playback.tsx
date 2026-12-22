@@ -15,10 +15,10 @@ const SPEEDS = [1, 2, 4] as const;
 const KINDS: Array<[string, string]> = [
   ['battle', '只看战斗'],
   ['economy', '商店、转账、升星'],
-  ['chip', '选筹码'],
+  ['chip', '选择筹码'],
   ['mission', '地图任务'],
   ['card', '出牌'],
-  ['skill', '放技能'],
+  ['skill', '使用技能'],
 ];
 
 const StepRow = memo(function StepRow({
@@ -256,7 +256,7 @@ export function Playback({
   }, [safeIndex, shownSteps]);
 
   if (steps.length === 0 || !current) {
-    return <p className="xs-look-empty xs-muted">这个回放没解析出一步一步的行动记录。</p>;
+    return <p className="xs-look-empty xs-muted">本局回放未解析出逐步行动记录。</p>;
   }
 
   const { previousRound, nextRound, previousStep, nextStep, canPlay } = playbackTargets(roundFirst, current.round, safeIndex, steps.length);
@@ -292,7 +292,7 @@ export function Playback({
           <div className="xs-replay-clip" role="status">
             <span className="xs-row-main">
               <span>
-                <span className="xs-muted">{inClip ? '正在看这一段：' : '你已经走出了这一段：'}</span>
+                <span className="xs-muted">{inClip ? '正在查看这一段：' : '已离开这一段：'}</span>
                 <b>{focus.title}</b>
                 <span className="xs-replay-clip-range">{focusRange(focus)}</span>
               </span>
@@ -309,17 +309,17 @@ export function Playback({
                 </button>
               )}
               <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={() => onFocus(null)}>
-                改看整局
+                查看整局
               </button>
             </span>
           </div>
         ) : (
           moments.length > 0 && (
             <div className="xs-replay-clip xs-replay-clip--idle">
-              <span className="xs-muted">现在看的是整局。想只看一个名场面：</span>
+              <span className="xs-muted">当前查看的是整局。只看某个名场面：</span>
               <select
                 className="xs-select"
-                aria-label="只看一个名场面"
+                aria-label="只看某个名场面"
                 value=""
                 onChange={(event) => {
                   const moment = moments.find((candidate) => candidate.kind === event.target.value);
@@ -327,7 +327,7 @@ export function Playback({
                 }}
               >
                 <option value="" disabled>
-                  选一个名场面
+                  选择名场面
                 </option>
                 {moments.map((moment) => (
                   <option key={moment.kind} value={moment.kind}>
@@ -369,13 +369,13 @@ export function Playback({
               value={safeIndex}
               disabled={!canPlay}
                 onChange={(event) => select(Number(event.target.value))}
-                aria-label="拖到哪一步"
+                aria-label="拖动到指定步骤"
               />
             </span>
             <span className="xs-replay-position">
               第 {safeIndex + 1} / {steps.length} 步
             </span>
-            <select className="xs-select" aria-label="跳到哪一轮" value={current.round} onChange={(event) => select(roundFirst.get(Number(event.target.value)))}>
+            <select className="xs-select" aria-label="跳转到指定轮次" value={current.round} onChange={(event) => select(roundFirst.get(Number(event.target.value)))}>
               {rounds.map((round) => (
                 <option key={round} value={round}>
                   第 {round} 轮
@@ -404,7 +404,7 @@ export function Playback({
             </button>
             <button type="button" className="xs-btn xs-btn--primary xs-btn--sm xs-replay-play" disabled={!canPlay} onClick={togglePlay}>
               {playing ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
-              {playing ? '暂停' : clip ? (replayClip ? '重放这一段' : '放这一段') : atEnd ? '从头再放' : '播放'}
+              {playing ? '暂停' : clip ? (replayClip ? '重放这一段' : '播放这一段') : atEnd ? '从头播放' : '播放'}
             </button>
             <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={nextStep == null} onClick={() => select(nextStep)}>
               下一步
@@ -418,7 +418,7 @@ export function Playback({
               type="button"
               className="xs-btn xs-btn--outline xs-btn--sm xs-replay-speed"
               disabled={!canPlay}
-              title="点一下换播放速度"
+              title="点击切换播放速度"
               onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])}
             >
               {speed} 倍速
@@ -428,14 +428,14 @@ export function Playback({
       </div>
 
       <aside className="xs-replay-now">
-        <section className="xs-replay-step-now" aria-label="这一步">
+        <section className="xs-replay-step-now" aria-label="当前步骤">
           <span className="xs-replay-step-now-icon" style={actor ? { borderColor: actor.color, color: actor.color } : undefined}>
             <KindIcon kind={text.kind} size={20} />
           </span>
           <span className="xs-row-main">
             <span className="xs-muted xs-small">
               {stepWhere(text.kind, current.round, safeIndex)}
-              {focus?.keys.includes(safeIndex) && <span className="xs-tag xs-replay-inline-tag">这一段里关键的一步</span>}
+              {focus?.keys.includes(safeIndex) && <span className="xs-tag xs-replay-inline-tag">这一段的关键步骤</span>}
             </span>
             <h2 className="xs-h-section">{text.title}</h2>
             {current.detail && <span className="xs-muted xs-small">{current.detail}</span>}
@@ -450,7 +450,7 @@ export function Playback({
               url={share.url}
               onCopy={() => setPlaying(false)}
               context={`第 ${safeIndex + 1} 步`}
-              label={share.roundOnly ? '复制这一轮的链接' : '复制这一步的链接'}
+              label={share.roundOnly ? '复制本轮链接' : '复制这一步的链接'}
             />
           )}
         </section>
@@ -470,9 +470,9 @@ export function Playback({
           <h2 className="xs-h-section" id="xs-replay-feed">
             步骤
           </h2>
-          <select className="xs-select" aria-label="列出哪些步骤" value={kind} onChange={(event) => setKind(event.target.value)}>
-            {focus && <option value="focus">只列这一段（{focus.end - focus.start + 1}）</option>}
-            <option value="all">整局所有步骤（{steps.length}）</option>
+          <select className="xs-select" aria-label="筛选步骤" value={kind} onChange={(event) => setKind(event.target.value)}>
+            {focus && <option value="focus">只看这一段（{focus.end - focus.start + 1}）</option>}
+            <option value="all">整局全部步骤（{steps.length}）</option>
             {KINDS.map(([id, text]) => (
               <option key={id} value={id}>
                 {text}

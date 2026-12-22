@@ -28,7 +28,7 @@ export function AuthorPage() {
 
   const load = useCallback(async () => {
     if (!key) {
-      setError(zh ? '地址里没有写是哪位作者。' : 'The address does not say which author.');
+      setError(zh ? '地址中未指明作者。' : 'The address does not say which author.');
       setLoading(false);
       return;
     }
@@ -67,7 +67,7 @@ export function AuthorPage() {
 
   const headline = loading
     ? zh
-      ? '正在找这位作者…'
+      ? '正在查找这位作者…'
       : 'Looking up this author…'
     : !author
       ? zh
@@ -75,10 +75,10 @@ export function AuthorPage() {
         : 'This author could not be found.'
       : author.modCount > 0
         ? zh
-          ? `${author.displayName} 发了 ${author.modCount} 个模组。`
+          ? `${author.displayName} 发布了 ${author.modCount} 个模组。`
           : `${author.displayName} has published ${author.modCount} ${author.modCount === 1 ? 'mod' : 'mods'}.`
         : zh
-          ? `${author.displayName} 还没发过模组。`
+          ? `${author.displayName} 还没发布过模组。`
           : `${author.displayName} has not published a mod yet.`;
 
   return (
@@ -91,10 +91,10 @@ export function AuthorPage() {
               <p className="xs-muted">{error}</p>
               <div className="xs-acct-found-actions">
                 <button type="button" className="xs-btn xs-btn--primary xs-btn--sm" onClick={() => void load()}>
-                  {zh ? '再找一次' : 'Look again'}
+                  {zh ? '重新查找' : 'Look again'}
                 </button>
                 <Link className="xs-btn xs-btn--outline xs-btn--sm" to="/extensions/launcher">
-                  {zh ? '回模组页' : 'Back to Mods'}
+                  {zh ? '返回模组页' : 'Back to Mods'}
                 </Link>
               </div>
             </>
@@ -109,7 +109,7 @@ export function AuthorPage() {
                   {[
                     author.username ? `@${author.username}` : '',
                     author.createdAt ? (zh ? `${new Date(author.createdAt * 1000).toLocaleDateString('zh-CN')} 加入` : `joined ${new Date(author.createdAt * 1000).toLocaleDateString('en-US')}`) : '',
-                    zh ? `模组一共被下载 ${author.totalDownloads.toLocaleString()} 次` : `${author.totalDownloads.toLocaleString()} downloads in total`,
+                    zh ? `模组累计下载 ${author.totalDownloads.toLocaleString()} 次` : `${author.totalDownloads.toLocaleString()} downloads in total`,
                   ]
                     .filter(Boolean)
                     .join(zh ? '，' : ', ')}
@@ -121,7 +121,7 @@ export function AuthorPage() {
               {mine && (
                 <div className="xs-acct-found-actions">
                   <Link className="xs-btn xs-btn--outline xs-btn--sm" to="/platform-account?tab=edit-profile">
-                    {zh ? '这是你自己，去改资料' : 'This is you — edit your profile'}
+                    {zh ? '这是你本人，编辑资料' : 'This is you — edit your profile'}
                   </Link>
                 </div>
               )}
@@ -133,7 +133,7 @@ export function AuthorPage() {
           <section aria-labelledby="xs-author-mods">
             <div className="xs-look-section-head">
               <h2 className="xs-h-section" id="xs-author-mods">
-                {zh ? '发的模组' : 'Published mods'}
+                {zh ? '发布的模组' : 'Published mods'}
               </h2>
               {mods.length > 6 && (
                 <input
@@ -141,14 +141,14 @@ export function AuthorPage() {
                   type="search"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder={zh ? '在这些模组里找' : 'Search these mods'}
-                  aria-label={zh ? '在这位作者的模组里找' : 'Search this author’s mods'}
+                  placeholder={zh ? '在这些模组中搜索' : 'Search these mods'}
+                  aria-label={zh ? '在这位作者的模组中搜索' : 'Search this author’s mods'}
                 />
               )}
             </div>
-            {categories.length > 2 && <Choice<WorkshopCategory> label={zh ? '按类别看' : 'Filter by category'} value={category} options={categories} onChange={setCategory} />}
+            {categories.length > 2 && <Choice<WorkshopCategory> label={zh ? '按类别筛选' : 'Filter by category'} value={category} options={categories} onChange={setCategory} />}
             {shown.length === 0 ? (
-              <p className="xs-look-empty">{zh ? '没有符合的模组。' : 'No mods match.'}</p>
+              <p className="xs-look-empty">{zh ? '没有匹配的模组。' : 'No mods match.'}</p>
             ) : (
               <ul className="xs-rows xs-author-list">
                 {shown.map((mod) => (

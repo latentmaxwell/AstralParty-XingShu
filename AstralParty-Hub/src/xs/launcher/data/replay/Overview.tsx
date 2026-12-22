@@ -97,7 +97,7 @@ export function Overview({
   const observations = useMemo(() => replayReview(report), [report]);
   const settlement = cooperativeContributions(report);
   const hit = !complete || cooperative || moments.some((moment) => moment.kind === 'damage') ? undefined : unplacedHit(report);
-  const momentsHeading = !complete ? '有记录的成员的名场面' : cooperative ? '团队名场面' : mode === 'pvp' ? '竞技名场面' : '这局的名场面';
+  const momentsHeading = !complete ? '已记录成员的名场面' : cooperative ? '团队名场面' : mode === 'pvp' ? '竞技名场面' : '本局名场面';
 
   return (
     <div className="xs-page xs-replay-view">
@@ -128,7 +128,7 @@ export function Overview({
                     <span className="xs-replay-actions">
                       <JumpButton precise={moment.precision === 'step'} onClick={() => onJump(moment.stepIndex, momentFocus(report, moment))} />
                       {share && (
-                        <CopyLink url={share.url} context={`${moment.title}，${position}`} label={share.roundOnly ? '复制这一轮的链接' : '复制链接'} />
+                        <CopyLink url={share.url} context={`${moment.title}，${position}`} label={share.roundOnly ? '复制本轮链接' : '复制链接'} />
                       )}
                     </span>
                   </li>
@@ -136,11 +136,11 @@ export function Overview({
               })}
             </ul>
           ) : (
-            <p className="xs-muted">这局没有能定位到具体哪一步的关键事件，往下看结算数据。</p>
+            <p className="xs-muted">本局没有可定位到具体步骤的关键事件，请查看下方的结算数据。</p>
           )}
           {hit && (
             <p className="xs-muted xs-small">
-              单次最高伤害是 {replayActor(hit.player, report.players)} 的 {hit.value} 点，结算数据里看不出是哪一轮打的。
+              单次最高伤害为 {replayActor(hit.player, report.players)} 的 {hit.value} 点，结算数据中无法确定发生在哪一轮。
             </p>
           )}
         </section>
@@ -210,11 +210,11 @@ export function Overview({
         <section aria-labelledby="xs-replay-trend">
           <div className="xs-replay-section-head xs-page-section">
             <h2 className="xs-h-section" id="xs-replay-trend">
-              一轮一轮的走势
+              逐轮走势
             </h2>
-            <span className="xs-muted xs-small">都是累计值</span>
+            <span className="xs-muted xs-small">均为累计值</span>
           </div>
-          <Choice label="看哪一项" value={metric} options={TREND_METRICS} onChange={setMetric} />
+          <Choice label="查看哪一项" value={metric} options={TREND_METRICS} onChange={setMetric} />
           <TrendChart report={report} metric={metric} />
         </section>
       </div>
@@ -225,7 +225,7 @@ export function Overview({
             {overview.analysis}
           </h2>
           {observations.length === 0 ? (
-            <p className="xs-muted">这局没有自动整理出的要点。</p>
+            <p className="xs-muted">本局没有自动整理出的要点。</p>
           ) : overview.cooperative && complete ? (
             <ul className="xs-replay-points">
               {observations.map((item) => (
@@ -247,7 +247,7 @@ export function Overview({
         {settlement.length > 0 && (
           <section aria-labelledby="xs-replay-settle">
             <h2 className="xs-h-section" id="xs-replay-settle">
-              {complete ? '整局贡献' : '有记录的成员的贡献'}
+              {complete ? '整局贡献' : '已记录成员的贡献'}
             </h2>
             <ul className="xs-replay-points">
               {settlement.map((note) => (
@@ -263,7 +263,7 @@ export function Overview({
               {overview.cooperative && complete ? '团队任务' : '地图任务'}
             </h2>
             {missions.length === 0 ? (
-              <p className="xs-muted">这局没记录到地图任务。</p>
+              <p className="xs-muted">本局未记录到地图任务。</p>
             ) : (
               <ul className="xs-replay-missions">
                 {missions.map((mission, index) => {
@@ -274,7 +274,7 @@ export function Overview({
                         <b>{mission.title}</b>
                         <span className={completed ? 'xs-tag' : 'xs-tag xs-tag--plain'}>
                           {completed && percent == null
-                            ? '完成了'
+                            ? '已完成'
                             : `${formatInt(mission.progress)}/${formatInt(mission.total)}${percent != null ? `（${percent}%）` : ''}`}
                         </span>
                       </span>

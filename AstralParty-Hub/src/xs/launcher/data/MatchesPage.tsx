@@ -86,7 +86,7 @@ export function MatchesPage() {
       : records.length === 0
         ? zh ? '这个账号还没有对战记录。' : 'This account has no matches yet.'
         : zh
-          ? `存下了 ${records.length} 局，赢了 ${summary.wins} 局。`
+          ? `已保存 ${records.length} 局，赢了 ${summary.wins} 局。`
           : `${records.length} matches saved, ${summary.wins} won.`;
 
   return (
@@ -99,15 +99,15 @@ export function MatchesPage() {
         </header>
 
         {records && records.length > 0 && (
-          <section className="xs-data-list" aria-label={zh ? '每一局' : 'Matches'}>
+          <section className="xs-data-list" aria-label={zh ? '对局列表' : 'Matches'}>
             <div className="xs-data-filters">
               <Choice
-                label={zh ? '看哪些' : 'Show'}
+                label={zh ? '显示范围' : 'Show'}
                 value={filter}
                 options={[
                   ['all', zh ? '全部' : 'All'],
-                  ['win', zh ? '只看赢的' : 'Wins only'],
-                  ['loss', zh ? '只看输的' : 'Losses only'],
+                  ['win', zh ? '只看胜局' : 'Wins only'],
+                  ['loss', zh ? '只看负局' : 'Losses only'],
                 ]}
                 onChange={(next) => {
                   setFilter(next);
@@ -117,7 +117,7 @@ export function MatchesPage() {
               {modeIds.length > 1 && (
                 <select
                   className="xs-select"
-                  aria-label={zh ? '哪个模式' : 'Mode'}
+                  aria-label={zh ? '模式' : 'Mode'}
                   value={mode}
                   onChange={(event) => {
                     setMode(event.target.value);
@@ -148,7 +148,7 @@ export function MatchesPage() {
                         <span className="xs-row-note">
                           {matchModeName(match.mapId, gameCatalog.modes)} ·{' '}
                           {doubtful ? (zh ? '结果待核实' : 'Result unverified') : resultWords(result, zh)}
-                          {match.detailAvailable ? (zh ? ' · 详情已存下' : ' · details saved') : ''}
+                          {match.detailAvailable ? (zh ? ' · 详情已保存' : ' · details saved') : ''}
                         </span>
                       </span>
                       <span className="xs-match-when xs-muted xs-small">
@@ -184,7 +184,7 @@ export function MatchesPage() {
 
             <p className="xs-muted xs-small">
               {zh
-                ? 'PVE 按通没通关算，个人 PVP 拿第一名才算赢。组队竞技、新手、练习和单人对战不计入胜率和平均名次。'
+                ? 'PVE 按是否通关计算胜负，个人 PVP 获得第一名才算胜利。组队竞技、新手、练习和单人对战不计入胜率和平均名次。'
                 : 'PvE counts clears; solo PvP counts first place as a win. Team, tutorial, practice and solo modes are left out of the win rate.'}
             </p>
           </section>

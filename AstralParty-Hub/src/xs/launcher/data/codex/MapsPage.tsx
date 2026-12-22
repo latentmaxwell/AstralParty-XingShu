@@ -84,7 +84,7 @@ export function MapsPage() {
         <section className="xs-data-list">
           <div className="xs-data-filters">
             <Choice<View>
-              label={zh ? '看什么' : 'Show'}
+              label={zh ? '显示内容' : 'Show'}
               value={view}
               options={[
                 ['maps', zh ? '地图' : 'Maps'],
@@ -97,12 +97,12 @@ export function MapsPage() {
               className="xs-input xs-codex-search"
               type="search"
               aria-label={zh ? '搜索' : 'Search'}
-              placeholder={view === 'maps' ? (zh ? '搜地图名字或说明' : 'Search maps') : view === 'modes' ? (zh ? '搜玩法' : 'Search modes') : zh ? '搜场地效果' : 'Search effects'}
+              placeholder={view === 'maps' ? (zh ? '搜索地图名称或说明' : 'Search maps') : view === 'modes' ? (zh ? '搜索玩法' : 'Search modes') : zh ? '搜索场地效果' : 'Search effects'}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
             {view === 'maps' && (
-              <select className="xs-select" aria-label={zh ? '哪种玩法' : 'Mode'} value={modeId} onChange={(event) => setModeId(event.target.value)}>
+              <select className="xs-select" aria-label={zh ? '玩法' : 'Mode'} value={modeId} onChange={(event) => setModeId(event.target.value)}>
                 <option value="all">{zh ? '所有玩法' : 'All modes'}</option>
                 {modes.map((mode) => (
                   <option key={mode.id} value={mode.id}>
@@ -132,7 +132,7 @@ export function MapsPage() {
                         <ModArt mods={mods} override={override(map)} asset={map.image} name={map.name} />
                       </span>
                       <span className="xs-codex-card-name">{map.name}</span>
-                      <span className="xs-codex-card-note">{modesOf(map).map((mode) => mode.name).join('、') || (zh ? '没有标玩法' : 'No mode listed')}</span>
+                      <span className="xs-codex-card-note">{modesOf(map).map((mode) => mode.name).join('、') || (zh ? '未标注玩法' : 'No mode listed')}</span>
                     </button>
                   </li>
                 ))}
@@ -151,7 +151,7 @@ export function MapsPage() {
                     <GameProse text={rulesOf(mode)} />
                     {mapsOf(mode).length > 0 && (
                       <div className="xs-chip-row">
-                        <span className="xs-muted xs-small">{zh ? '能玩的地图' : 'Maps'}</span>
+                        <span className="xs-muted xs-small">{zh ? '可用地图' : 'Maps'}</span>
                         {mapsOf(mode).map((map) => (
                           <button type="button" className="xs-link" key={map.id} onClick={() => openMap(map.id)}>
                             {map.name}
@@ -169,7 +169,7 @@ export function MapsPage() {
           {view === 'effects' && (
             <>
               <p className="xs-muted xs-small">
-                {zh ? '场地效果是某些玩法里额外生效的特殊规则。' : 'Field effects are extra rules that apply in some modes.'}
+                {zh ? '场地效果是部分玩法中额外生效的特殊规则。' : 'Field effects are extra rules that apply in some modes.'}
               </p>
               <ul className="xs-rows">
                 {effects.map((effect) => (
@@ -203,7 +203,7 @@ export function MapsPage() {
           </div>
           {twoImages && (
             <Choice
-              label={zh ? '看哪张图' : 'Which picture'}
+              label={zh ? '显示图片' : 'Which picture'}
               value={showScene ? 'scene' : 'map'}
               options={[
                 ['map', zh ? '地图预览' : 'Map'],
@@ -219,7 +219,7 @@ export function MapsPage() {
 
           {modesOf(selected).length > 0 && (
             <section>
-              <h3 className="xs-h-section">{zh ? '能玩的玩法' : 'Modes'}</h3>
+              <h3 className="xs-h-section">{zh ? '可用玩法' : 'Modes'}</h3>
               {modesOf(selected).map((mode) => (
                 <details className="xs-set-history" key={mode.id}>
                   <summary>{mode.name}</summary>
@@ -253,7 +253,7 @@ export function MapsPage() {
 
           {!!selected.specialChipIds?.length && (
             <section>
-              <h3 className="xs-h-section">{zh ? '这张地图专属的筹码' : 'Map-only chips'}</h3>
+              <h3 className="xs-h-section">{zh ? '地图专属筹码' : 'Map-only chips'}</h3>
               <ul className="xs-rows">
                 {codexChips
                   .filter((chip) => selected.specialChipIds?.includes(chip.id))

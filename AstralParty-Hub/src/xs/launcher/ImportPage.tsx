@@ -125,7 +125,7 @@ export function ImportModsPage() {
     event.target.value = '';
     if (!file) return;
     if (file.size === 0 || file.size > 1024 * 1024 * 1024) {
-      setError(zh ? '这个文件是空的，或者超过了 1 GB，星枢不处理。' : 'This file is empty or larger than 1 GB.');
+      setError(zh ? '此文件为空或超过 1 GB，星枢无法处理。' : 'This file is empty or larger than 1 GB.');
       return;
     }
     setBusy('reading');
@@ -171,7 +171,7 @@ export function ImportModsPage() {
     setNotice('');
     try {
       const saved = await api.exportDroppedModAndroidPack(installationId, current.sourcePath, password.trim() || undefined);
-      setNotice(zh ? `安卓版能用的贴图包已经存到：${saved}` : `The Android texture pack was saved to: ${saved}`);
+      setNotice(zh ? `安卓版可用的贴图包已导出到：${saved}` : `The Android texture pack was saved to: ${saved}`);
     } catch (caught) {
       setError(errorText(caught));
     } finally {
@@ -199,26 +199,26 @@ export function ImportModsPage() {
   const name = current?.displayName ?? '';
 
   const headline = !desktop
-    ? zh ? '从文件安装模组要在电脑上的星枢里做。' : 'Installing from a file happens in the desktop app.'
+    ? zh ? '从文件安装模组要在电脑上的星枢里操作。' : 'Installing from a file happens in the desktop app.'
     : busy === 'reading'
-      ? zh ? '正在读这个文件…' : 'Reading the file…'
+      ? zh ? '正在读取这个文件…' : 'Reading the file…'
       : busy === 'checking'
-        ? zh ? '正在检查它会改游戏里的哪些文件…' : 'Checking which game files it changes…'
+        ? zh ? '正在检查它会修改游戏里的哪些文件…' : 'Checking which game files it changes…'
         : busy === 'installing'
           ? zh ? `正在备份并安装“${name}”…` : `Backing up and installing ${name}…`
           : installed
-            ? zh ? `“${name || installed.displayName}”装好了，换了 ${installed.installedCount} 个文件。` : `${name || installed.displayName} is installed; ${installed.installedCount} files were replaced.`
+            ? zh ? `“${name || installed.displayName}”安装完成，替换了 ${installed.installedCount} 个文件。` : `${name || installed.displayName} is installed; ${installed.installedCount} files were replaced.`
             : !installationId
-              ? zh ? '先告诉星枢游戏装在哪，再装模组。' : 'Tell XingShu where the game is before installing mods.'
+              ? zh ? '先告诉星枢游戏装在哪，再安装模组。' : 'Tell XingShu where the game is before installing mods.'
               : current
                 ? current.alreadyInstalled
-                  ? zh ? `“${name}”已经装过了。` : `${name} is already installed.`
+                  ? zh ? `“${name}”已经安装过了。` : `${name} is already installed.`
                   : current.canInstall && installable > 0 && optionalPending
-                    ? zh ? `“${name}”能装，但有 ${current.unmatchedFiles.length} 个可选文件没找到，要你先点头。` : `${name} can be installed, but ${current.unmatchedFiles.length} optional file${current.unmatchedFiles.length > 1 ? 's were' : ' was'} not found. Confirm below first.`
+                    ? zh ? `“${name}”可以安装，但有 ${current.unmatchedFiles.length} 个可选文件没找到，需要你先确认。` : `${name} can be installed, but ${current.unmatchedFiles.length} optional file${current.unmatchedFiles.length > 1 ? 's were' : ' was'} not found. Confirm below first.`
                   : current.canInstall && installable > 0
-                    ? zh ? `“${name}”可以装，会换掉游戏里 ${installable} 个文件。` : `${name} can be installed. It replaces ${installable} game file${installable > 1 ? 's' : ''}.`
-                    : zh ? `“${name}”现在装不了。` : `${name} cannot be installed right now.`
-                : zh ? '把模组文件拖进这个窗口，或者选一个。' : 'Drop a mod file onto this window, or choose one.';
+                    ? zh ? `“${name}”可以安装，会替换游戏里 ${installable} 个文件。` : `${name} can be installed. It replaces ${installable} game file${installable > 1 ? 's' : ''}.`
+                    : zh ? `“${name}”现在无法安装。` : `${name} cannot be installed right now.`
+                : zh ? '把模组文件拖进这个窗口，或者选择一个。' : 'Drop a mod file onto this window, or choose one.';
 
   return (
     <div className="xs-page">
@@ -229,7 +229,7 @@ export function ImportModsPage() {
             {current
               ? `${label(SOURCE_KIND, current.sourceKind, zh)}，${current.sourcePath}`
               : zh
-                ? '支持 .zip、.rar、.xspkg、.apmm、.bundle，或解压后的模组文件夹。安装前会先备份要改的文件，装坏了能撤销。'
+                ? '支持 .zip、.rar、.xspkg、.apmm、.bundle，或解压后的模组文件夹。安装前会先备份将被修改的文件，出现问题时可撤销。'
                 : 'Supports .zip, .rar, .xspkg, .apmm, .bundle, or an extracted mod folder. Files are backed up first, so an install can be undone.'}
           </p>
 
@@ -238,11 +238,11 @@ export function ImportModsPage() {
               <input ref={picker} type="file" accept=".zip,.rar,.xspkg,.apmm,.bundle" hidden onChange={(event) => void pickFile(event)} />
               {!installationId ? (
                 <button type="button" className="xs-btn xs-btn--primary" onClick={() => launch.setLocationOpen(true)}>
-                  {zh ? '选游戏位置' : 'Choose game folder'}
+                  {zh ? '选择游戏位置' : 'Choose game folder'}
                 </button>
               ) : installed || current?.alreadyInstalled ? (
                 <Link className="xs-btn xs-btn--primary" to="/extensions/launcher">
-                  {zh ? '去模组页开关它' : 'Manage it on the mods page'}
+                  {zh ? '前往模组页管理' : 'Manage it on the mods page'}
                 </Link>
               ) : current ? (
                 <button type="button" className="xs-btn xs-btn--primary" disabled={!canInstall} onClick={() => void install()}>
@@ -250,7 +250,7 @@ export function ImportModsPage() {
                 </button>
               ) : (
                 <button type="button" className="xs-btn xs-btn--primary" disabled={Boolean(busy) || blocked} onClick={() => picker.current?.click()}>
-                  {zh ? '选模组文件' : 'Choose a mod file'}
+                  {zh ? '选择模组文件' : 'Choose a mod file'}
                 </button>
               )}
               {current && (current.androidExportableCount ?? 0) > 0 && (
@@ -262,7 +262,7 @@ export function ImportModsPage() {
               )}
               {(current || sourcePath) && (
                 <button type="button" className="xs-btn xs-btn--quiet" disabled={Boolean(busy)} onClick={reset}>
-                  {zh ? '换一个文件' : 'Choose another file'}
+                  {zh ? '选择其他文件' : 'Choose another file'}
                 </button>
               )}
             </div>
@@ -280,11 +280,11 @@ export function ImportModsPage() {
           )}
           {installed?.backupId && (
             <p className="xs-muted xs-small">
-              {zh ? '原来的文件已经备份。想退回去，到 ' : 'The original files are backed up. To go back, open '}
+              {zh ? '原文件已备份。如需还原，可在 ' : 'The original files are backed up. To go back, open '}
               <Link className="xs-link xs-inline-link" to="/maintenance/transactions">
                 {zh ? '安装记录' : 'install history'}
               </Link>
-              {zh ? ' 里撤销这一次。' : ' and undo this install.'}
+              {zh ? ' 中撤销此次安装。' : ' and undo this install.'}
             </p>
           )}
         </header>
@@ -304,10 +304,10 @@ export function ImportModsPage() {
               disabled={Boolean(busy)}
               onChange={(event) => setPassword(event.target.value)}
               aria-label={zh ? '压缩包的解压密码' : 'Archive password'}
-              placeholder={zh ? '这个压缩包有密码，在这里输入（只用这一次，不保存）' : 'This archive has a password; enter it here (used once, never saved)'}
+              placeholder={zh ? '压缩包有密码，请在此输入（仅本次使用，不保存）' : 'This archive has a password; enter it here (used once, never saved)'}
             />
             <button type="submit" className="xs-btn xs-btn--outline" disabled={Boolean(busy) || !password.trim()}>
-              {zh ? '用密码再试' : 'Try with password'}
+              {zh ? '使用密码重试' : 'Try with password'}
             </button>
           </form>
         )}
@@ -326,7 +326,7 @@ export function ImportModsPage() {
               disabled={Boolean(busy) || blocked}
               onChange={(event) => setSourcePath(event.target.value)}
               aria-label={zh ? '模组文件或文件夹的路径' : 'Path to the mod file or folder'}
-              placeholder={zh ? '也可以把文件或文件夹的路径粘贴到这里' : 'Or paste the path to a file or folder here'}
+              placeholder={zh ? '也可以将文件或文件夹的路径粘贴到这里' : 'Or paste the path to a file or folder here'}
             />
             <button type="submit" className="xs-btn xs-btn--outline" disabled={Boolean(busy) || blocked || !sourcePath.trim()}>
               {busy === 'checking' ? (zh ? '正在检查…' : 'Checking…') : zh ? '检查' : 'Check'}
@@ -335,7 +335,7 @@ export function ImportModsPage() {
         )}
 
         {queue.length > 1 && (
-          <div className="xs-chip-row" aria-label={zh ? '这次拖进来的文件' : 'Dropped files'}>
+          <div className="xs-chip-row" aria-label={zh ? '本次拖入的文件' : 'Dropped files'}>
             {queue.map((path) => (
               <button
                 key={path}
@@ -356,7 +356,7 @@ export function ImportModsPage() {
             {(current.warnings.length > 0 || current.conflicts.length > 0 || (onlyCatalog && !includeCatalog)) && (
               <ul className="xs-note xs-import-notes">
                 {onlyCatalog && !includeCatalog && (
-                  <li>{zh ? '这个包里只有 catalog.bundle，要勾上下面那一项才能装。' : 'This package only contains catalog.bundle; tick the option below to install it.'}</li>
+                  <li>{zh ? '包内只有 catalog.bundle，需勾选下方选项才能安装。' : 'This package only contains catalog.bundle; tick the option below to install it.'}</li>
                 )}
                 {current.conflicts.map((conflict) => (
                   <li key={`c-${conflict}`}>{conflict}</li>
@@ -377,7 +377,7 @@ export function ImportModsPage() {
                 />
                 <span>
                   {zh
-                    ? '连 catalog.bundle 也一起换。只有它和游戏现在用的那份清单内容完全一样时才换得了，不一样会被拦下。拿不准就别勾。'
+                    ? '同时替换 catalog.bundle。仅当它与游戏当前使用的清单内容完全一致时才能替换，否则会被拦截。不确定时请勿勾选。'
                     : 'Also replace catalog.bundle. This only goes through when it is identical to the catalog the game is using now; anything else is refused. Leave it off if unsure.'}
                 </span>
               </label>
@@ -393,7 +393,7 @@ export function ImportModsPage() {
                 />
                 <span>
                   {zh
-                    ? `这个包里有 ${current.unmatchedFiles.length} 个标成“可选”的文件，在你的游戏里没找到。我看过下面的清单了，跳过它们，只装找得到的。`
+                    ? `包内有 ${current.unmatchedFiles.length} 个标为“可选”的文件，在你的游戏中未找到。我已查看下方清单，跳过这些文件，只安装能找到的。`
                     : `${current.unmatchedFiles.length} file${current.unmatchedFiles.length > 1 ? 's' : ''} marked optional were not found in your game. I have checked the list below; skip them and install the rest.`}
                 </span>
               </label>
@@ -401,7 +401,7 @@ export function ImportModsPage() {
 
             {current.matchedFiles.length > 0 && (
               <details className="xs-set-history" open={current.matchedFiles.length <= 6}>
-                <summary>{zh ? `会改的文件（${current.matchedFiles.length} 个）` : `Files it changes (${current.matchedFiles.length})`}</summary>
+                <summary>{zh ? `将修改的文件（${current.matchedFiles.length} 个）` : `Files it changes (${current.matchedFiles.length})`}</summary>
                 <ul className="xs-rows xs-file-rows">
                   {current.matchedFiles.map((file) => (
                     <li key={`${file.sourceEntry}->${file.targetRel}`}>
@@ -410,8 +410,8 @@ export function ImportModsPage() {
                         <span className={`xs-tag${file.isCatalog || file.conflictWith ? '' : ' xs-tag--plain'}`}>{label(TARGET_KIND, file.targetKind, zh)}</span>
                         <span>{formatModBytes(file.size)}</span>
                         <span>{zh ? `来自 ${file.sourceEntry}` : `from ${file.sourceEntry}`}</span>
-                        {file.alreadySame && <span>{zh ? '和游戏里现在的一样' : 'same as the current file'}</span>}
-                        {file.conflictWith && <span className="xs-update-warn">{zh ? `和“${file.conflictWith}”抢同一个文件` : `conflicts with ${file.conflictWith}`}</span>}
+                        {file.alreadySame && <span>{zh ? '与游戏中当前文件相同' : 'same as the current file'}</span>}
+                        {file.conflictWith && <span className="xs-update-warn">{zh ? `与“${file.conflictWith}”修改同一个文件` : `conflicts with ${file.conflictWith}`}</span>}
                       </span>
                     </li>
                   ))}
@@ -423,8 +423,8 @@ export function ImportModsPage() {
               <details className="xs-set-history" open={Boolean(current.optionalToken) || !current.canInstall}>
                 <summary>
                   {current.optionalToken
-                    ? zh ? `没找到的可选文件（${current.unmatchedFiles.length} 个）` : `Optional files not found (${current.unmatchedFiles.length})`
-                    : zh ? `在你的游戏里对不上的文件（${current.unmatchedFiles.length} 个）` : `Files that do not match your game (${current.unmatchedFiles.length})`}
+                    ? zh ? `未找到的可选文件（${current.unmatchedFiles.length} 个）` : `Optional files not found (${current.unmatchedFiles.length})`
+                    : zh ? `与你的游戏不匹配的文件（${current.unmatchedFiles.length} 个）` : `Files that do not match your game (${current.unmatchedFiles.length})`}
                 </summary>
                 <ul className="xs-rows xs-file-rows">
                   {current.unmatchedFiles.map((file) => (
@@ -442,8 +442,8 @@ export function ImportModsPage() {
 
             {(current.previewFiles.length > 0 || current.docFiles.length > 0) && (
               <p className="xs-muted xs-small">
-                {current.previewFiles.length > 0 && (zh ? `包里带的预览图：${current.previewFiles.join('、')}（只是给你看的，不会放进游戏）。` : `Previews in the package: ${current.previewFiles.join(', ')} (not copied into the game). `)}
-                {current.docFiles.length > 0 && (zh ? `带的说明：${current.docFiles.join('、')}。` : `Docs: ${current.docFiles.join(', ')}.`)}
+                {current.previewFiles.length > 0 && (zh ? `包内附带的预览图：${current.previewFiles.join('、')}（仅供预览，不会放入游戏）。` : `Previews in the package: ${current.previewFiles.join(', ')} (not copied into the game). `)}
+                {current.docFiles.length > 0 && (zh ? `附带的说明：${current.docFiles.join('、')}。` : `Docs: ${current.docFiles.join(', ')}.`)}
               </p>
             )}
           </>
@@ -489,9 +489,9 @@ interface ModReport {
 }
 
 const FINDING_LEVEL: Record<string, [string, string]> = {
-  conflict: ['会和星枢冲突', 'Conflicts with XingShu'],
-  compatible: ['认识，能一起用', 'Known and compatible'],
-  review: ['不认识，要你确认', 'Unknown, needs review'],
+  conflict: ['与星枢冲突', 'Conflicts with XingShu'],
+  compatible: ['已识别，可兼容', 'Known and compatible'],
+  review: ['未识别，需你确认', 'Unknown, needs review'],
 };
 
 /** 游戏目录里不是星枢装的插件文件，以及电脑上配套的本地贴图模组库（有才显示）。 */
@@ -569,7 +569,7 @@ function OtherFiles({ installationId, zh, blocked, onChanged }: { installationId
     setNotice('');
     try {
       const path = await invoke<string>('archive_external_mod_report', { installationId });
-      if (alive.current) setNotice(zh ? `检查结果和那些文件的副本已经存到：${path}。原文件没动。` : `The report and copies of those files were saved to: ${path}. The originals are untouched.`);
+      if (alive.current) setNotice(zh ? `检查结果和相应文件的副本已保存到：${path}。原文件不受影响。` : `The report and copies of those files were saved to: ${path}. The originals are untouched.`);
     } catch (caught) {
       if (alive.current) setError(errorText(caught));
     } finally {
@@ -584,7 +584,7 @@ function OtherFiles({ installationId, zh, blocked, onChanged }: { installationId
     <section aria-labelledby="xs-import-other" data-update-busy={acting ? 'true' : undefined}>
       <div className="xs-look-section-head">
         <h2 className="xs-h-section" id="xs-import-other">
-          {zh ? '游戏目录里不是星枢装的东西' : 'Things in the game folder XingShu did not install'}
+          {zh ? '游戏文件夹中非星枢安装的内容' : 'Things in the game folder XingShu did not install'}
         </h2>
         <div className="xs-chip-row">
           <button type="button" className="xs-link" disabled={busy} onClick={() => void load()}>
@@ -592,7 +592,7 @@ function OtherFiles({ installationId, zh, blocked, onChanged }: { installationId
           </button>
           {report && report.findings.length > 0 && (
             <button type="button" className="xs-link" disabled={busy || blocked} onClick={() => void saveReport()}>
-              {zh ? '把结果存一份' : 'Save a copy of the report'}
+              {zh ? '保存检查结果' : 'Save a copy of the report'}
             </button>
           )}
         </div>
@@ -610,10 +610,10 @@ function OtherFiles({ installationId, zh, blocked, onChanged }: { installationId
       )}
 
       {!report ? (
-        <p className="xs-look-empty xs-muted">{busy ? (zh ? '正在核对游戏目录里的文件…' : 'Checking files in the game folder…') : zh ? '还没检查完。' : 'Not checked yet.'}</p>
+        <p className="xs-look-empty xs-muted">{busy ? (zh ? '正在检查游戏文件夹中的文件…' : 'Checking files in the game folder…') : zh ? '尚未完成检查。' : 'Not checked yet.'}</p>
       ) : report.findings.length === 0 ? (
         <p className="xs-look-empty xs-muted">
-          {zh ? '没有发现别的插件或加载器文件。（手动替换过的贴图这里看不出来。）' : 'No other plugin or loader files were found. (Manually replaced textures are not detected here.)'}
+          {zh ? '未发现其他插件或加载器文件。（手动替换过的贴图无法在此检测。）' : 'No other plugin or loader files were found. (Manually replaced textures are not detected here.)'}
         </p>
       ) : (
         <ul className="xs-rows">
@@ -642,15 +642,15 @@ function OtherFiles({ installationId, zh, blocked, onChanged }: { installationId
                 className="xs-input xs-import-search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                aria-label={zh ? '在模组库里找' : 'Search the library'}
-                placeholder={zh ? '找模组或作者' : 'Find a mod or author'}
+                aria-label={zh ? '在模组库中搜索' : 'Search the library'}
+                placeholder={zh ? '搜索模组或作者' : 'Find a mod or author'}
               />
             )}
           </div>
           <p className="xs-muted xs-small">
             {report?.libraryPath
-              ? zh ? `文件在 ${report.libraryPath}。启用前请先正常退出游戏。` : `Files are in ${report.libraryPath}. Quit the game before enabling one.`
-              : zh ? '没找到配套的 ModLibrary 文件夹，所以只能看、不能启用。' : 'The companion ModLibrary folder was not found, so entries can be viewed but not enabled.'}
+              ? zh ? `文件位于 ${report.libraryPath}。启用前请先正常退出游戏。` : `Files are in ${report.libraryPath}. Quit the game before enabling one.`
+              : zh ? '未找到配套的 ModLibrary 文件夹，因此只能查看，无法启用。' : 'The companion ModLibrary folder was not found, so entries can be viewed but not enabled.'}
           </p>
           <ul className="xs-rows">
             {shown.map((item) => (
@@ -662,12 +662,12 @@ function OtherFiles({ installationId, zh, blocked, onChanged }: { installationId
                   <span className="xs-row-title">{item.name}</span>
                   <span className="xs-row-note">
                     {zh ? `作者 ${item.author}，${item.files.length} 张贴图` : `By ${item.author}, ${item.files.length} textures`}
-                    {item.unmappedCount > 0 ? (zh ? `，另有 ${item.unmappedCount} 个文件（模型、语音）现在装不了` : `, ${item.unmappedCount} other files (models, voice) cannot be installed yet`) : ''}
+                    {item.unmappedCount > 0 ? (zh ? `，另有 ${item.unmappedCount} 个文件（模型、语音）暂时无法安装` : `, ${item.unmappedCount} other files (models, voice) cannot be installed yet`) : ''}
                     {zh ? `。${item.status}` : `. ${item.status}`}
                   </span>
                   {item.conflicts.length > 0 && (
                     <span className="xs-row-note xs-update-warn">
-                      {zh ? `不能和这些同时启用：${item.conflicts.join('、')}` : `Cannot be enabled together with: ${item.conflicts.join(', ')}`}
+                      {zh ? `不能与以下模组同时启用：${item.conflicts.join('、')}` : `Cannot be enabled together with: ${item.conflicts.join(', ')}`}
                     </span>
                   )}
                 </div>
@@ -680,7 +680,7 @@ function OtherFiles({ installationId, zh, blocked, onChanged }: { installationId
                       onClick={() => void act(item, 'restore')}
                       onBlur={() => setArmed((value) => (value === `restore:${item.id}` ? '' : value))}
                     >
-                      {armed === `restore:${item.id}` ? (zh ? '再点一次，换回原来的贴图' : 'Click again to restore') : zh ? '还原' : 'Restore'}
+                      {armed === `restore:${item.id}` ? (zh ? '再次点击，还原为原来的贴图' : 'Click again to restore') : zh ? '还原' : 'Restore'}
                     </button>
                   )}
                   {item.canInstall && (
@@ -692,7 +692,7 @@ function OtherFiles({ installationId, zh, blocked, onChanged }: { installationId
                       onBlur={() => setArmed((value) => (value === `install:${item.id}` ? '' : value))}
                     >
                       {armed === `install:${item.id}`
-                        ? zh ? `再点一次，备份并换掉 ${item.files.length} 张贴图` : `Click again to back up and replace ${item.files.length} textures`
+                        ? zh ? `再次点击，备份并替换 ${item.files.length} 张贴图` : `Click again to back up and replace ${item.files.length} textures`
                         : zh ? '启用' : 'Enable'}
                     </button>
                   )}
@@ -700,7 +700,7 @@ function OtherFiles({ installationId, zh, blocked, onChanged }: { installationId
               </li>
             ))}
           </ul>
-          {shown.length === 0 && <p className="xs-look-empty xs-muted">{zh ? '没有找到。' : 'Nothing matches.'}</p>}
+          {shown.length === 0 && <p className="xs-look-empty xs-muted">{zh ? '未找到匹配项。' : 'Nothing matches.'}</p>}
         </>
       )}
 

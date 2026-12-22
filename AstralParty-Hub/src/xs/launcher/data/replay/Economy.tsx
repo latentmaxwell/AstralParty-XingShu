@@ -60,26 +60,26 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
           {overview.transfers}
         </h2>
         <p className="xs-figure-line">
-          记下了 {formatInt(transfers.count)} 笔，一共 {formatInt(transfers.total)} 星币。
+          共记录 {formatInt(transfers.count)} 笔，合计 {formatInt(transfers.total)} 星币。
         </p>
         <p className="xs-muted xs-small">
-          能走到商店却没去的：{opportunities.missed}
-          {transfers.omitted > 0 && `；另有 ${transfers.omitted} 条记录核实不了，没算进实际转账`}
-          {transfers.duplicates ? `；合并了 ${transfers.duplicates} 条重复记录` : ''}。
+          可到店但未去：{opportunities.missed}
+          {transfers.omitted > 0 && `；另有 ${transfers.omitted} 条记录无法核实，未计入实际转账`}
+          {transfers.duplicates ? `；已合并 ${transfers.duplicates} 条重复记录` : ''}。
         </p>
         {summaryNotice && <p className="xs-note">{summaryNotice}</p>}
-        {opportunities.incomplete && <p className="xs-note">有些到店记录缺了或者互相对不上，机会只列能核实的。</p>}
+        {opportunities.incomplete && <p className="xs-note">部分到店记录缺失或不一致，机会仅列出可核实的。</p>}
 
         <div className="xs-replay-table-wrap">
           <table className="xs-replay-table">
             <thead>
               <tr>
-                <th>谁</th>
+                <th>玩家</th>
                 <th className="is-num">转出</th>
                 <th className="is-num">收到</th>
                 <th className="is-num">前 6 轮代付率</th>
-                <th>能到店却没去的轮次</th>
-                {roles.size > 0 && <th>推测的分工</th>}
+                <th>可到店但未去的轮次</th>
+                {roles.size > 0 && <th>推测分工</th>}
               </tr>
             </thead>
             <tbody>
@@ -96,7 +96,7 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
                       <b>{formatPre6Rate(player, report.meta.rounds)}</b>
                       <span className="xs-muted xs-small xs-replay-sub">{formatPre6Counts(player, report.meta.rounds)}</span>
                     </td>
-                    <td>{player.missedShopRounds.length > 0 ? player.missedShopRounds.map((r) => `第 ${r} 轮`).join('、') : '没有'}</td>
+                    <td>{player.missedShopRounds.length > 0 ? player.missedShopRounds.map((r) => `第 ${r} 轮`).join('、') : '无'}</td>
                     {roles.size > 0 && (
                       <td>
                         {role && (
@@ -118,14 +118,14 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
           </table>
         </div>
         <p className="xs-muted xs-small">
-          代付率 = 前 6 轮里代付的轮数 ÷ 有机会的轮数。手里有星币、按掷出的点数能走到商店，就算一次机会；同一轮可以有好几个人有机会。
-          {roles.size > 0 && '分工是照筹码倾向、角色技能和这局的表现猜的，只作参考，点开能看依据。'}
+          代付率 = 前 6 轮中代付的轮数 ÷ 有机会的轮数。持有星币且按掷出的点数可到达商店，即计为一次机会；同一轮可有多人有机会。
+          {roles.size > 0 && '分工根据筹码倾向、角色技能和本局表现推测，仅供参考，点击可查看依据。'}
         </p>
 
         {best?.funding && (
           <div className="xs-note xs-replay-funding">
             <span>
-              <b>这局的升星支援：{replayActor(best.from, report.players)}</b>
+              <b>本局升星支援：{replayActor(best.from, report.players)}</b>
               <span>{best.funding.detail}</span>
             </span>
             <span className="xs-chip-row">
@@ -157,7 +157,7 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
 
         <div className="xs-data-filters xs-replay-filters">
           <Choice
-            label="看什么"
+            label="查看内容"
             value={view}
             options={[
               ['actual', `实际转账 ${transfers.rows.length}`],
@@ -165,7 +165,7 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
             ]}
             onChange={setView}
           />
-          <select className="xs-select" aria-label="和谁有关" value={who} onChange={(event) => setWho(event.target.value)}>
+          <select className="xs-select" aria-label="相关玩家" value={who} onChange={(event) => setWho(event.target.value)}>
             <option value="all">所有人</option>
             {Array.from(participants, ([id, player]) => (
               <option key={id} value={id}>
@@ -173,8 +173,8 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
               </option>
             ))}
           </select>
-          <select className="xs-select" aria-label="哪一轮" value={round} onChange={(event) => setRound(event.target.value)}>
-            <option value="all">所有轮</option>
+          <select className="xs-select" aria-label="轮次" value={round} onChange={(event) => setRound(event.target.value)}>
+            <option value="all">所有轮次</option>
             {rounds.map((r) => (
               <option key={r} value={String(r)}>
                 第 {r} 轮
@@ -182,11 +182,11 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
             ))}
           </select>
         </div>
-        {view === 'actual' && incompletePayments && <p className="xs-note">有些转账记录缺了，或者和回放对不上。</p>}
+        {view === 'actual' && incompletePayments && <p className="xs-note">部分转账记录缺失，或与回放不一致。</p>}
 
         {view === 'actual' ? (
           shownTransfers.length === 0 ? (
-            <p className="xs-look-empty xs-muted">这样筛下来没有转账记录。</p>
+            <p className="xs-look-empty xs-muted">当前筛选下没有转账记录。</p>
           ) : (
             <ul className="xs-rows">
               {shownTransfers.map((transfer, index) => {
@@ -203,9 +203,9 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
                     <span className="xs-row-main">
                       <span className="xs-row-title">
                         {from && <SeatDot color={from.color} />}
-                        {from?.name ?? '没列名的玩家'} → {to && <SeatDot color={to.color} />}
-                        {to?.name ?? '没列名的玩家'}
-                        {featured && <span className="xs-tag xs-replay-inline-tag">{best?.funding ? '支援片段' : '这局最值得看'}</span>}
+                        {from?.name ?? '未列出的玩家'} → {to && <SeatDot color={to.color} />}
+                        {to?.name ?? '未列出的玩家'}
+                        {featured && <span className="xs-tag xs-replay-inline-tag">{best?.funding ? '支援片段' : '本局最值得看'}</span>}
                       </span>
                       <span className="xs-row-note">
                         第 {transfer.round} 轮，{transfer.source}
@@ -227,7 +227,7 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
                               report.steps,
                               target.position,
                               target.precision === 'step',
-                              `${from?.name ?? '没列名的玩家'} 给 ${to?.name ?? '没列名的玩家'} 转了 ${transfer.amount} 星币`,
+                              `${from?.name ?? '未列出的玩家'} 向 ${to?.name ?? '未列出的玩家'} 转账 ${transfer.amount} 星币`,
                               `第 ${transfer.round} 轮，${transfer.source}`,
                             ),
                           )
@@ -240,7 +240,7 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
             </ul>
           )
         ) : shownOpportunities.length === 0 ? (
-          <p className="xs-look-empty xs-muted">这样筛下来没有转账机会。</p>
+          <p className="xs-look-empty xs-muted">当前筛选下没有转账机会。</p>
         ) : (
           <ul className="xs-rows">
             {shownOpportunities.map((opportunity, index) => {
@@ -253,13 +253,13 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
                   </span>
                   <span className="xs-row-main">
                     <span className="xs-row-title">
-                      {participants.get(opportunity.pid)?.name ?? '没列名的玩家'}
+                      {participants.get(opportunity.pid)?.name ?? '未列出的玩家'}
                       <span className={`xs-tag xs-replay-inline-tag${took ? '' : ' xs-tag--plain'}`}>{opportunityStatus(opportunity)}</span>
                     </span>
                     <span className="xs-row-note">
-                      第 {opportunity.round} 轮，{opportunity.isRemote ? '远程商店' : `掷出 ${formatInt(opportunity.roll)}`}，带着 {formatInt(opportunity.gold)}{' '}
-                      星币；能到的商店格：
-                      {opportunity.reachableShops.length > 0 ? opportunity.reachableShops.join('、') : opportunity.isRemote ? '远程' : '没有'}
+                      第 {opportunity.round} 轮，{opportunity.isRemote ? '远程商店' : `掷出 ${formatInt(opportunity.roll)}`}，持有 {formatInt(opportunity.gold)}{' '}
+                      星币；可到达的商店格：
+                      {opportunity.reachableShops.length > 0 ? opportunity.reachableShops.join('、') : opportunity.isRemote ? '远程' : '无'}
                     </span>
                   </span>
                   {target && (
@@ -272,7 +272,7 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
                             report.steps,
                             target.position,
                             target.precision === 'step',
-                            `${participants.get(opportunity.pid)?.name ?? '没列名的玩家'} 的转账机会`,
+                            `${participants.get(opportunity.pid)?.name ?? '未列出的玩家'} 的转账机会`,
                             `第 ${opportunity.round} 轮，${opportunityStatus(opportunity)}`,
                           ),
                         )
@@ -288,10 +288,10 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
 
       <section aria-labelledby="xs-replay-economy">
         <h2 className="xs-h-section xs-page-section" id="xs-replay-economy">
-          每一轮赚了多少
+          每轮净经济
         </h2>
         <p className="xs-muted xs-small">
-          {!complete && '只算有记录的成员。'}开局星币 {totals.opening}，正式轮净经济 {totals.net}
+          {!complete && '仅统计有记录的成员。'}开局星币 {totals.opening}，正式轮净经济 {totals.net}
           {totals.coverage && `（${totals.coverage}）`}。其中打怪 {totals.monster}，转账收入 {totals.transfer}，筹码 {totals.chip}，其他 {totals.other}，流出{' '}
           {totals.out}。
         </p>
@@ -303,14 +303,14 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
           <h2 className="xs-h-section" id="xs-replay-ledger">
             {overview.ledger}
           </h2>
-          <span className="xs-muted xs-small">点表头可以排序</span>
+          <span className="xs-muted xs-small">点击表头可排序</span>
         </div>
         <div className="xs-replay-table-wrap">
           <table className="xs-replay-table">
             <thead>
               <tr>
                 <SortHead id="slot" sort={sort} num={false}>
-                  谁
+                  玩家
                 </SortHead>
                 <SortHead id="totalDamage" sort={sort}>
                   总伤害 / 有效

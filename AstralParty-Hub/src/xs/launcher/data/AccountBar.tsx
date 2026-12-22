@@ -6,17 +6,17 @@ export function accountSentence(state: LibraryState, zh: boolean): string {
   const account = state.account;
   if (!account) {
     return zh
-      ? '还没有同步过游戏账号。从星枢启动游戏、进到大厅，再点“同步游戏数据”。'
+      ? '尚未同步过游戏账号。请从星枢启动游戏并进入大厅，再点击“同步游戏数据”。'
       : 'No game account has been synced yet. Launch the game from XingShu, reach the lobby, then sync.';
   }
   const who = `${platformName(account.platform)} · ${account.snapshot.name || account.snapshot.playerId}（${account.snapshot.playerId}）`;
   const when = new Date(account.observedAt).toLocaleString(zh ? 'zh-CN' : 'en-US');
   const live = state.session
-    ? zh ? '游戏开着，可以直接同步。' : 'The game is running, so you can sync now.'
+    ? zh ? '游戏正在运行，可直接同步。' : 'The game is running, so you can sync now.'
     : state.isCloud
-      ? zh ? '这个账号在云端登录过，不开游戏也能同步。' : 'This account is signed in to the cloud, so it can sync without the game.'
-      : zh ? '游戏没开，现在看到的是上次存下来的。' : 'The game is not running; this is the last saved copy.';
-  return zh ? `${who}，上次同步在 ${when}。${live}` : `${who}, last synced ${when}. ${live}`;
+      ? zh ? '此账号已在云端登录，无需启动游戏即可同步。' : 'This account is signed in to the cloud, so it can sync without the game.'
+      : zh ? '游戏未运行，当前显示的是上次保存的数据。' : 'The game is not running; this is the last saved copy.';
+  return zh ? `${who}，上次同步于 ${when}。${live}` : `${who}, last synced ${when}. ${live}`;
 }
 
 /**
@@ -30,7 +30,7 @@ export function AccountBar({ state, zh }: { state: LibraryState; zh: boolean }) 
       `${platformName(account.platform)} · ${account.snapshot.name || account.snapshot.playerId}（${account.snapshot.playerId}）`,
     ]),
   );
-  const waiting = zh ? '还没同步' : 'not synced yet';
+  const waiting = zh ? '尚未同步' : 'not synced yet';
   if (state.cloud.identity && !options.has(state.cloudKey)) {
     options.set(state.cloudKey, `${zh ? '手机号账号' : 'Phone account'} · ${state.cloud.identity.nick}（${state.cloud.identity.uid}）· ${waiting}`);
   }
@@ -49,11 +49,11 @@ export function AccountBar({ state, zh }: { state: LibraryState; zh: boolean }) 
         {(options.size > 1 || (options.size === 1 && !state.key)) && (
           <select
             className="xs-select"
-            aria-label={zh ? '看哪个游戏账号' : 'Game account'}
+            aria-label={zh ? '选择游戏账号' : 'Game account'}
             value={state.key}
             onChange={(event) => state.select(event.target.value)}
           >
-            <option value="">{zh ? '选一个账号' : 'Pick an account'}</option>
+            <option value="">{zh ? '选择账号' : 'Pick an account'}</option>
             {[...options].map(([key, label]) => (
               <option key={key} value={key}>
                 {label}
@@ -71,7 +71,7 @@ export function AccountBar({ state, zh }: { state: LibraryState; zh: boolean }) 
       {state.isCloud && !state.session && (
         <p className="xs-muted xs-small">
           {zh
-            ? '不开游戏同步时，星枢会替你短暂登录这个游戏账号；如果游戏正开着，请先退出。'
+            ? '未启动游戏时同步，星枢会代你短暂登录此游戏账号；如果游戏正在运行，请先退出。'
             : 'Syncing without the game signs in to this account briefly; quit the game first if it is running.'}
         </p>
       )}

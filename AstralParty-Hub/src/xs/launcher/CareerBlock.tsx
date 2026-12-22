@@ -14,7 +14,7 @@ export function CareerBlock({ career, zh }: { career: Career; zh: boolean }) {
       <div
         className="xs-cells"
         role="img"
-        aria-label={zh ? `胜率 ${rate.toFixed(1)}%，十二格里填满 ${filled} 格` : `Win rate ${rate.toFixed(1)}%, ${filled} of 12 cells filled`}
+        aria-label={zh ? `胜率 ${rate.toFixed(1)}%，十二格中填满 ${filled} 格` : `Win rate ${rate.toFixed(1)}%, ${filled} of 12 cells filled`}
       >
         {Array.from({ length: 12 }, (_, index) => (
           <span key={index} data-on={index < filled} />

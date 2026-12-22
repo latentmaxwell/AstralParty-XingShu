@@ -52,7 +52,7 @@ const SUB_PAGES: Array<[prefix: string, tab: TabKey, titleZh: string, titleEn: s
   ['/maintenance/backups', 'tools', '备份与还原', 'Backups'],
   ['/diagnostics', 'tools', '检查问题', 'Diagnostics'],
   ['/extensions/android', 'tools', '安卓版', 'Android'],
-  ['/tools/plugin-guide', 'tools', '接入别的插件', 'Other plugin loaders'],
+  ['/tools/plugin-guide', 'tools', '接入其他插件', 'Other plugin loaders'],
 ];
 
 /** 模组页里用 ?view= 切出来的两个去处，也算具体页面：左上角有返回，顶栏写名字。 */

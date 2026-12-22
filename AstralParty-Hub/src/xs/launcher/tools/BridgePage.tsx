@@ -33,8 +33,8 @@ function pretty(raw: string): string {
 }
 
 const DIRECTION: Record<BridgeLogEntry['direction'], [string, string]> = {
-  IN: ['游戏发来', 'From game'],
-  OUT: ['发给游戏', 'To game'],
+  IN: ['来自游戏', 'From game'],
+  OUT: ['发往游戏', 'To game'],
   SYS: ['连接', 'Link'],
 };
 
@@ -85,12 +85,12 @@ export function BridgePage() {
     try {
       await api.sendBridgeTestEvent(message);
       setFeedback({
-        text: zh ? '发出去了。游戏的回应会出现在下面的消息记录里。' : 'Sent. The game’s reply will show up in the log below.',
+        text: zh ? '已发送。游戏的回应会显示在下方的消息记录中。' : 'Sent. The game’s reply will show up in the log below.',
         bad: false,
       });
     } catch (error) {
       setFeedback({
-        text: zh ? `没发出去：${errorText(error)}。先确认游戏开着，而且上面显示已经连上。` : `Could not send: ${errorText(error)}. Check that the game is running and connected.`,
+        text: zh ? `发送失败：${errorText(error)}。请确认游戏正在运行，且上方显示已连接。` : `Could not send: ${errorText(error)}. Check that the game is running and connected.`,
         bad: true,
       });
     } finally {
@@ -115,26 +115,26 @@ export function BridgePage() {
       : 'The bridge is shown in the desktop app.'
     : status === null
       ? zh
-        ? '正在看星枢和游戏连上没有…'
+        ? '正在检查星枢和游戏是否已连接…'
         : 'Checking the link to the game…'
       : connected
         ? zh
-          ? '星枢和游戏已经连上了。'
+          ? '星枢和游戏已连接。'
           : 'XingShu is connected to the game.'
         : zh
-          ? '还没连上游戏。'
+          ? '还没连接游戏。'
           : 'Not connected to the game yet.';
   const lead = !desktop
     ? ''
     : connected
       ? zh
-        ? '启动器靠这条连接把消息送进游戏，游戏里的星枢插件也靠它把状态报回来。'
+        ? '启动器通过这条连接向游戏发送消息，游戏里的星枢插件也通过它回报状态。'
         : 'The launcher uses this link to send messages into the game, and the in-game plugin reports back over it.'
       : zh
-        ? '启动游戏后会自动连上，不用手动操作。这条连接只在你这台电脑内部，不经过网络。'
+        ? '启动游戏后会自动连接，无需手动操作。这条连接只在本机内部，不经过网络。'
         : 'It connects by itself once the game starts. The link stays inside this computer and never touches the network.';
 
-  const unknown = zh ? '还不知道' : 'Not known yet';
+  const unknown = zh ? '尚未获取' : 'Not known yet';
 
   return (
     <div className="xs-page">
@@ -144,11 +144,11 @@ export function BridgePage() {
           {lead && <p className="xs-muted">{lead}</p>}
           {desktop && !connected && status !== null && (
             <p className="xs-muted xs-small">
-              {zh ? '游戏开着却一直连不上？去' : 'Game running but still not connected? Open '}
+              {zh ? '游戏正在运行却始终无法连接？前往' : 'Game running but still not connected? Open '}
               <Link className="xs-look-foot-link" to="/diagnostics">
                 {zh ? '检查问题' : 'Diagnostics'}
               </Link>
-              {zh ? '看看是哪一环没通。' : ' to see which part is failing.'}
+              {zh ? '页，查看是哪个环节未连通。' : ' to see which part is failing.'}
             </p>
           )}
         </header>
@@ -156,14 +156,14 @@ export function BridgePage() {
         {status && (
           <section aria-labelledby="xs-bridge-link">
             <h2 className="xs-h-section xs-page-section" id="xs-bridge-link">
-              {zh ? '这条连接' : 'This link'}
+              {zh ? '连接信息' : 'This link'}
             </h2>
             <dl className="xs-facts">
               <div>
-                <dt>{zh ? '现在' : 'Right now'}</dt>
+                <dt>{zh ? '当前状态' : 'Right now'}</dt>
                 <dd>
                   <span className="xs-dot xs-tool-dot" data-on={connected} aria-hidden="true" />
-                  {connected ? (zh ? '已连上，能收能发' : 'Connected, two-way') : zh ? '在等游戏启动' : 'Waiting for the game'}
+                  {connected ? (zh ? '已连接，可收发' : 'Connected, two-way') : zh ? '等待游戏启动' : 'Waiting for the game'}
                 </dd>
               </div>
               <div>
@@ -187,14 +187,14 @@ export function BridgePage() {
                   {status.lastHeartbeatLatencyMs != null ? `${status.lastHeartbeatLatencyMs} ms` : unknown}
                   {status.lastHeartbeatTimestamp ? (
                     <span className="xs-muted xs-tool-aside">
-                      {zh ? `上次心跳在${ago(status.lastHeartbeatTimestamp, zh)}` : `last heartbeat ${ago(status.lastHeartbeatTimestamp, zh)}`}
+                      {zh ? `上次心跳：${ago(status.lastHeartbeatTimestamp, zh)}` : `last heartbeat ${ago(status.lastHeartbeatTimestamp, zh)}`}
                     </span>
                   ) : null}
                 </dd>
               </div>
               <div>
                 <dt>{zh ? '游戏进程' : 'Game process'}</dt>
-                <dd>{status.gamePid ? `PID ${status.gamePid}` : zh ? '没找到正在运行的游戏' : 'No running game found'}</dd>
+                <dd>{status.gamePid ? `PID ${status.gamePid}` : zh ? '未找到正在运行的游戏' : 'No running game found'}</dd>
               </div>
               <div>
                 <dt>{zh ? '游戏版本' : 'Game version'}</dt>
@@ -208,13 +208,13 @@ export function BridgePage() {
                 </dd>
               </div>
               <div>
-                <dt>{zh ? '收发了多少' : 'Traffic'}</dt>
+                <dt>{zh ? '收发统计' : 'Traffic'}</dt>
                 <dd>
                   {zh
                     ? `收到 ${status.totalMessagesReceived} 条，发出 ${status.totalMessagesSent} 条`
                     : `${status.totalMessagesReceived} received, ${status.totalMessagesSent} sent`}
                   {status.connectedAt ? (
-                    <span className="xs-muted xs-tool-aside">{zh ? `${clock(status.connectedAt)} 连上的` : `connected at ${clock(status.connectedAt)}`}</span>
+                    <span className="xs-muted xs-tool-aside">{zh ? `${clock(status.connectedAt)} 建立连接` : `connected at ${clock(status.connectedAt)}`}</span>
                   ) : null}
                 </dd>
               </div>
@@ -225,11 +225,11 @@ export function BridgePage() {
         {desktop && (
           <section aria-labelledby="xs-bridge-test">
             <h2 className="xs-h-section xs-page-section" id="xs-bridge-test">
-              {zh ? '发一条测试消息' : 'Send a test message'}
+              {zh ? '发送测试消息' : 'Send a test message'}
             </h2>
             <p className="xs-muted xs-tool-lead">
               {zh
-                ? '模组功能在游戏里没反应时用：给游戏里的星枢插件发一句话，看它回不回。'
+                ? '模组功能在游戏里无反应时使用：向游戏里的星枢插件发一条消息，检查是否回应。'
                 : 'For when a mod does nothing in game: send the in-game plugin a line and see whether it answers.'}
             </p>
             <form
@@ -239,9 +239,9 @@ export function BridgePage() {
                 void send();
               }}
             >
-              <input className="xs-input" value={message} aria-label={zh ? '测试消息的内容' : 'Test message text'} onChange={(event) => setMessage(event.target.value)} />
+              <input className="xs-input" value={message} aria-label={zh ? '测试消息内容' : 'Test message text'} onChange={(event) => setMessage(event.target.value)} />
               <button type="submit" className="xs-btn xs-btn--primary" disabled={sending || !message.trim()}>
-                {sending ? (zh ? '正在发…' : 'Sending…') : zh ? '发送测试消息' : 'Send test message'}
+                {sending ? (zh ? '正在发送…' : 'Sending…') : zh ? '发送测试消息' : 'Send test message'}
               </button>
             </form>
             {feedback && (
@@ -260,21 +260,21 @@ export function BridgePage() {
               </h2>
               {messages.length > 0 && (
                 <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={() => void clear()} onBlur={() => setArmed(false)}>
-                  {armed ? (zh ? '再点一次，清空记录' : 'Click again to clear') : zh ? '清空记录' : 'Clear log'}
+                  {armed ? (zh ? '再次点击，清空记录' : 'Click again to clear') : zh ? '清空记录' : 'Clear log'}
                 </button>
               )}
             </div>
             <div className="xs-rows">
               <SwitchRow
                 title={zh ? '自动刷新' : 'Auto refresh'}
-                note={zh ? '每一秒半读一次。想停下来细看某一条时关掉。' : 'Reads every 1.5 seconds. Turn it off to study one entry.'}
+                note={zh ? '每 1.5 秒读取一次。需要仔细查看某条消息时可关闭。' : 'Reads every 1.5 seconds. Turn it off to study one entry.'}
                 checked={live}
                 onChange={setLive}
               />
             </div>
             {messages.length === 0 ? (
               <p className="xs-look-empty xs-muted">
-                {zh ? '还没有消息。启动游戏，或者在上面发一条测试消息，这里就会出现。' : 'No messages yet. Start the game or send a test message above and they will show up here.'}
+                {zh ? '暂无消息。启动游戏或在上方发送测试消息后，会显示在这里。' : 'No messages yet. Start the game or send a test message above and they will show up here.'}
               </p>
             ) : (
               <ul className="xs-rows xs-tool-log">
@@ -291,7 +291,7 @@ export function BridgePage() {
                           <span className="xs-muted xs-tool-log-summary">{entry.summary}</span>
                           <span className="xs-muted xs-small xs-tool-log-time">{clock(entry.timestamp)}</span>
                         </button>
-                        {expanded && <pre className="xs-tool-code">{entry.rawJson ? pretty(entry.rawJson) : zh ? '这条消息没有带内容。' : 'This message had no body.'}</pre>}
+                        {expanded && <pre className="xs-tool-code">{entry.rawJson ? pretty(entry.rawJson) : zh ? '这条消息不含内容。' : 'This message had no body.'}</pre>}
                       </li>
                     );
                   })}

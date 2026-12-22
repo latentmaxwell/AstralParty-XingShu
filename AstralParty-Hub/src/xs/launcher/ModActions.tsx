@@ -17,15 +17,15 @@ export function ModActions({ item }: { item: ModItem }) {
       <div className="xs-note xs-mod-confirm">
         <span>
           {zh
-            ? '这个模组带有程序代码。它上架前经过了星枢管理员的检查，但代码能做的事比换图片多得多，请只安装你信得过的作者的模组。'
+            ? '此模组包含程序代码。上架前已由星枢管理员审核，但代码能做的事远多于替换图片，请只安装你信任的作者的模组。'
             : 'This mod contains code. It was reviewed before listing, but only install code from authors you trust.'}
         </span>
         <div className="xs-mod-actions">
           <button type="button" className="xs-btn xs-btn--primary" onClick={mods.confirmCodeInstall}>
-            {zh ? '我明白，安装' : 'I understand, install'}
+            {zh ? '我已了解，安装' : 'I understand, install'}
           </button>
           <button type="button" className="xs-btn xs-btn--outline" onClick={mods.cancelCodeInstall}>
-            {zh ? '不装了' : 'Cancel'}
+            {zh ? '取消' : 'Cancel'}
           </button>
         </div>
       </div>
@@ -36,27 +36,27 @@ export function ModActions({ item }: { item: ModItem }) {
     mods.pendingKey === item.key
       ? zh ? '正在处理…' : 'Working…'
       : !item.mine
-        ? zh ? '还没安装' : 'Not installed'
+        ? zh ? '尚未安装' : 'Not installed'
         : !item.enabled
           ? zh ? '已停用' : 'Off'
           : item.needsCore && !launch.hasPlugin
-            ? zh ? '已启用，装上星枢插件后生效' : 'On, takes effect once the plugin is installed'
-            : zh ? '已启用，下次启动生效' : 'On from the next launch';
+            ? zh ? '已启用，安装星枢插件后生效' : 'On, takes effect once the plugin is installed'
+            : zh ? '已启用，下次启动游戏时生效' : 'On from the next launch';
 
   return (
     <>
       <div className="xs-mod-state">
-        <span className="xs-muted">{zh ? '现在' : 'Now'}</span>
+        <span className="xs-muted">{zh ? '当前' : 'Now'}</span>
         <strong>{state}</strong>
       </div>
       <div className="xs-mod-actions">
         {item.mine ? (
           <button type="button" className="xs-btn xs-btn--primary" disabled={busy || !item.canSwitch} onClick={() => void mods.toggle(item)}>
-            {item.enabled ? (zh ? '停用这个模组' : 'Turn this mod off') : zh ? '启用这个模组' : 'Turn this mod on'}
+            {item.enabled ? (zh ? '停用此模组' : 'Turn this mod off') : zh ? '启用此模组' : 'Turn this mod on'}
           </button>
         ) : (
           <button type="button" className="xs-btn xs-btn--primary" disabled={busy || !item.canInstall} onClick={() => void mods.install(item)}>
-            {zh ? '安装这个模组' : 'Install this mod'}
+            {zh ? '安装此模组' : 'Install this mod'}
           </button>
         )}
         {item.mine && item.hasUpdate && (
@@ -72,7 +72,7 @@ export function ModActions({ item }: { item: ModItem }) {
       </div>
       {!item.mine && !item.canInstall && mods.ready && (
         <span className="xs-muted xs-small">
-          {zh ? '这个模组不能在启动器里直接安装，去它的介绍页看作者给的下载方式。' : 'This mod cannot be installed directly. See its page for the author’s download.'}
+          {zh ? '此模组无法在启动器中直接安装，请前往介绍页查看作者提供的下载方式。' : 'This mod cannot be installed directly. See its page for the author’s download.'}
         </span>
       )}
     </>

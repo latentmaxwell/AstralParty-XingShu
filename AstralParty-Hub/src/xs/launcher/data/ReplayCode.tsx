@@ -26,15 +26,15 @@ export function ReplayCode({ state, zh }: { state: LibraryState; zh: boolean }) 
 
   const play = async () => {
     if (!/^[0-9]{1,30}$/.test(code.trim())) {
-      setNotice(zh ? '回放码是 1 到 30 位的数字。' : 'A replay code is 1 to 30 digits.');
+      setNotice(zh ? '回放码应为 1 到 30 位数字。' : 'A replay code is 1 to 30 digits.');
       return;
     }
     if (!connection) {
-      setNotice(zh ? '先从星枢启动游戏，登录后停在大厅。' : 'Launch the game from XingShu and stay in the lobby first.');
+      setNotice(zh ? '请先从星枢启动游戏，登录后停在大厅。' : 'Launch the game from XingShu and stay in the lobby first.');
       return;
     }
     setBusy(true);
-    setNotice(zh ? '正在让游戏加载这份回放…' : 'Asking the game to load the replay…');
+    setNotice(zh ? '正在请求游戏加载回放…' : 'Asking the game to load the replay…');
     const current = ++generation.current;
     try {
       const response = await invoke<ReplayResult>('request_game_replay', { connectionId: connection.connectionId, replayId: code.trim() });
@@ -50,7 +50,7 @@ export function ReplayCode({ state, zh }: { state: LibraryState; zh: boolean }) 
         } catch {
           if (current === generation.current) {
             setBusy(false);
-            setNotice(zh ? '没读到回放的加载状态，确认一下游戏还开着。' : 'Could not read the replay status; check the game is still running.');
+            setNotice(zh ? '未能读取回放的加载状态，请确认游戏仍在运行。' : 'Could not read the replay status; check the game is still running.');
           }
         }
       };
@@ -61,7 +61,7 @@ export function ReplayCode({ state, zh }: { state: LibraryState; zh: boolean }) 
         setNotice(
           typeof error === 'object' && error && 'message' in error
             ? String(error.message)
-            : zh ? '回放没请求成，过一会儿再试。' : 'The replay request failed; try again later.',
+            : zh ? '回放请求失败，请稍后重试。' : 'The replay request failed; try again later.',
         );
       }
     }
@@ -69,10 +69,10 @@ export function ReplayCode({ state, zh }: { state: LibraryState; zh: boolean }) 
 
   return (
     <details className="xs-set-history">
-      <summary>{zh ? '手里有回放码？让游戏播放它' : 'Have a replay code? Play it in the game'}</summary>
+      <summary>{zh ? '已有回放码？在游戏中播放' : 'Have a replay code? Play it in the game'}</summary>
       <p className="xs-muted xs-small">
         {zh
-          ? '游戏要开着并停在大厅。太久以前的、或者版本对不上的回放可能放不了。'
+          ? '游戏需正在运行并停在大厅。时间过久或版本不匹配的回放可能无法播放。'
           : 'The game must be running in the lobby. Very old or mismatched replays may not load.'}
       </p>
       <form
@@ -95,7 +95,7 @@ export function ReplayCode({ state, zh }: { state: LibraryState; zh: boolean }) 
         {available.length > 1 && (
           <select
             className="xs-select"
-            aria-label={zh ? '在哪个游戏里播放' : 'Which game'}
+            aria-label={zh ? '选择用于播放的游戏' : 'Which game'}
             value={connection?.connectionId || ''}
             disabled={busy}
             onChange={(event) => setTarget(event.target.value)}
@@ -108,7 +108,7 @@ export function ReplayCode({ state, zh }: { state: LibraryState; zh: boolean }) 
           </select>
         )}
         <button type="submit" className="xs-btn xs-btn--outline" disabled={busy || !code.trim()}>
-          {busy ? (zh ? '正在加载…' : 'Loading…') : zh ? '在游戏里播放' : 'Play in the game'}
+          {busy ? (zh ? '正在加载…' : 'Loading…') : zh ? '在游戏中播放' : 'Play in the game'}
         </button>
       </form>
       {notice && (

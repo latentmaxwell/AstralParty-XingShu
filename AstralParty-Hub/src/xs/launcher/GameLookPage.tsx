@@ -115,7 +115,7 @@ export function GameLookPage() {
     let paths: string[] = [];
     try {
       paths = await invoke<string[]>('customize_pick_files', {
-        title: mode === 'image' ? '选一张图当大厅背景' : '选一段视频或动效包当大厅背景',
+        title: mode === 'image' ? '选择大厅背景图片' : '选择大厅背景视频或动效包',
         filter:
           mode === 'image'
             ? '图片 (*.png;*.jpg;*.jpeg;*.webp;*.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.bmp'
@@ -131,7 +131,7 @@ export function GameLookPage() {
       () => invoke<LobbyState>('customize_import_lobby_bg_media', { installationId, sourcePaths: paths }),
       (next) =>
         zh
-          ? `已经放进游戏，并设成大厅背景：${next.config.selectedFile}。`
+          ? `已添加到游戏，并设为大厅背景：${next.config.selectedFile}。`
           : `Added to the game and set as the lobby background: ${next.config.selectedFile}.`,
     );
   };
@@ -154,17 +154,17 @@ export function GameLookPage() {
 
   const fill: FillMode = cfg?.fillMode === 'contain' ? 'contain' : cfg?.fillMode === 'stretch' ? 'stretch' : 'cover';
   const fillNotes: Record<FillMode, [string, string]> = {
-    cover: ['保持比例铺满屏幕，边上可能裁掉一点。', 'Fills the screen and keeps proportions; edges may be cropped.'],
-    contain: ['整张都看得到，两边可能留空。', 'Shows the whole picture; the sides may stay empty.'],
-    stretch: ['硬拉到满屏，画面可能变形。', 'Stretches to fill the screen; the picture may distort.'],
+    cover: ['保持比例铺满屏幕，边缘可能被裁切。', 'Fills the screen and keeps proportions; edges may be cropped.'],
+    contain: ['完整显示整张画面，两侧可能留空。', 'Shows the whole picture; the sides may stay empty.'],
+    stretch: ['拉伸至满屏，画面可能变形。', 'Stretches to fill the screen; the picture may distort.'],
   };
 
   const headline = !desktop
-    ? zh ? '换大厅背景要在星枢启动器里做。' : 'Changing the lobby background needs the XingShu launcher.'
+    ? zh ? '更换大厅背景要在星枢启动器里操作。' : 'Changing the lobby background needs the XingShu launcher.'
     : !installationId
-      ? zh ? '先告诉星枢游戏装在哪，才能换大厅背景。' : 'Tell XingShu where the game is before changing the lobby background.'
+      ? zh ? '先告诉星枢游戏装在哪，才能更换大厅背景。' : 'Tell XingShu where the game is before changing the lobby background.'
       : !state
-        ? zh ? '正在看游戏现在用的背景…' : 'Reading the current background…'
+        ? zh ? '正在读取游戏当前的背景…' : 'Reading the current background…'
         : current
           ? zh ? '大厅现在用的是你自己的背景。' : 'The lobby is using your own background.'
           : zh ? '大厅现在是游戏自带的背景。' : 'The lobby is using the game’s own background.';
@@ -172,7 +172,7 @@ export function GameLookPage() {
   const facts = current
     ? `${current.fileName} · ${kindWord(current.kind, zh)[1]} · ${formatBytes(current.sizeBytes)}`
     : zh
-      ? '选一张图片或一段视频，星枢会把它放进游戏，回到大厅就能看到。'
+      ? '选择一张图片或一段视频，星枢会将其添加到游戏，回到大厅即可看到。'
       : 'Pick a picture or a video. XingShu puts it into the game and it shows the next time you are in the lobby.';
 
   const streamUrl =
@@ -200,14 +200,14 @@ export function GameLookPage() {
           {state && (
             <div className="xs-chip-row">
               <button type="button" className="xs-btn xs-btn--primary" disabled={busy} onClick={() => void importMedia('image')}>
-                {zh ? '选一张图片' : 'Pick a picture'}
+                {zh ? '选择图片' : 'Pick a picture'}
               </button>
               <button type="button" className="xs-btn xs-btn--outline" disabled={busy} onClick={() => void importMedia('video')}>
-                {zh ? '选视频或动效包' : 'Pick a video or animation pack'}
+                {zh ? '选择视频或动效包' : 'Pick a video or animation pack'}
               </button>
               {enabled && (
                 <button type="button" className="xs-btn xs-btn--quiet" disabled={busy} onClick={() => save({ enabled: false })}>
-                  {zh ? '用回游戏自带的' : 'Use the game’s own'}
+                  {zh ? '恢复游戏自带背景' : 'Use the game’s own'}
                 </button>
               )}
             </div>
@@ -219,9 +219,9 @@ export function GameLookPage() {
           )}
           {state && !launch.hasPlugin && (
             <p className="xs-note xs-look-note">
-              {zh ? '大厅背景靠星枢插件显示。现在还没装插件，装上之后才会生效。' : 'The lobby background is drawn by the XingShu plugin, which is not installed yet.'}{' '}
+              {zh ? '大厅背景由星枢插件显示。当前尚未安装插件，安装后才会生效。' : 'The lobby background is drawn by the XingShu plugin, which is not installed yet.'}{' '}
               <Link className="xs-look-note-link" to="/extensions/launcher">
-                {zh ? '去模组页安装' : 'Install it on the Mods page'}
+                {zh ? '前往模组页安装' : 'Install it on the Mods page'}
               </Link>
             </p>
           )}
@@ -231,7 +231,7 @@ export function GameLookPage() {
           <section aria-labelledby="xs-look-media">
             <div className="xs-look-section-head">
               <h2 className="xs-h-section" id="xs-look-media">
-                {zh ? `放进来的素材${state.files.length ? `（${state.files.length}）` : ''}` : `Your files${state.files.length ? ` (${state.files.length})` : ''}`}
+                {zh ? `已添加的素材${state.files.length ? `（${state.files.length}）` : ''}` : `Your files${state.files.length ? ` (${state.files.length})` : ''}`}
               </h2>
               <button
                 type="button"
@@ -244,7 +244,7 @@ export function GameLookPage() {
             {state.files.length === 0 ? (
               <p className="xs-muted xs-look-empty">
                 {zh
-                  ? '还没有素材。图片支持 PNG、JPG、WebP、BMP；视频支持 MP4、WebM、MOV，也可以用游戏的 .usm、.bundle 动效包。'
+                  ? '暂无素材。图片支持 PNG、JPG、WebP、BMP；视频支持 MP4、WebM、MOV，也可使用游戏的 .usm、.bundle 动效包。'
                   : 'Nothing here yet. Pictures: PNG, JPG, WebP, BMP. Videos: MP4, WebM, MOV, or the game’s own .usm and .bundle animation packs.'}
               </p>
             ) : (
@@ -266,7 +266,7 @@ export function GameLookPage() {
                       </span>
                       <span className="xs-set-side">
                         {using ? (
-                          <span className="xs-look-using">{zh ? '正在用' : 'In use'}</span>
+                          <span className="xs-look-using">{zh ? '正在使用' : 'In use'}</span>
                         ) : (
                           <button
                             type="button"
@@ -274,7 +274,7 @@ export function GameLookPage() {
                             disabled={busy}
                             onClick={() => save({ enabled: true, selectedFile: file.fileName })}
                           >
-                            {zh ? '用这个' : 'Use this'}
+                            {zh ? '设为背景' : 'Use this'}
                           </button>
                         )}
                         <button
@@ -285,7 +285,7 @@ export function GameLookPage() {
                           onClick={() => (asking ? removeMedia(file.fileName) : setConfirmDelete(file.fileName))}
                           onBlur={() => setConfirmDelete((name) => (name === file.fileName ? null : name))}
                         >
-                          {asking ? (zh ? '再点一次，从游戏里删掉' : 'Click again to delete') : zh ? '删除' : 'Delete'}
+                          {asking ? (zh ? '再次点击，从游戏中删除' : 'Click again to delete') : zh ? '删除' : 'Delete'}
                         </button>
                       </span>
                     </li>
@@ -299,12 +299,12 @@ export function GameLookPage() {
         {state && cfg && state.files.length > 0 && (
           <section aria-labelledby="xs-look-how">
             <h2 className="xs-h-section xs-page-section" id="xs-look-how">
-              {zh ? '在游戏里怎么显示' : 'How it shows in the game'}
+              {zh ? '游戏内显示方式' : 'How it shows in the game'}
             </h2>
             <div className="xs-rows">
-              <SettingRow title={zh ? '画面怎么铺' : 'How the picture fits'} note={fillNotes[fill][zh ? 0 : 1]}>
+              <SettingRow title={zh ? '画面填充方式' : 'How the picture fits'} note={fillNotes[fill][zh ? 0 : 1]}>
                 <Choice<FillMode>
-                  label={zh ? '画面怎么铺' : 'How the picture fits'}
+                  label={zh ? '画面填充方式' : 'How the picture fits'}
                   value={fill}
                   disabled={busy}
                   onChange={(next) => save({ fillMode: next })}
@@ -315,7 +315,7 @@ export function GameLookPage() {
                   ]}
                 />
               </SettingRow>
-              <SettingRow title={zh ? '画面亮度' : 'Brightness'} note={zh ? '背景太亮、看不清按钮时调暗一点。' : 'Turn it down when a bright background hides the buttons.'}>
+              <SettingRow title={zh ? '画面亮度' : 'Brightness'} note={zh ? '背景过亮、看不清按钮时可适当调暗。' : 'Turn it down when a bright background hides the buttons.'}>
                 <Range
                   label={zh ? '画面亮度' : 'Brightness'}
                   value={Math.round(cfg.brightness * 100)}
@@ -326,14 +326,14 @@ export function GameLookPage() {
                 />
               </SettingRow>
               <SwitchRow
-                title={zh ? '选角、房间、商店也用这张背景' : 'Use it in character select, rooms and the shop too'}
+                title={zh ? '选角、房间、商店也使用此背景' : 'Use it in character select, rooms and the shop too'}
                 checked={cfg.syncSubPanels}
                 disabled={busy}
                 onChange={(next) => save({ syncSubPanels: next })}
               />
               <SwitchRow
                 title={zh ? '播放视频自带的声音' : 'Play the video’s own sound'}
-                note={zh ? '只对视频有用。关着时视频静音播放。' : 'Videos only. When off, the video plays muted.'}
+                note={zh ? '仅对视频有效。关闭时视频静音播放。' : 'Videos only. When off, the video plays muted.'}
                 checked={!cfg.muted}
                 disabled={busy}
                 onChange={(next) => save({ muted: !next })}
@@ -351,8 +351,8 @@ export function GameLookPage() {
                 </SettingRow>
               )}
               <SwitchRow
-                title={zh ? '关掉游戏原本的大厅音乐' : 'Mute the game’s own lobby music'}
-                note={zh ? '只在大厅里关，进了对局自动恢复。' : 'Only in the lobby; it comes back when a match starts.'}
+                title={zh ? '关闭游戏原有的大厅音乐' : 'Mute the game’s own lobby music'}
+                note={zh ? '仅在大厅中关闭，进入对局后自动恢复。' : 'Only in the lobby; it comes back when a match starts.'}
                 checked={cfg.muteVanillaBgm}
                 disabled={busy}
                 onChange={(next) => save({ muteVanillaBgm: next })}
@@ -362,13 +362,13 @@ export function GameLookPage() {
         )}
 
         <p className="xs-muted xs-small xs-look-foot">
-          {zh ? '想换卡面、语音或角色皮肤？这些是模组，' : 'Card art, voices and skins are mods: '}
+          {zh ? '卡面、语音和角色皮肤属于模组，' : 'Card art, voices and skins are mods: '}
           <Link className="xs-look-foot-link" to="/extensions/launcher">
-            {zh ? '去模组页安装和开关' : 'install and toggle them on the Mods page'}
+            {zh ? '可在模组页安装和启用' : 'install and toggle them on the Mods page'}
           </Link>
-          {zh ? '。想换星枢自己的背景，' : '. For XingShu’s own background, '}
+          {zh ? '。如需更换星枢自身的背景，' : '. For XingShu’s own background, '}
           <Link className="xs-look-foot-link" to="/settings">
-            {zh ? '在设置里' : 'go to Settings'}
+            {zh ? '请前往设置' : 'go to Settings'}
           </Link>
           {zh ? '。' : '.'}
         </p>
@@ -390,19 +390,19 @@ export function GameLookPage() {
             <span className="xs-muted xs-small xs-look-file">
               {current
                 ? current.fileName
-                : zh ? '还没换。换了之后这里能看到大致效果。' : 'Not changed yet. A rough preview shows here once you do.'}
+                : zh ? '尚未更换。更换后可在此查看大致效果。' : 'Not changed yet. A rough preview shows here once you do.'}
             </span>
           </div>
           {current && (
             <p className="xs-mod-desc">
               {current.kind !== 'image' && current.kind !== 'video'
-                ? zh ? '动效包在这里看不了预览，进游戏大厅就能看到。' : 'Animation packs cannot be previewed here; open the game lobby to see it.'
-                : zh ? '这里按 16:9 大致示意，实际效果以游戏里为准。' : 'A rough 16:9 preview; the game is the final word.'}
+                ? zh ? '动效包无法在此预览，进入游戏大厅即可看到。' : 'Animation packs cannot be previewed here; open the game lobby to see it.'
+                : zh ? '这里按 16:9 大致示意，实际效果以游戏内为准。' : 'A rough 16:9 preview; the game is the final word.'}
             </p>
           )}
           <p className="xs-mod-desc xs-mod-hint">
             {zh
-              ? '图片在游戏开着的时候也能换，回到大厅就生效。'
+              ? '游戏运行时也可更换图片，回到大厅后生效。'
               : 'Pictures can be swapped while the game is running; they apply when you return to the lobby.'}
           </p>
         </div>

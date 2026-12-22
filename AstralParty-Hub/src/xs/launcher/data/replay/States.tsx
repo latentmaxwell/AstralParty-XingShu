@@ -113,7 +113,7 @@ function PlayerCard({
   onPick: (item: Picked | null) => void;
   onLocate: (node: number) => void;
 }) {
-  const name = seat.player ? heroDisplayName(seat.player) : '结算里没有这个人';
+  const name = seat.player ? heroDisplayName(seat.player) : '未列入结算的玩家';
   const hp = state.maxHp > 0 ? Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100)) : 0;
   const down = state.hp <= 0;
   const newCards = useMemo(() => gained(state.cards, before?.cards), [state.cards, before?.cards]);
@@ -127,7 +127,7 @@ function PlayerCard({
         type="button"
         className="xs-replay-card-head"
         onClick={() => onLocate(state.node)}
-        title={`在棋盘上找到 ${name}（第 ${state.node} 格）`}
+        title={`在棋盘上定位 ${name}（第 ${state.node} 格）`}
       >
         <span className="xs-replay-card-seat" style={{ background: seat.color }}>
           {seat.label}
@@ -178,7 +178,7 @@ function PlayerCard({
                 data-new={newCards.has(index)}
                 aria-pressed={picked === item.key}
                 aria-label={card.name}
-                title={newCards.has(index) ? `${card.name}（这一步新拿到的）\n点一下看说明` : `${card.name}\n点一下看说明`}
+                title={newCards.has(index) ? `${card.name}（这一步新获得）\n点击查看说明` : `${card.name}\n点击查看说明`}
                 onClick={() => toggle(item)}
               >
                 <GameArt asset={card.image} name={card.name} />
@@ -210,7 +210,7 @@ function PlayerCard({
                 data-new={newChips.has(index)}
                 aria-pressed={picked === item.key}
                 aria-label={chip.name}
-                title={newChips.has(index) ? `${chip.name}（这一步新拿到的）\n点一下看说明` : `${chip.name}\n点一下看说明`}
+                title={newChips.has(index) ? `${chip.name}（这一步新获得）\n点击查看说明` : `${chip.name}\n点击查看说明`}
                 onClick={() => toggle(item)}
               >
                 <GameArt asset={chip.asset} name={chip.name} />
@@ -253,7 +253,7 @@ export function TeamStates({
   const shown = stillThere ? picked : null;
 
   return (
-    <section className="xs-replay-team" aria-label="这一步时每个人的状态">
+    <section className="xs-replay-team" aria-label="这一步各玩家的状态">
       <ul className="xs-replay-cards">
         {current.players.map((state) => (
           <PlayerCard
@@ -282,7 +282,7 @@ export function TeamStates({
                   {shown.seat} 的{shown.kind}
                 </span>
               </b>
-              <span className="xs-muted xs-small">{shown.text || '游戏里没有给它写说明。'}</span>
+              <span className="xs-muted xs-small">{shown.text || '游戏中没有提供说明。'}</span>
             </span>
             <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => setPicked(null)}>
               收起
@@ -298,7 +298,7 @@ export function TeamStates({
             const image = monsterImages.get(monster);
             return (
               <li key={`${monster.id}-${index}`}>
-                <button type="button" className="xs-replay-foe" onClick={() => onLocate(monster.node)} title={`在棋盘上找到 ${monster.name}（第 ${monster.node} 格）`}>
+                <button type="button" className="xs-replay-foe" onClick={() => onLocate(monster.node)} title={`在棋盘上定位 ${monster.name}（第 ${monster.node} 格）`}>
                   {image ? <img src={image} alt="" /> : <Swords size={14} aria-hidden="true" />}
                   <span className="xs-replay-foe-main">
                     <span>

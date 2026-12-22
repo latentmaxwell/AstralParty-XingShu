@@ -126,7 +126,7 @@ export function usePhone(zh: boolean) {
   const refresh = useCallback(async () => {
     if (lock.current) return;
     lock.current = true;
-    setBusy(zh ? '正在找连着的手机…' : 'Looking for connected phones…');
+    setBusy(zh ? '正在查找已连接的手机…' : 'Looking for connected phones…');
     setError('');
     setConflict('');
     try {
@@ -239,8 +239,8 @@ export function usePhone(zh: boolean) {
       void inspect(serialRef.current, next);
     },
     pickApk: () =>
-      pickAndRun(zh ? '选一个星枢手机版的 APK 安装包' : 'Choose a XingShu Android APK', 'Android 安装包 (*.apk)|*.apk', 'install-local-apk', zh ? '正在把这个 APK 装到手机上…' : 'Installing this APK on the phone…'),
-    pickAdb: () => pickAndRun(zh ? '选你电脑上的 adb.exe' : 'Choose adb.exe on this computer', 'ADB 工具 (adb.exe)|adb.exe', 'set-adb-path', zh ? '正在确认这个 adb.exe 能用…' : 'Checking this adb.exe…'),
+      pickAndRun(zh ? '选择星枢手机版的 APK 安装包' : 'Choose a XingShu Android APK', 'Android 安装包 (*.apk)|*.apk', 'install-local-apk', zh ? '正在将所选的 APK 安装到手机…' : 'Installing this APK on the phone…'),
+    pickAdb: () => pickAndRun(zh ? '选择电脑上的 adb.exe' : 'Choose adb.exe on this computer', 'ADB 工具 (adb.exe)|adb.exe', 'set-adb-path', zh ? '正在确认所选的 adb.exe 可用…' : 'Checking this adb.exe…'),
     dismissResult: () => setResult(''),
     dismissError: () => setError(''),
     dismissConflict: () => setConflict(''),

@@ -66,8 +66,8 @@ export function HomePage() {
   if (!installationId && !launch.target.busy) {
     todos.push({
       key: 'game',
-      title: zh ? '还没找到游戏' : 'Game not found yet',
-      note: zh ? '星枢需要知道《吉星派对》装在哪，选一次以后就记住了。' : 'XingShu needs to know where Astral Party is installed.',
+      title: zh ? '尚未找到游戏' : 'Game not found yet',
+      note: zh ? '星枢需要知道《吉星派对》的安装位置，选择一次后会自动记住。' : 'XingShu needs to know where Astral Party is installed.',
       action: zh ? '选择游戏位置' : 'Pick the folder',
       run: () => launch.setLocationOpen(true),
     });
@@ -76,20 +76,20 @@ export function HomePage() {
     todos.push({
       key: 'error',
       title: launch.conflict
-        ? zh ? '游戏目录里有会和星枢冲突的文件' : 'Files in the game folder conflict with XingShu'
-        : zh ? '检查或启动时出了问题' : 'Checking or launching failed',
+        ? zh ? '游戏文件夹中存在与星枢冲突的文件' : 'Files in the game folder conflict with XingShu'
+        : zh ? '检查或启动时出现问题' : 'Checking or launching failed',
       note: launch.conflict
-        ? zh ? `${launch.activeError} 星枢可以先把它们备份起来再安装，以后随时能还原。` : `${launch.activeError} XingShu can back them up first.`
+        ? zh ? `${launch.activeError} 星枢可先备份这些文件再安装，之后可随时还原。` : `${launch.activeError} XingShu can back them up first.`
         : launch.activeError,
-      action: launch.conflict ? (zh ? '备份后安装' : 'Back up and install') : zh ? '重新检测' : 'Rescan',
+      action: launch.conflict ? (zh ? '备份后安装' : 'Back up and install') : zh ? '重新检查' : 'Check again',
       run: () => (launch.conflict ? void mods.installCore(true) : void launch.refresh()),
     });
   }
   if (launch.uidMismatch) {
     todos.push({
       key: 'uid',
-      title: zh ? '游戏里登录的账号和星枢账号不是同一个' : 'Game and XingShu accounts differ',
-      note: zh ? '想看自己的战绩和云端资料，要换成同一个游戏账号。' : 'Use the same account to see your stats.',
+      title: zh ? '游戏与星枢登录的游戏账号不一致' : 'Game and XingShu use different game accounts',
+      note: zh ? '如需查看自己的战绩和云端资料，请切换为同一个游戏账号。' : 'Use the same account to see your stats.',
       action: zh ? '查看账号' : 'View accounts',
       run: () => navigate(`/player/accounts?platform=${launch.target.channel}`),
     });
@@ -100,8 +100,8 @@ export function HomePage() {
       title: zh
         ? `星枢插件有新版本${launch.availableComponentVersion ? ` ${launch.availableComponentVersion}` : ''}`
         : `Plugin update${launch.availableComponentVersion ? ` ${launch.availableComponentVersion}` : ''} available`,
-      note: zh ? `现在装的是 ${launch.installedComponentVersion ?? '旧版'}，升级大约半分钟。` : `Installed: ${launch.installedComponentVersion ?? 'older'}.`,
-      action: zh ? '现在升级' : 'Upgrade now',
+      note: zh ? `当前安装的是 ${launch.installedComponentVersion ?? '旧版'}，更新约需半分钟。` : `Installed: ${launch.installedComponentVersion ?? 'older'}.`,
+      action: zh ? '立即更新' : 'Upgrade now',
       run: () => void mods.installCore(),
     });
   }
@@ -109,17 +109,17 @@ export function HomePage() {
     todos.push({
       key: 'mod-updates',
       title: zh ? `${mods.updatableCount} 个模组有新版本` : `${mods.updatableCount} mods have updates`,
-      note: zh ? '在模组页点开带“有新版本”的那几个，按“更新”就行。' : 'Open the ones tagged “Update” on the Mods page.',
-      action: zh ? '去模组页' : 'Open Mods',
+      note: zh ? '在模组页找到标有“有新版本”的模组，点击“更新”即可。' : 'Open the ones tagged “Update” on the Mods page.',
+      action: zh ? '前往模组页' : 'Open Mods',
       run: () => navigate('/extensions/launcher'),
     });
   }
   if (mods.adaptCount > 0) {
     todos.push({
       key: 'mod-adapt',
-      title: zh ? `${mods.adaptCount} 个模组要重新适配` : `${mods.adaptCount} mods need re-adapting`,
-      note: zh ? '游戏更新后资源变了。在模组页找带“要重新适配”的那几个，看它写的原因。' : 'Game resources changed. Look for the ones tagged “Needs re-adapting” on the Mods page.',
-      action: zh ? '去模组页' : 'Open Mods',
+      title: zh ? `${mods.adaptCount} 个模组需重新适配` : `${mods.adaptCount} mods need re-adapting`,
+      note: zh ? '游戏更新后资源发生了变化。在模组页找到标有“需重新适配”的模组，查看其中说明的原因。' : 'Game resources changed. Look for the ones tagged “Needs re-adapting” on the Mods page.',
+      action: zh ? '前往模组页' : 'Open Mods',
       run: () => navigate('/extensions/launcher'),
     });
   }
@@ -127,14 +127,14 @@ export function HomePage() {
     todos.push({
       key: 'app-update',
       title: zh ? `启动器有新版本 ${update.result.release.version}` : `Launcher ${update.result.release.version} is available`,
-      note: zh ? `现在是 ${update.result.currentVersion}，更新大约一分钟。` : `You are on ${update.result.currentVersion}.`,
+      note: zh ? `当前版本 ${update.result.currentVersion}，更新约需一分钟。` : `You are on ${update.result.currentVersion}.`,
       action: zh ? '更新启动器' : 'Update',
       run: () => navigate('/settings'),
     });
   }
 
   const todoTitle = zh
-    ? todos.length === 1 ? '有一件事等你处理' : todos.length === 2 ? '有两件事等你处理' : `有 ${todos.length} 件事等你处理`
+    ? todos.length === 1 ? '有一件事需要你处理' : todos.length === 2 ? '有两件事需要你处理' : `有 ${todos.length} 件事需要你处理`
     : todos.length === 1 ? 'One thing needs you' : `${todos.length} things need you`;
 
   return (
@@ -154,7 +154,7 @@ export function HomePage() {
             {facts.join(' · ')}
             {installationId && (
               <button type="button" className="xs-link xs-home-change" disabled={launch.busy} onClick={() => launch.setLocationOpen(true)}>
-                {zh ? '换渠道或游戏位置' : 'Change edition or folder'}
+                {zh ? '更改渠道或游戏位置' : 'Change edition or folder'}
               </button>
             )}
           </p>
@@ -201,10 +201,10 @@ export function HomePage() {
               </div>
               <span className="xs-muted">
                 {!user
-                  ? zh ? '登录星枢并绑定游戏账号，这里就会显示你打了多少局、胜率多少。' : 'Sign in and link your game account to see your matches and win rate here.'
+                  ? zh ? '登录星枢并绑定游戏账号后，这里会显示你的对局数和胜率。' : 'Sign in and link your game account to see your matches and win rate here.'
                   : !account
-                    ? zh ? '启动一次游戏，星枢认出你的游戏账号后，这里就会显示你的胜率。' : 'Launch the game once so XingShu can recognise your account.'
-                    : zh ? '还没读到这个账号的战绩，打完一局再回来看看。' : 'No record for this account yet. Check back after a match.'}
+                    ? zh ? '启动一次游戏，星枢识别到你的游戏账号后，这里会显示你的胜率。' : 'Launch the game once so XingShu can recognise your account.'
+                    : zh ? '暂无此账号的战绩，完成一局对战后再来查看。' : 'No record for this account yet. Check back after a match.'}
               </span>
               {!user && (
                 <button type="button" className="xs-btn xs-btn--outline xs-home-side-btn" onClick={() => openPlatformAuthModal('login')}>

@@ -187,8 +187,8 @@ export function BallWindow() {
         <button
           type="button"
           className="xs-ball-square"
-          aria-label={zh ? `打开星枢悬浮球，现在开着 ${onCount} 个功能` : `Open the XingShu ball, ${onCount} features on`}
-          title={problem || (zh ? '点一下打开，按住可以拖到别处' : 'Click to open, hold to drag')}
+          aria-label={zh ? `打开星枢悬浮球，当前已启用 ${onCount} 个功能` : `Open the XingShu ball, ${onCount} features on`}
+          title={problem || (zh ? '点击打开，按住可拖动到其他位置' : 'Click to open, hold to drag')}
           disabled={resizing}
           onPointerDown={(event) => {
             if (event.button !== 0) return;
@@ -234,21 +234,21 @@ export function BallWindow() {
   ];
   const headline = !snapshot
     ? zh
-      ? '正在看功能的状态…'
+      ? '正在读取功能状态…'
       : 'Reading feature states…'
     : !snapshot.gameRoot
       ? zh
-        ? '还没选游戏的位置。'
+        ? '还没选择游戏位置。'
         : 'No game location chosen yet.'
       : zh
-        ? `开着 ${onCount} 个功能，一共 ${features.length} 个。`
+        ? `已启用 ${onCount} 个功能，共 ${features.length} 个。`
         : `${onCount} of ${features.length} features are on.`;
 
   const stateWords = (state: ModuleState): string => {
-    if (state === 'enabled') return zh ? '开着' : 'On';
-    if (state === 'disabled') return zh ? '关着' : 'Off';
-    if (state === 'not_installed') return zh ? '还没装' : 'Not installed';
-    return zh ? '还没选游戏的位置' : 'No game location';
+    if (state === 'enabled') return zh ? '已启用' : 'On';
+    if (state === 'disabled') return zh ? '已停用' : 'Off';
+    if (state === 'not_installed') return zh ? '尚未安装' : 'Not installed';
+    return zh ? '尚未选择游戏位置' : 'No game location';
   };
 
   return (
@@ -275,7 +275,7 @@ export function BallWindow() {
           {zh ? '收起' : 'Collapse'}
         </button>
         <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => void closeBall()}>
-          {zh ? '关掉' : 'Close'}
+          {zh ? '关闭' : 'Close'}
         </button>
       </header>
 
@@ -291,8 +291,8 @@ export function BallWindow() {
       {!open ? (
         <div className="xs-ball-body">
           <h1 className="xs-ball-title">{headline}</h1>
-          <input className="xs-input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={zh ? '找一个功能' : 'Find a feature'} aria-label={zh ? '在功能里找' : 'Search features'} />
-          <div className="xs-chip-row" role="group" aria-label={zh ? '按类别看' : 'Filter by category'}>
+          <input className="xs-input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={zh ? '搜索功能' : 'Find a feature'} aria-label={zh ? '在功能中搜索' : 'Search features'} />
+          <div className="xs-chip-row" role="group" aria-label={zh ? '按类别查看' : 'Filter by category'}>
             {groups.map(([id, text]) => (
               <button key={id} type="button" className={`xs-btn xs-btn--sm ${group === id ? 'xs-btn--primary' : 'xs-btn--outline'}`} aria-pressed={group === id} onClick={() => setGroup(id)}>
                 {text}
@@ -300,7 +300,7 @@ export function BallWindow() {
             ))}
           </div>
           {shown.length === 0 ? (
-            <p className="xs-ball-empty">{zh ? '没有叫这个名字的功能。' : 'No feature matches.'}</p>
+            <p className="xs-ball-empty">{zh ? '未找到匹配的功能。' : 'No feature matches.'}</p>
           ) : (
             <ul className="xs-rows xs-ball-list">
               {shown.map((item) => {
@@ -318,7 +318,7 @@ export function BallWindow() {
                         className="xs-switch"
                         role="switch"
                         aria-checked={on}
-                        aria-label={zh ? `${on ? '关掉' : '打开'}“${item.name}”` : `Turn ${item.name} ${on ? 'off' : 'on'}`}
+                        aria-label={zh ? `${on ? '停用' : '启用'}“${item.name}”` : `Turn ${item.name} ${on ? 'off' : 'on'}`}
                         disabled={Boolean(busyId)}
                         onClick={() => void toggle(item.id, !on)}
                       >
@@ -326,7 +326,7 @@ export function BallWindow() {
                       </button>
                     ) : state === 'not_installed' ? (
                       <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={() => void manage(item.id)}>
-                        {zh ? '去启动器里装' : 'Install in launcher'}
+                        {zh ? '前往启动器安装' : 'Install in launcher'}
                       </button>
                     ) : null}
                   </li>
@@ -338,22 +338,22 @@ export function BallWindow() {
       ) : (
         <div className="xs-ball-body">
           <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm xs-ball-back" onClick={() => setOpenId('')}>
-            {zh ? '← 回到所有功能' : '← All features'}
+            {zh ? '← 返回全部功能' : '← All features'}
           </button>
           <h1 className="xs-ball-title">{open.name}</h1>
           <p className="xs-ball-desc">{open.description}</p>
           <p className="xs-ball-state">
-            {zh ? `现在：${stateWords(openState)}。` : `Now: ${stateWords(openState)}.`}
-            {snapshot && !snapshot.ready && snapshot.gameRoot && (zh ? '游戏里的星枢要先装好或更新，开关才会起作用。' : ' XingShu in the game has to be installed or updated before switches take effect.')}
+            {zh ? `当前：${stateWords(openState)}。` : `Now: ${stateWords(openState)}.`}
+            {snapshot && !snapshot.ready && snapshot.gameRoot && (zh ? '需先安装或更新星枢插件，开关才会生效。' : ' XingShu in the game has to be installed or updated before switches take effect.')}
           </p>
           <div className="xs-ball-actions">
             {(openState === 'enabled' || openState === 'disabled') && (
               <button type="button" className="xs-btn xs-btn--primary xs-btn--sm" disabled={Boolean(busyId)} onClick={() => void toggle(open.id, openState !== 'enabled')}>
-                {busyId === open.id ? (zh ? '正在改…' : 'Changing…') : openState === 'enabled' ? (zh ? '关掉这个功能' : 'Turn this feature off') : zh ? '打开这个功能' : 'Turn this feature on'}
+                {busyId === open.id ? (zh ? '正在更改…' : 'Changing…') : openState === 'enabled' ? (zh ? '停用此功能' : 'Turn this feature off') : zh ? '启用此功能' : 'Turn this feature on'}
               </button>
             )}
             <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={() => void manage(open.id)}>
-              {zh ? '去启动器里看这个功能' : 'See this feature in the launcher'}
+              {zh ? '在启动器中查看此功能' : 'See this feature in the launcher'}
             </button>
           </div>
         </div>
@@ -361,7 +361,7 @@ export function BallWindow() {
 
       <footer className="xs-ball-foot">
         <span className="xs-ball-dir" title={snapshot?.gameRoot || undefined}>
-          {snapshot?.gameRoot ? shortPath(snapshot.gameRoot) : zh ? '还没选游戏的位置' : 'No game location'}
+          {snapshot?.gameRoot ? shortPath(snapshot.gameRoot) : zh ? '尚未选择游戏位置' : 'No game location'}
         </span>
         <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={() => void openLauncher()}>
           {zh ? '打开启动器' : 'Open the launcher'}

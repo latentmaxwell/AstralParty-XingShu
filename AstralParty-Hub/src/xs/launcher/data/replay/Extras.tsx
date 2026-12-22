@@ -77,7 +77,7 @@ function usePoster(report: Report) {
 function PosterPagePicker({ poster }: { poster: ReturnType<typeof usePoster> }) {
   if (poster.pages.length <= 1) return null;
   return (
-    <select className="xs-select" aria-label="存哪一页" value={poster.page} disabled={poster.busy} onChange={(event) => poster.setPage(Number(event.target.value))}>
+    <select className="xs-select" aria-label="保存哪一页" value={poster.page} disabled={poster.busy} onChange={(event) => poster.setPage(Number(event.target.value))}>
       {poster.pages.map((part, index) => (
         <option key={index} value={index + 1}>
           第 {index + 1} / {poster.pages.length} 页（{part.end > part.start ? `第 ${part.start + 1}–${part.end} 次选择` : '玩家战绩'}）
@@ -97,11 +97,11 @@ export function ChipsView({ report, onJump }: { report: Report; onJump: Jump }) 
   return (
     <div className="xs-replay-view xs-replay-wide">
       <p className="xs-figure-line">
-        {who === 'all' ? '这局一共' : '这个人'}选了 {events.length} 次筹码，{rerollSummary(events)}。
+        {who === 'all' ? '本局共' : '该玩家共'}选择 {events.length} 次筹码，{rerollSummary(events)}。
       </p>
       <div className="xs-data-filters">
         <Choice
-          label="看谁的"
+          label="查看哪位玩家"
           value={who}
           options={[['all', '所有人'], ...report.players.map((player): [string, string] => [player.id, `${player.label} ${heroDisplayName(player)}`])]}
           onChange={setWho}
@@ -109,18 +109,18 @@ export function ChipsView({ report, onJump }: { report: Report; onJump: Jump }) 
         <span className="xs-replay-actions">
           <PosterPagePicker poster={poster} />
           <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={poster.busy} onClick={poster.save}>
-            {poster.busy ? '正在生成…' : '存成一张长图'}
+            {poster.busy ? '正在生成…' : '保存为长图'}
           </button>
         </span>
       </div>
       {poster.failed && (
         <p className="xs-note" role="alert">
-          图片没生成出来。再试一次，或者到“导出”里存成网页战报。
+          图片生成失败。请重试，或在“导出”中保存为网页战报。
         </p>
       )}
 
       {events.length === 0 ? (
-        <p className="xs-look-empty xs-muted">这样筛下来没有选筹码的记录。</p>
+        <p className="xs-look-empty xs-muted">当前筛选下没有筹码选择记录。</p>
       ) : (
         <ul className="xs-replay-picks">
           {events.map((event, index) => {
@@ -137,7 +137,7 @@ export function ChipsView({ report, onJump }: { report: Report; onJump: Jump }) 
                     <span className="xs-row-title">
                       <SeatDot color={playerSeatColor(player, 1)} />
                       {chipPlayerName(event, player)}
-                      {chosen.id != null ? ` 选了 ${chosen.name}` : `：${chosen.name}`}
+                      {chosen.id != null ? ` 选择了 ${chosen.name}` : `：${chosen.name}`}
                     </span>
                     <span className="xs-row-note">
                       第 {event.round} 轮，来自{event.source || '筹码'}
@@ -154,8 +154,8 @@ export function ChipsView({ report, onJump }: { report: Report; onJump: Jump }) 
                             report.steps,
                             target.position,
                             target.precision === 'step',
-                            `${chipPlayerName(event, player)} 选筹码`,
-                            chosen.id != null ? `第 ${event.round} 轮，选了 ${chosen.name}` : `第 ${event.round} 轮`,
+                            `${chipPlayerName(event, player)} 选择筹码`,
+                            chosen.id != null ? `第 ${event.round} 轮，选择了 ${chosen.name}` : `第 ${event.round} 轮`,
                           ),
                         )
                       }
@@ -177,7 +177,7 @@ export function ChipsView({ report, onJump }: { report: Report; onJump: Jump }) 
                             <span className="xs-row-main">
                               <b>
                                 {chip.name}
-                                {picked && <span className="xs-tag xs-replay-inline-tag">选了这枚</span>}
+                                {picked && <span className="xs-tag xs-replay-inline-tag">已选择</span>}
                               </b>
                               {chip.text && <span className="xs-muted xs-small">{chip.text}</span>}
                             </span>
@@ -224,34 +224,34 @@ export function ExportView({ report }: { report: Report }) {
     <div className="xs-replay-view xs-replay-wide">
       <section aria-labelledby="xs-replay-files" className="xs-replay-noprint">
         <h2 className="xs-h-section" id="xs-replay-files">
-          存成文件
+          保存为文件
         </h2>
-        <p className="xs-muted xs-small">都是在这台电脑上生成的，不会上传。文件里有对局编号和玩家昵称，发出去之前自己看一眼。</p>
+        <p className="xs-muted xs-small">文件均在本机生成，不会上传。文件中包含对局编号和玩家昵称，分享前请先自行查看。</p>
         <ul className="xs-rows">
           <li className="xs-row">
             <span className="xs-row-main">
               <span className="xs-row-title">网页战报</span>
-              <span className="xs-row-note">一个能直接打开的网页，有每个人的战斗数据、经济表、要点和筹码记录，适合发群里存着。</span>
+              <span className="xs-row-note">可直接打开的网页，包含每位玩家的战斗数据、经济表、要点和筹码记录，适合分享到群里留存。</span>
             </span>
             <button
               type="button"
               className="xs-btn xs-btn--outline xs-btn--sm"
               onClick={() => download(`xingshu-report-${fileToken(report.replayId)}.html`, buildStandaloneHtmlReport(report), 'text/html;charset=utf-8')}
             >
-              存成 .html
+              保存为 .html
             </button>
           </li>
           <li className="xs-row">
             <span className="xs-row-main">
               <span className="xs-row-title">筹码长图</span>
               <span className="xs-row-note">
-                一张 1080 宽的长图，有 {report.players.length} 个角色的战绩和 {report.chipEvents.length} 次筹码选择。
+                一张 1080 宽的长图，包含 {report.players.length} 个角色的战绩和 {report.chipEvents.length} 次筹码选择。
               </span>
             </span>
             <span className="xs-replay-actions">
               <PosterPagePicker poster={poster} />
               <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={poster.busy} onClick={poster.save}>
-                {poster.busy ? '正在生成…' : '存成 .png'}
+                {poster.busy ? '正在生成…' : '保存为 .png'}
               </button>
             </span>
           </li>
@@ -259,7 +259,7 @@ export function ExportView({ report }: { report: Report }) {
             <span className="xs-row-main">
               <span className="xs-row-title">完整数据</span>
               <span className="xs-row-note">
-                给会处理数据的人用：有玩家 UID、手牌、转账、任务，以及全部 {report.steps.length} 步的棋盘。里面的信息最全，公开之前想清楚。
+                适合懂数据处理的玩家：包含玩家 UID、手牌、转账、任务，以及全部 {report.steps.length} 步的棋盘。其中信息最完整，公开前请考虑清楚。
               </span>
             </span>
             <button
@@ -267,13 +267,13 @@ export function ExportView({ report }: { report: Report }) {
               className="xs-btn xs-btn--outline xs-btn--sm"
               onClick={() => download(`xingshu-analysis-${fileToken(report.replayId)}.json`, JSON.stringify(report, null, 2), 'application/json;charset=utf-8')}
             >
-              存成 .json
+              保存为 .json
             </button>
           </li>
         </ul>
         {poster.failed && (
           <p className="xs-note" role="alert">
-            图片没生成出来。再试一次，或者先存成网页战报。
+            图片生成失败。请重试，或先保存为网页战报。
           </p>
         )}
       </section>
@@ -296,7 +296,7 @@ export function ExportView({ report }: { report: Report }) {
             <thead>
               <tr>
                 <SortHead id="slot" sort={sort} num={false}>
-                  谁
+                  玩家
                 </SortHead>
                 <SortHead id="totalDamage" sort={sort}>
                   总伤害 / 有效
@@ -345,7 +345,7 @@ export function ExportView({ report }: { report: Report }) {
                       {coop && `${formatInt(player.transferOut)} / `}
                       {formatPre6Rate(player, report.meta.rounds)}
                     </td>
-                    <td className="xs-small xs-replay-held-names">{heldChipNames(player.relics) || '没有'}</td>
+                    <td className="xs-small xs-replay-held-names">{heldChipNames(player.relics) || '无'}</td>
                   </tr>
                 );
               })}
@@ -355,7 +355,7 @@ export function ExportView({ report }: { report: Report }) {
         <div className="xs-replay-sheet-notes">
           {observations.length > 0 && (
             <div>
-              <h3 className="xs-replay-h3">{coop ? '协作记录' : '这局的要点'}</h3>
+              <h3 className="xs-replay-h3">{coop ? '协作记录' : '本局要点'}</h3>
               <ul className="xs-replay-points">
                 {observations.map((line, index) => (
                   <li key={index}>{line}</li>

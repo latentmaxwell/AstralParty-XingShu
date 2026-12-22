@@ -121,24 +121,24 @@ function Form({ zh }: { zh: boolean }) {
       >
         <div className="xs-dialog-text">
           <h2 className="xs-h-page" id="xs-newmod-title">
-            {zh ? "发一个新模组。" : "Publish a new mod."}
+            {zh ? "发布一个新模组。" : "Publish a new mod."}
           </h2>
           <p className="xs-muted">
             {zh
-              ? `先把模组的页面建好，发在${owner ? ` ${owner} ` : "你的账号"}名下；文件可以现在传，也可以建好以后再传。`
+              ? `先创建模组页面，发布在${owner ? ` ${owner} ` : "你的账号"}名下；文件可以现在上传，也可以在页面创建后上传。`
               : `Create the mod’s page under ${owner || "your account"} first. Files can be uploaded now or after the page exists.`}
             {reviewed &&
               (zh
-                ? "新模组和新版本都要先过管理员审核，通过以后才会出现在工坊里。"
+                ? "新模组和新版本都需要先通过管理员审核，通过后才会出现在工坊中。"
                 : " New mods and new versions are reviewed by an admin before they appear in the workshop.")}
           </p>
         </div>
 
         <div className="xs-acct-fields">
           <div className="xs-newmod-group">
-            <span>{zh ? "这是哪一类模组" : "What kind of mod this is"}</span>
+            <span>{zh ? "模组类别" : "What kind of mod this is"}</span>
             <Choice<Category>
-              label={zh ? "这是哪一类模组" : "What kind of mod this is"}
+              label={zh ? "模组类别" : "What kind of mod this is"}
               value={category}
               options={categories}
               disabled={busy}
@@ -146,7 +146,7 @@ function Form({ zh }: { zh: boolean }) {
             />
           </div>
           <label>
-            <span>{zh ? "名字" : "Name"}</span>
+            <span>{zh ? "名称" : "Name"}</span>
             <input
               className="xs-input"
               ref={nameInput}
@@ -162,7 +162,7 @@ function Form({ zh }: { zh: boolean }) {
             />
           </label>
           <label>
-            <span>{zh ? "一两句话介绍它" : "A sentence or two about it"}</span>
+            <span>{zh ? "简介（一两句话）" : "A sentence or two about it"}</span>
             <textarea
               className="xs-input xs-acct-text"
               required
@@ -175,7 +175,7 @@ function Form({ zh }: { zh: boolean }) {
             />
           </label>
           <label>
-            <span>{zh ? "页面的网址" : "Page address"}</span>
+            <span>{zh ? "页面网址" : "Page address"}</span>
             <span className="xs-newmod-slug">
               <span className="xs-muted">{PAGE_ADDRESS}</span>
               <input
@@ -192,19 +192,19 @@ function Form({ zh }: { zh: boolean }) {
             </span>
             <small>
               {zh
-                ? "只能用小写字母、数字、连字符和下划线。"
+                ? "只能使用小写字母、数字、连字符和下划线。"
                 : "Lowercase letters, digits, hyphens and underscores only."}
             </small>
           </label>
           <div className="xs-newmod-group">
-            <span>{zh ? "谁能看到" : "Who can see it"}</span>
+            <span>{zh ? "可见范围" : "Who can see it"}</span>
             <Choice<Visibility>
-              label={zh ? "谁能看到" : "Who can see it"}
+              label={zh ? "可见范围" : "Who can see it"}
               value={visibility}
               options={[
                 ["public", zh ? "所有人" : "Everyone"],
                 ["unlisted", zh ? "有链接的人" : "People with the link"],
-                ["private", zh ? "只有我" : "Only me"],
+                ["private", zh ? "仅自己" : "Only me"],
               ]}
               disabled={busy}
               onChange={setVisibility}
@@ -213,7 +213,7 @@ function Form({ zh }: { zh: boolean }) {
           <label>
             <span>
               {zh
-                ? "给哪些版本的游戏用"
+                ? "适用的游戏版本"
                 : "Which editions of the game it is for"}
             </span>
             <select
@@ -240,7 +240,7 @@ function Form({ zh }: { zh: boolean }) {
           />
           <span>
             {zh
-              ? "现在就把第一个版本的文件传上去"
+              ? "现在上传第一个版本的文件"
               : "Upload the first version’s file now"}
           </span>
         </label>
@@ -264,14 +264,14 @@ function Form({ zh }: { zh: boolean }) {
               />
               <small>
                 {zh
-                  ? "带 .dll 的插件会进人工代码审核；在介绍里附上源代码的地址，审得更快。"
+                  ? "包含 .dll 的插件需经过人工代码审核；在简介中附上源代码地址可加快审核。"
                   : "Plugins that contain a .dll go through manual code review; linking the source in the description speeds that up."}
               </small>
             </label>
             <label>
               <span>
                 {zh
-                  ? "没有文件的话，填一个 https 开头的下载地址"
+                  ? "如果没有文件，请填写以 https 开头的下载地址"
                   : "With no file, give a download address starting with https"}
               </span>
               <input
@@ -295,7 +295,7 @@ function Form({ zh }: { zh: boolean }) {
               <label>
                 <span>
                   {zh
-                    ? "标签，用逗号隔开（可以不填）"
+                    ? "标签，用逗号分隔（选填）"
                     : "Tags, comma-separated (optional)"}
                 </span>
                 <input
@@ -309,7 +309,7 @@ function Form({ zh }: { zh: boolean }) {
             <label>
               <span>
                 {zh
-                  ? "预览图（PNG、JPG 或 WebP，可以不传）"
+                  ? "预览图（PNG、JPG 或 WebP，选填）"
                   : "Preview image (PNG, JPG or WebP, optional)"}
               </span>
               <input
@@ -338,7 +338,7 @@ function Form({ zh }: { zh: boolean }) {
             disabled={busy}
             onClick={closeCreateProjectModal}
           >
-            {zh ? "先不发" : "Not now"}
+            {zh ? "取消" : "Not now"}
           </button>
           <button
             type="submit"
@@ -347,10 +347,10 @@ function Form({ zh }: { zh: boolean }) {
           >
             {busy
               ? zh
-                ? "正在建…"
+                ? "正在创建…"
                 : "Creating…"
               : zh
-                ? "建好这个模组的页面"
+                ? "创建模组页面"
                 : "Create this mod’s page"}
           </button>
         </div>

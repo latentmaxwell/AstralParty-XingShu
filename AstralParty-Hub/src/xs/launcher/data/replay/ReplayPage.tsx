@@ -47,7 +47,7 @@ import { Playback } from './Playback';
 const VIEWS: Array<[ReplayView, string]> = [
   ['overview', '总览'],
   ['economy', '经济与转账'],
-  ['board', '一步一步看'],
+  ['board', '逐步回看'],
   ['chips', '筹码'],
   ['export', '导出'],
 ];
@@ -102,7 +102,7 @@ export default function ReplayPage() {
       } catch (problem) {
         setHistory((prev) => ({
           ...prev,
-          issue: problem instanceof ReplayNoteConflict ? problem.message : '这台电脑上的记录没改成。看看存储权限和剩余空间，再试一次。',
+          issue: problem instanceof ReplayNoteConflict ? problem.message : '本机记录修改失败。请检查存储权限和剩余空间后重试。',
         }));
       }
     },
@@ -121,7 +121,7 @@ export default function ReplayPage() {
     };
     const nativeDrop = () => {
       setPendingFile(null);
-      setUploadHint('文件没有上传。请点“选一个 .rep 文件”，确认以后再上传。');
+      setUploadHint('文件未上传。请点击“选择 .rep 文件”，确认后再上传。');
     };
     window.addEventListener('storage', refresh);
     window.addEventListener(REPLAY_DROP_HINT, nativeDrop);
@@ -162,7 +162,7 @@ export default function ReplayPage() {
     async (input: File | string, fromLink = false) => {
       const mid = typeof input === 'string' ? input.trim() : null;
       if (mid === '') {
-        setError('先填一个对局编号，或者选一个 .rep 文件。');
+        setError('请先输入对局编号，或选择一个 .rep 文件。');
         return;
       }
       request.current?.controller.abort();
@@ -214,7 +214,7 @@ export default function ReplayPage() {
     setReplayInput(queryMid);
     setPendingFile(null);
     setUploadHint('');
-    setError(invalidLink ? '链接里的回放编号或服务器不对。请填一个国服的回放编号。' : '');
+    setError(invalidLink ? '链接中的对局编号或服务器无效。请输入国服的对局编号。' : '');
     if (!queryMid) {
       // 去掉链接以后，表单里不能还留着上一个私人编号。自己选文件打开的那一局没有网址，留着。
       setLoaded((prev) => (!invalidLink && prev?.source === 'upload' ? prev : null));
@@ -344,20 +344,20 @@ export default function ReplayPage() {
       <div className="xs-replay">
         <header className="xs-replay-head">
           <button type="button" className="xs-inline-link xs-replay-back xs-replay-noprint" onClick={closeReport}>
-            换一局看
+            查看其他对局
           </button>
           <h1 className="xs-h-page">
             {title}，{replayRoundLabel(report.meta.rounds)}，{outcome.label}。
           </h1>
           <p className="xs-muted">
-            {replayReportPerspective(report)}，打了 {formatDuration(report.meta.durationSec)}，{report.meta.roomMode}，版本 {report.meta.version}，对局编号{' '}
-            {report.replayId}。一共 {report.steps.length} 步、{report.chipEvents.length} 次筹码选择。
+            {replayReportPerspective(report)}，用时 {formatDuration(report.meta.durationSec)}，{report.meta.roomMode}，版本 {report.meta.version}，对局编号{' '}
+            {report.replayId}。共 {report.steps.length} 步、{report.chipEvents.length} 次筹码选择。
           </p>
           <div className="xs-replay-headbar xs-replay-noprint">
             {shareUrl ? (
-              <CopyLink key={shareUrl} url={shareUrl} context="这一局" label="复制这一局的链接" />
+              <CopyLink key={shareUrl} url={shareUrl} context="本局" label="复制本局链接" />
             ) : (
-              <span className="xs-muted xs-small">从文件导入的回放没有链接可以分享。</span>
+              <span className="xs-muted xs-small">从文件导入的回放没有可分享的链接。</span>
             )}
             {activeEntry && (
               <>
@@ -367,7 +367,7 @@ export default function ReplayPage() {
                   aria-pressed={activeEntry.favorite}
                   onClick={() => changeHistory(() => toggleReplayFavorite(activeEntry.key))}
                 >
-                  {activeEntry.favorite ? '已收藏' : '收藏这一局'}
+                  {activeEntry.favorite ? '已收藏' : '收藏本局'}
                 </button>
                 <NoteInput key={activeEntry.key} current item={activeEntry} recent={recent.includes(activeEntry)} save={saveNote} />
               </>
@@ -380,14 +380,14 @@ export default function ReplayPage() {
           )}
           {error && (
             <p className="xs-note xs-replay-noprint" role="alert">
-              没解析成：{error}
+              解析失败：{error}
             </p>
           )}
         </header>
 
         <div className="xs-replay-tabs xs-replay-noprint" ref={tabsRef} tabIndex={-1}>
           <Choice
-            label="看这一局的哪一部分"
+            label="查看本局的哪一部分"
             value={view}
             options={VIEWS}
             onChange={(next) => {
@@ -395,7 +395,7 @@ export default function ReplayPage() {
               setView(next);
             }}
           />
-          <span className="xs-muted xs-small">有些地图规则和卡牌效果回放里记不全，以游戏里的回放为准。</span>
+          <span className="xs-muted xs-small">部分地图规则和卡牌效果在回放中记录不全，请以游戏内的回放为准。</span>
         </div>
         {linkNotice && (
           <p className="xs-note xs-replay-noprint" role="status">
@@ -430,7 +430,7 @@ export default function ReplayPage() {
         <header className="xs-look-head">
           <h1 className="xs-h-page">{loading ? '正在解析这一局…' : '想把哪一局摊开来看？'}</h1>
           <p className="xs-muted">
-            给一个对局编号，或者一个 .rep 文件。对战局看谁领先、谁翻了盘；合作局看任务进度和队友怎么配合。
+            输入对局编号，或选择一个 .rep 文件。对战局可查看谁领先、谁翻盘；合作局可查看任务进度和队友配合。
           </p>
         </header>
 
@@ -445,18 +445,18 @@ export default function ReplayPage() {
             type="text"
             className="xs-input"
             inputMode="numeric"
-            placeholder="16 位对局编号，比如 1797253652230683"
+            placeholder="16 位对局编号，例如 1797253652230683"
             aria-label="对局编号"
             value={replayInput}
             onChange={(event) => setReplayInput(event.target.value)}
             disabled={loading}
           />
           <button type="submit" className="xs-btn xs-btn--primary" disabled={loading}>
-            {loading ? '解析中…' : '看这一局'}
+            {loading ? '正在解析…' : '解析对局'}
           </button>
           {loading && (
             <button type="button" className="xs-btn xs-btn--outline" onClick={() => request.current?.controller.abort()}>
-              不等了
+              取消
             </button>
           )}
         </form>
@@ -478,9 +478,9 @@ export default function ReplayPage() {
         >
           {filePicker}
           <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={loading} onClick={() => fileInput.current?.click()}>
-            选一个 .rep 文件
+            选择 .rep 文件
           </button>
-          <span className="xs-muted xs-small">文件要传到星枢服务器上解析，传之前会再问你一次。从文件看的回放没有分享链接。</span>
+          <span className="xs-muted xs-small">文件需上传到星枢服务器解析，上传前会再次确认。从文件导入的回放没有分享链接。</span>
           {uploadHint && (
             <span className="xs-small" role="status">
               {uploadHint}
@@ -495,7 +495,7 @@ export default function ReplayPage() {
                 上传并解析
               </button>
               <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" disabled={loading} onClick={() => setPendingFile(null)}>
-                不传了
+                取消
               </button>
             </span>
           )}
@@ -503,13 +503,13 @@ export default function ReplayPage() {
 
         {error && (
           <p className="xs-note" role="alert">
-            没解析成：{error}
+            解析失败：{error}
           </p>
         )}
 
         <section aria-labelledby="xs-replay-history">
           <h2 className="xs-h-section xs-page-section" id="xs-replay-history">
-            这台电脑上看过的
+            本机查看记录
           </h2>
           {historyIssue && (
             <p className="xs-note" role="alert">
@@ -517,12 +517,12 @@ export default function ReplayPage() {
             </p>
           )}
           {history.length === 0 ? (
-            <p className="xs-muted">还没看过哪一局。看过的会记在这里，下次直接点开。</p>
+            <p className="xs-muted">暂无查看记录。查看过的对局会记录在这里，下次可直接打开。</p>
           ) : (
             <div className="xs-data-list">
               <div className="xs-data-filters">
                 <Choice
-                  label="看哪些"
+                  label="查看哪些记录"
                   value={shelf}
                   options={[
                     ['recent', `最近 ${recent.length}`],
@@ -532,11 +532,11 @@ export default function ReplayPage() {
                   onChange={setShelf}
                 />
                 <span className="xs-muted xs-small">
-                  只存在这台电脑上，留最近 {MAX_RECENT} 局；收藏的和写了备注的另外留着。
+                  仅保存在本机，保留最近 {MAX_RECENT} 局；已收藏和有备注的对局另行保留。
                 </span>
               </div>
               {shelfItems.length === 0 ? (
-                <p className="xs-look-empty xs-muted">{shelf === 'favorite' ? '还没收藏过哪一局。' : shelf === 'notes' ? '还没给哪一局写过备注。' : '最近没看过。'}</p>
+                <p className="xs-look-empty xs-muted">{shelf === 'favorite' ? '暂无收藏的对局。' : shelf === 'notes' ? '暂无带备注的对局。' : '最近没有查看记录。'}</p>
               ) : (
                 <ul className="xs-rows">
                   {shelfItems.map((item) => {
@@ -558,7 +558,7 @@ export default function ReplayPage() {
                         </span>
                         <span className="xs-replay-actions">
                           <button type="button" className="xs-btn xs-btn--primary xs-btn--sm" disabled={loading} onClick={() => openFromHistory(item)}>
-                            {needsFile ? '重新选这个文件' : '打开'}
+                            {needsFile ? '重新选择文件' : '打开'}
                           </button>
                           <button
                             type="button"
@@ -578,15 +578,15 @@ export default function ReplayPage() {
                                   changeHistory(() => removeReplayHistory(item.key));
                                 }}
                               >
-                                确定删掉
+                                确认删除
                               </button>
                               <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => setRemoving(null)}>
-                                不删了
+                                取消
                               </button>
                             </>
                           ) : (
                             <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => setRemoving(item.key)}>
-                              删掉
+                              删除
                             </button>
                           )}
                         </span>
@@ -603,22 +603,22 @@ export default function ReplayPage() {
       <aside className="xs-page-side xs-data-side">
         <section aria-labelledby="xs-replay-where">
           <h2 className="xs-h-section" id="xs-replay-where">
-            编号在哪里找
+            如何找到对局编号
           </h2>
-          <p className="xs-muted">游戏里的对局记录、星枢的对战记录里，每一局都有一个 16 位的回放编号，复制过来就行。</p>
+          <p className="xs-muted">游戏内的对局记录中，每一局都有一个 16 位的对局编号，复制到这里即可。也可以从星枢的对战记录中直接打开一局。</p>
           <Link className="xs-link" to="/player/matches">
-            去对战记录里挑一局
+            前往对战记录选择对局
           </Link>
         </section>
         <section aria-labelledby="xs-replay-what">
           <h2 className="xs-h-section" id="xs-replay-what">
-            能看到什么
+            可查看的内容
           </h2>
           <ul className="xs-replay-points">
-            <li>这一局的名场面，点一下跳到棋盘上的那一步</li>
-            <li>每个人的伤害、经济、筹码，和一轮一轮的走势</li>
-            <li>谁给谁转了星币，哪几轮能去商店却没去</li>
-            <li>整局一步一步地回放，可以存成网页、图片或者打印</li>
+            <li>本局的名场面，点击可跳转到棋盘上对应的一步</li>
+            <li>每位玩家的伤害、经济、筹码，以及逐轮走势</li>
+            <li>谁向谁转了星币，哪些轮次可到店但未去</li>
+            <li>整局逐步回放，可保存为网页、图片或打印</li>
           </ul>
         </section>
       </aside>

@@ -74,13 +74,13 @@ function Rules({ room, zh }: { room: RoomController; zh: boolean }) {
   return (
     <section aria-labelledby="xs-room-rules">
       <h2 className="xs-h-section xs-page-section" id="xs-room-rules">
-        {inRoom ? (zh ? '房间规则' : 'Room rules') : zh ? '开一个什么样的房' : 'What kind of room'}
+        {inRoom ? (zh ? '房间规则' : 'Room rules') : zh ? '新房间的规则' : 'What kind of room'}
       </h2>
       {locked && (
-        <p className="xs-muted xs-tool-lead">{zh ? '只有房主能改规则，下面是这个房间现在的设置。' : 'Only the host can change the rules. These are the current settings.'}</p>
+        <p className="xs-muted xs-tool-lead">{zh ? '只有房主可以更改规则，以下是房间当前的设置。' : 'Only the host can change the rules. These are the current settings.'}</p>
       )}
       <div className="xs-rows">
-        <SettingRow title={zh ? '玩法' : 'Mode'} note={inRoom ? (zh ? '退出房间以后才能换玩法。' : 'Leave the room to switch mode.') : undefined} stack>
+        <SettingRow title={zh ? '玩法' : 'Mode'} note={inRoom ? (zh ? '退出房间后才能更换玩法。' : 'Leave the room to switch mode.') : undefined} stack>
           <Pick
             label={zh ? '玩法' : 'Mode'}
             value={draft.modeId}
@@ -90,7 +90,7 @@ function Rules({ room, zh }: { room: RoomController; zh: boolean }) {
             onChange={room.pickMode}
             extra={(option) =>
               room.modeOpen[option.id] === false ? (
-                <span className="xs-tag xs-tag--plain xs-room-flag">{zh ? '现在没开' : 'Closed'}</span>
+                <span className="xs-tag xs-tag--plain xs-room-flag">{zh ? '未开放' : 'Closed'}</span>
               ) : option.seasonal ? (
                 <span className="xs-tag xs-room-flag">{zh ? '限时' : 'Event'}</span>
               ) : null
@@ -160,7 +160,7 @@ function Rules({ room, zh }: { room: RoomController; zh: boolean }) {
             onChange={(id) => setDraft((previous) => ({ ...previous, speedType: id }))}
           />
         </SettingRow>
-        <SettingRow title={zh ? '房间标签' : 'Room tag'} note={zh ? '别人在大厅列表里会看到它。' : 'Shown to others in the lobby list.'} stack>
+        <SettingRow title={zh ? '房间标签' : 'Room tag'} note={zh ? '其他玩家可在大厅列表中看到。' : 'Shown to others in the lobby list.'} stack>
           <Pick
             label={zh ? '房间标签' : 'Room tag'}
             value={draft.roomLabel}
@@ -179,7 +179,7 @@ function Rules({ room, zh }: { room: RoomController; zh: boolean }) {
           />
         )}
         {!inRoom && (
-          <SettingRow title={zh ? '房间名' : 'Room name'} note={zh ? '不填就用你的昵称起一个。' : 'Leave empty to use a default based on your nickname.'}>
+          <SettingRow title={zh ? '房间名' : 'Room name'} note={zh ? '留空则按你的昵称自动命名。' : 'Leave empty to use a default based on your nickname.'}>
             <input
               className="xs-input xs-room-field"
               value={draft.roomName}
@@ -194,7 +194,7 @@ function Rules({ room, zh }: { room: RoomController; zh: boolean }) {
             />
           </SettingRow>
         )}
-        <SettingRow title={zh ? '密码' : 'Password'} note={zh ? '不填就是公开房，谁都能进。最多 12 位。' : 'Leave empty for a public room. Up to 12 characters.'}>
+        <SettingRow title={zh ? '密码' : 'Password'} note={zh ? '留空即为公开房，任何人都可加入。最多 12 位。' : 'Leave empty for a public room. Up to 12 characters.'}>
           <input
             className="xs-input xs-room-field"
             value={draft.password}
@@ -214,14 +214,14 @@ function Rules({ room, zh }: { room: RoomController; zh: boolean }) {
         <div className="xs-chip-row xs-room-submit">
           {inRoom ? (
             <button type="button" className="xs-btn xs-btn--outline" disabled={Boolean(busy)} onClick={() => void room.modify()}>
-              {busy === 'modify' ? (zh ? '正在发给游戏…' : 'Sending…') : zh ? '把这些改动用到房间上' : 'Apply these changes to the room'}
+              {busy === 'modify' ? (zh ? '正在发送到游戏…' : 'Sending…') : zh ? '将改动应用到房间' : 'Apply these changes to the room'}
             </button>
           ) : (
             <button type="button" className="xs-btn xs-btn--primary" disabled={!inLobby || Boolean(busy)} onClick={() => void room.create()}>
-              {busy === 'create' ? (zh ? '正在让游戏建房…' : 'Creating…') : zh ? '在游戏里创建房间' : 'Create the room in game'}
+              {busy === 'create' ? (zh ? '正在创建房间…' : 'Creating…') : zh ? '在游戏中创建房间' : 'Create the room in game'}
             </button>
           )}
-          {!inRoom && !inLobby && <span className="xs-muted xs-small">{zh ? '游戏进到大厅以后才能点。' : 'Available once the game is in the lobby.'}</span>}
+          {!inRoom && !inLobby && <span className="xs-muted xs-small">{zh ? '游戏进入大厅后才能创建。' : 'Available once the game is in the lobby.'}</span>}
         </div>
       )}
     </section>
@@ -238,7 +238,7 @@ function Seat({ index, player, room, zh }: { index: number; player: RoomPlayer |
           {index + 1}
         </span>
         <div className="xs-row-main">
-          <span className="xs-row-note">{zh ? `空位，${locked ? '有密码的人能进' : '谁都能进'}` : `Open seat, ${locked ? 'password needed' : 'anyone can join'}`}</span>
+          <span className="xs-row-note">{zh ? `空位，${locked ? '凭密码可加入' : '任何人都可加入'}` : `Open seat, ${locked ? 'password needed' : 'anyone can join'}`}</span>
         </div>
       </li>
     );
@@ -260,7 +260,7 @@ function Seat({ index, player, room, zh }: { index: number; player: RoomPlayer |
         </span>
         <span className="xs-row-note">
           {[
-            player.isHost ? '' : player.ready ? (zh ? '已准备' : 'Ready') : zh ? '还没准备' : 'Not ready',
+            player.isHost ? '' : player.ready ? (zh ? '已准备' : 'Ready') : zh ? '未准备' : 'Not ready',
             player.playerId > 0 ? `UID ${player.playerId}` : '',
             player.level > 0 ? `Lv.${player.level}` : '',
           ]
@@ -284,7 +284,7 @@ function Seat({ index, player, room, zh }: { index: number; player: RoomPlayer |
               void room.kick(player);
             }}
           >
-            {kicking ? (zh ? '正在移出…' : 'Removing…') : armed ? (zh ? '再点一次，移出房间' : 'Click again to remove') : zh ? '移出' : 'Remove'}
+            {kicking ? (zh ? '正在移出…' : 'Removing…') : armed ? (zh ? '再次点击，移出房间' : 'Click again to remove') : zh ? '移出' : 'Remove'}
           </button>
         </div>
       )}
@@ -305,7 +305,7 @@ function Current({ room, zh }: { room: RoomController; zh: boolean }) {
   return (
     <section aria-labelledby="xs-room-people">
       <h2 className="xs-h-section xs-page-section" id="xs-room-people">
-        {zh ? '房间里的人' : 'Who is here'}
+        {zh ? '房间成员' : 'Who is here'}
       </h2>
       <p className="xs-muted xs-tool-lead">
         {[
@@ -330,7 +330,7 @@ function Current({ room, zh }: { room: RoomController; zh: boolean }) {
           </button>
         )}
         <button type="button" className="xs-btn xs-btn--outline" onClick={() => copy('id', String(snapshot.roomId))}>
-          {copied === 'id' ? (zh ? '房间号已复制' : 'Number copied') : zh ? '只复制房间号' : 'Copy number only'}
+          {copied === 'id' ? (zh ? '房间号已复制' : 'Number copied') : zh ? '仅复制房间号' : 'Copy number only'}
         </button>
         <button
           type="button"
@@ -346,7 +346,7 @@ function Current({ room, zh }: { room: RoomController; zh: boolean }) {
             void room.exit();
           }}
         >
-          {busy === 'exit' ? (zh ? '正在退出…' : 'Leaving…') : leaving ? (zh ? '再点一次，退出房间' : 'Click again to leave') : zh ? '退出房间' : 'Leave the room'}
+          {busy === 'exit' ? (zh ? '正在退出…' : 'Leaving…') : leaving ? (zh ? '再次点击，退出房间' : 'Click again to leave') : zh ? '退出房间' : 'Leave the room'}
         </button>
       </div>
       <ul className="xs-rows xs-room-seats">
@@ -357,7 +357,7 @@ function Current({ room, zh }: { room: RoomController; zh: boolean }) {
           <li>
             <SwitchRow
               title={zh ? '开始时用人机补满空位' : 'Fill empty seats with bots on start'}
-              note={zh ? '人不够也能直接开。' : 'Start even when seats are empty.'}
+              note={zh ? '人数不足时也可直接开始。' : 'Start even when seats are empty.'}
               checked={room.fillBots}
               onChange={room.setFillBots}
             />
@@ -376,15 +376,15 @@ function Others({ room, zh, hasAccount }: { room: RoomController; zh: boolean; h
   return (
     <aside className="xs-page-side xs-room-side" aria-labelledby="xs-room-others">
       <h2 className="xs-h-section" id="xs-room-others">
-        {zh ? '找别人的房间' : 'Find other rooms'}
+        {zh ? '查找其他房间' : 'Find other rooms'}
       </h2>
       {!hasAccount ? (
         <p className="xs-muted xs-small">
-          {zh ? '要看官方大厅里的房间，先在' : 'To browse official lobby rooms, link an account in '}
+          {zh ? '查看官方大厅中的房间，需先在' : 'To browse official lobby rooms, sign in on '}
           <Link className="xs-look-foot-link" to="/player/accounts">
             {zh ? '游戏账号' : 'Game accounts'}
           </Link>
-          {zh ? '里绑定账号。不绑也不影响自己开房。' : '. Creating your own room works without it.'}
+          {zh ? '页登录。未登录也不影响自己开房。' : '. Creating your own room works without it.'}
         </p>
       ) : (
         <>
@@ -399,21 +399,21 @@ function Others({ room, zh, hasAccount }: { room: RoomController; zh: boolean; h
               className="xs-input"
               inputMode="numeric"
               value={query}
-              placeholder={zh ? '填房间号' : 'Room number'}
-              aria-label={zh ? '要查的房间号' : 'Room number to look up'}
+              placeholder={zh ? '输入房间号' : 'Room number'}
+              aria-label={zh ? '要查找的房间号' : 'Room number to look up'}
               onChange={(event) => setQuery(event.target.value)}
             />
             <button type="submit" className="xs-btn xs-btn--outline" disabled={room.busy === 'search'}>
-              {room.busy === 'search' ? (zh ? '正在查…' : 'Looking…') : zh ? '查这个房间' : 'Look it up'}
+              {room.busy === 'search' ? (zh ? '正在查找…' : 'Looking…') : zh ? '查找此房间' : 'Look it up'}
             </button>
           </form>
           {search && (
             <p className="xs-small xs-room-found" role="status">
               {search.found
                 ? zh
-                  ? `房间 #${search.roomId} 正在等人，${search.isPwd ? '要密码' : '不用密码'}。`
+                  ? `房间 #${search.roomId} 正在等待玩家，${search.isPwd ? '需要密码' : '无需密码'}。`
                   : `Room #${search.roomId} is waiting, ${search.isPwd ? 'password needed' : 'no password'}.`
-                : search.error || (zh ? `没找到房间 #${search.roomId}，可能已经开打或者解散了。` : `Room #${search.roomId} was not found. It may have started or closed.`)}
+                : search.error || (zh ? `未找到房间 #${search.roomId}，可能已开始对局或已解散。` : `Room #${search.roomId} was not found. It may have started or closed.`)}
               {search.found && (
                 <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => copy(`found:${search.roomId}`, search.roomId)}>
                   {copied === `found:${search.roomId}` ? (zh ? '已复制' : 'Copied') : zh ? '复制房间号' : 'Copy number'}
@@ -423,13 +423,13 @@ function Others({ room, zh, hasAccount }: { room: RoomController; zh: boolean; h
           )}
 
           <div className="xs-look-section-head xs-room-lobby-head">
-            <span className="xs-muted xs-small">{zh ? '官方大厅里正在等人的房间' : 'Rooms waiting in the official lobby'}</span>
+            <span className="xs-muted xs-small">{zh ? '官方大厅中等待玩家的房间' : 'Rooms waiting in the official lobby'}</span>
             <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" disabled={room.lobbyLoading} onClick={() => void room.reloadLobby()}>
-              {room.lobbyLoading ? (zh ? '正在读…' : 'Loading…') : zh ? '刷新' : 'Refresh'}
+              {room.lobbyLoading ? (zh ? '正在刷新…' : 'Refreshing…') : zh ? '刷新' : 'Refresh'}
             </button>
           </div>
           <Pick
-            label={zh ? '看哪个玩法的房间' : 'Mode to browse'}
+            label={zh ? '选择要查看的玩法' : 'Mode to browse'}
             value={room.lobbyMode}
             options={OFFICIAL_MODES}
             text={(option) => (zh ? option.name : option.enName)}
@@ -437,16 +437,16 @@ function Others({ room, zh, hasAccount }: { room: RoomController; zh: boolean; h
           />
           {room.lobbyError ? (
             <p className="xs-note xs-look-note" role="alert">
-              {zh ? `没读到大厅列表：${room.lobbyError}` : `Could not load the lobby: ${room.lobbyError}`}
+              {zh ? `读取大厅列表失败：${room.lobbyError}` : `Could not load the lobby: ${room.lobbyError}`}
             </p>
           ) : room.lobbyRooms.length === 0 ? (
             <p className="xs-look-empty xs-muted">
               {room.lobbyLoading
                 ? zh
-                  ? '正在问官方服务器…'
+                  ? '正在查询官方服务器…'
                   : 'Asking the official server…'
                 : zh
-                  ? '这个玩法现在没有公开等人的房间。'
+                  ? '这个玩法暂无等待玩家的公开房。'
                   : 'No public rooms are waiting in this mode right now.'}
             </p>
           ) : (
@@ -459,7 +459,7 @@ function Others({ room, zh, hasAccount }: { room: RoomController; zh: boolean; h
                       <span className="xs-muted xs-small xs-room-count">
                         {item.playerCount}/{item.maxPlayers}
                       </span>
-                      {item.hasPwd && <span className="xs-tag xs-tag--plain xs-room-flag">{zh ? '要密码' : 'Locked'}</span>}
+                      {item.hasPwd && <span className="xs-tag xs-tag--plain xs-room-flag">{zh ? '需密码' : 'Locked'}</span>}
                     </span>
                     <span className="xs-row-note">
                       {[
@@ -483,7 +483,7 @@ function Others({ room, zh, hasAccount }: { room: RoomController; zh: boolean; h
             </ul>
           )}
           <p className="xs-muted xs-small">
-            {zh ? '这里只能看。想进哪个房间，复制房间号到游戏里加入。' : 'Read-only. To join one, copy its number and join from inside the game.'}
+            {zh ? '这里仅供查看。加入房间需复制房间号，在游戏中加入。' : 'Read-only. To join one, copy its number and join from inside the game.'}
           </p>
         </>
       )}
@@ -524,16 +524,16 @@ export function RoomPage() {
             ? '游戏现在不在大厅，回到大厅才能开房。'
             : 'The game is not in the lobby. Go back there to open a room.'
           : zh
-            ? '先把游戏开到大厅，才能开房。'
+            ? '先让游戏进入大厅，才能开房。'
             : 'Get the game to the lobby first.';
   const lead = !room.desktop
     ? ''
     : inRoom
       ? zh
-        ? '把邀请发给朋友，人到齐了就在这里开始。'
+        ? '将邀请发给朋友，人到齐后在此开始对局。'
         : 'Send the invite to friends and start here once everyone is in.'
       : zh
-        ? '房间是在游戏里直接建的：星枢把你选的规则发给正在运行的游戏，建好以后这里会显示房间号和每个座位。'
+        ? '房间直接在游戏中创建：星枢将你选择的规则发送给正在运行的游戏，创建完成后这里会显示房间号和各个座位。'
         : 'Rooms are created inside the running game: XingShu sends your rules to it, then shows the room number and seats here.';
 
   const waiting = room.desktop && !inLobby;
@@ -561,16 +561,16 @@ export function RoomPage() {
               <span className="xs-muted xs-small">
                 {running
                   ? zh
-                    ? '游戏开着。在游戏里登录、回到主大厅，这里会自动变成可以开房。'
+                    ? '游戏正在运行。在游戏中登录并回到大厅后，这里会自动变为可开房。'
                     : 'The game is running. Sign in and return to the main lobby; this page will unlock by itself.'
                   : zh
-                    ? '要带着星枢官方插件启动，星枢才能把指令送进游戏。'
+                    ? '需带星枢插件启动，星枢才能向游戏发送指令。'
                     : 'It needs to start with the XingShu plugin so commands can reach the game.'}
               </span>
             </div>
           )}
           {state?.playerId && state.playerId > 0 ? (
-            <p className="xs-muted xs-small xs-look-facts">{zh ? `游戏里现在登录的是 UID ${state.playerId}。` : `The game is signed in as UID ${state.playerId}.`}</p>
+            <p className="xs-muted xs-small xs-look-facts">{zh ? `游戏当前登录的是 UID ${state.playerId}。` : `The game is signed in as UID ${state.playerId}.`}</p>
           ) : null}
           {notice && (
             <p className="xs-note xs-look-note xs-room-notice" role={notice.bad ? 'alert' : 'status'}>
@@ -584,7 +584,7 @@ export function RoomPage() {
                     room.setNotice(null);
                   }}
                 >
-                  {zh ? '换回合作挑战' : 'Switch to Co-op'}
+                  {zh ? '切换为合作挑战' : 'Switch to Co-op'}
                 </button>
               )}
             </p>

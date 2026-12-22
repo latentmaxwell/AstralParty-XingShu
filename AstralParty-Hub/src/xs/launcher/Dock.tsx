@@ -13,12 +13,12 @@ export function Dock() {
 
   const idleNote = !installationId
     ? target.busy
-      ? zh ? '正在找游戏装在哪…' : 'Looking for the game…'
-      : zh ? '还没找到游戏，先选一下游戏位置' : 'Game not found yet. Pick its folder first.'
+      ? zh ? '正在检测游戏位置…' : 'Looking for the game…'
+      : zh ? '尚未找到游戏，请先选择游戏位置' : 'Game not found yet. Pick its folder first.'
     : action === 'running'
       ? launch.connectionLabel
       : count === 0
-        ? zh ? '这次是原版启动，不带模组' : 'Vanilla launch, no mods'
+        ? zh ? '本次为原版启动，不载入模组' : 'Vanilla launch, no mods'
         : mods.activePreset
           ? zh ? `当前方案“${mods.activePreset}”，启动后载入 ${count} 个模组` : `Preset “${mods.activePreset}”, ${count} mods will load`
           : mods.currentPreset

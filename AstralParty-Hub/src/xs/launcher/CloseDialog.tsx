@@ -132,24 +132,24 @@ export function WindowCloseController() {
           </h2>
           <p className="xs-muted">
             {zh
-              ? '收进托盘后星枢在屏幕右下角继续开着，联机和观战不会断，点托盘图标就能回来。'
+              ? '收进托盘后星枢在屏幕右下角继续运行，联机和观战不会中断，点击托盘图标即可返回。'
               : 'In the tray XingShu keeps running, so rooms and spectating stay connected. Click the tray icon to bring it back.'}
           </p>
           {installsOnQuit && (
             <p className="xs-muted">
-              {zh ? '现在退出的话，会顺便装上已经下好的新版本。' : 'Quitting now also installs the update that is already downloaded.'}
+              {zh ? '现在退出会同时安装已下载的新版本。' : 'Quitting now also installs the update that is already downloaded.'}
             </p>
           )}
         </div>
 
         <label className="xs-check">
           <input type="checkbox" checked={remember} disabled={working} onChange={(event) => setRemember(event.target.checked)} />
-          <span>{zh ? '以后都这样，不用再问我。想改的话在设置里。' : 'Do this every time. You can change it in Settings.'}</span>
+          <span>{zh ? '记住此选择，不再询问。可在设置中更改。' : 'Do this every time. You can change it in Settings.'}</span>
         </label>
 
         <div className="xs-dialog-foot">
           <button type="button" className="xs-btn xs-btn--quiet" disabled={working} onClick={() => setOpen(false)}>
-            {zh ? '先不关' : 'Stay open'}
+            {zh ? '取消' : 'Stay open'}
           </button>
           <div className="xs-chip-row">
             <button type="button" className="xs-btn xs-btn--outline" disabled={working} onClick={() => void choose('quit')}>

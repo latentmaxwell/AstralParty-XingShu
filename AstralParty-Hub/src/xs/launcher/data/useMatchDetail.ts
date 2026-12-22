@@ -31,7 +31,7 @@ export function useMatchDetail(record: PlayedMatch, state: LibraryState, account
     const readLocal = async () => {
       const saved = await invoke<MatchDetail | null>('get_game_match_detail', args);
       if (saved && !matchingCloudDetail(record, account.snapshot.matches, saved, pid)) {
-        throw new Error('账号或回放已变更，请刷新对局记录。');
+        throw new Error('账号或回放已变更，请刷新对战记录。');
       }
       return saved;
     };

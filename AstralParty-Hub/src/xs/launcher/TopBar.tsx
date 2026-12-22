@@ -156,7 +156,7 @@ export function TopBar() {
         </Link>
       )}
 
-      <Link className="xs-wordmark" to="/dashboard" aria-label={zh ? '星枢，回到主页' : 'XingShu, back to home'}>
+      <Link className="xs-wordmark" to="/dashboard" aria-label={zh ? '星枢，返回主页' : 'XingShu, back to home'}>
         <XsMark />
         <span>{zh ? '星枢' : 'XingShu'}</span>
       </Link>
@@ -197,7 +197,7 @@ export function TopBar() {
         <div className="xs-pop-host" ref={accountRef}>
           {recovering ? (
             <button type="button" className="xs-account" onClick={() => navigate('/platform-account')}>
-              {recoveryPending ? (zh ? '登录没恢复，点这里重试' : 'Sign-in not restored, retry') : zh ? '正在恢复登录…' : 'Restoring sign-in…'}
+              {recoveryPending ? (zh ? '登录未恢复，点击重试' : 'Sign-in not restored, retry') : zh ? '正在恢复登录…' : 'Restoring sign-in…'}
             </button>
           ) : !user ? (
             <button type="button" className="xs-account" onClick={() => openPlatformAuthModal('login')}>
@@ -220,7 +220,7 @@ export function TopBar() {
                   <div className="xs-account-head">
                     <strong>{user.displayName}</strong>
                     <span className="xs-muted xs-small">
-                      {zh ? `绑定了 ${gameBindings.length} 个游戏账号` : `${gameBindings.length} linked game accounts`}
+                      {zh ? `已绑定 ${gameBindings.length} 个游戏账号` : `${gameBindings.length} linked game accounts`}
                     </span>
                   </div>
                   <button type="button" role="menuitem" className="xs-menu-item" onClick={() => navigate('/platform-account?tab=profile')}>
@@ -238,7 +238,7 @@ export function TopBar() {
                       openCreateProjectModal();
                     }}
                   >
-                    {zh ? '发布我做的模组' : 'Publish a mod I made'}
+                    {zh ? '发布新模组' : 'Publish a mod I made'}
                   </button>
                   <button
                     type="button"

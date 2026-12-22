@@ -22,16 +22,16 @@ type Issue = NonNullable<ReturnType<typeof usePlatformAccount>['persistenceIssue
 export function storageIssueText(issue: Issue, zh: boolean, signedIn: boolean): string {
   if (issue === 'read') {
     return zh
-      ? '读不到这台电脑上存的登录，以前的登录可能还在。检查一下星枢能不能写自己的数据文件夹，再重新打开或登录。'
+      ? '无法读取这台电脑上保存的登录，之前的登录可能仍然存在。请检查星枢能否写入自己的数据文件夹，然后重新打开或重新登录。'
       : 'The saved sign-ins on this PC could not be read and may still exist. Check that XingShu can write its data folder, then reopen or sign in again.';
   }
   if (issue === 'clear') {
     return zh
-      ? '没能确认这台电脑上存的登录已经清掉。共用的电脑上别人可能还能登录，请再试一次。'
+      ? '未能确认这台电脑上保存的登录已清除。在共用的电脑上，他人可能仍可登录，请重试。'
       : 'Could not confirm the saved sign-in was removed. On a shared PC someone may still be able to sign in; try again.';
   }
-  if (!signedIn) return zh ? '登录状态没存上，请再试一次。' : 'The sign-in could not be saved. Try again.';
-  return zh ? '登录状态没存上。这次可以照常用，下次打开星枢可能要重新登录。' : 'The sign-in could not be saved. It works for now, but you may need to sign in again next time.';
+  if (!signedIn) return zh ? '登录状态保存失败，请重试。' : 'The sign-in could not be saved. Try again.';
+  return zh ? '登录状态保存失败。本次可正常使用，下次打开星枢时可能需要重新登录。' : 'The sign-in could not be saved. It works for now, but you may need to sign in again next time.';
 }
 
 /** 登录状态存取出问题时，右下角的一条提示。账号页里已经有同样的提示时不重复出现。 */
@@ -43,7 +43,7 @@ function StorageNotice({ issue, signedIn, zh }: { issue: Issue; signedIn: boolea
   return (
     <aside className="xs-card xs-acct-storage" role="alert">
       <p>{storageIssueText(issue, zh, signedIn)}</p>
-      {retry === 'failed' && <p>{zh ? '还是没存上。' : 'Still could not save.'}</p>}
+      {retry === 'failed' && <p>{zh ? '重试后仍未成功。' : 'Still did not work.'}</p>}
       <div className="xs-acct-found-actions">
         {issue !== 'read' && (
           <button
@@ -60,12 +60,12 @@ function StorageNotice({ issue, signedIn, zh }: { issue: Issue; signedIn: boolea
               }
             }}
           >
-            {retry === 'pending' ? (zh ? '正在重试…' : 'Retrying…') : zh ? '再存一次' : 'Save again'}
+            {retry === 'pending' ? (zh ? '正在重试…' : 'Retrying…') : zh ? '重试' : 'Try again'}
           </button>
         )}
         {signedIn && (
           <Link className="xs-btn xs-btn--quiet xs-btn--sm" to="/platform-account?tab=settings">
-            {zh ? '去账号页看看' : 'Open the account page'}
+            {zh ? '前往星枢账号页' : 'Open the account page'}
           </Link>
         )}
         <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => setDismissed(true)}>
@@ -135,16 +135,16 @@ function AuthForm({ mode, zh }: { mode: Mode; zh: boolean }) {
             {register ? (zh ? '注册一个星枢账号。' : 'Create a XingShu account.') : zh ? '登录星枢账号。' : 'Sign in to XingShu.'}
           </h2>
           <p className="xs-muted">
-            {zh ? '发模组、评论、收藏用的账号，启动器和网页通用。它和游戏号是两回事。' : 'The account for publishing mods, comments and bookmarks, shared by the launcher and the website. It is separate from your game account.'}
+            {zh ? '用于发布模组、评论和收藏的账号，启动器和网页通用。它与游戏账号相互独立。' : 'The account for publishing mods, comments and bookmarks, shared by the launcher and the website. It is separate from your game account.'}
           </p>
         </div>
 
         <Choice<Mode>
-          label={zh ? '登录还是注册' : 'Sign in or register'}
+          label={zh ? '登录或注册' : 'Sign in or register'}
           value={mode}
           disabled={busy}
           options={[
-            ['login', zh ? '我有账号' : 'I have an account'],
+            ['login', zh ? '已有账号' : 'I have an account'],
             ['register', zh ? '注册新账号' : 'Create one'],
           ]}
           onChange={(next) => openPlatformAuthModal(next)}
@@ -159,11 +159,11 @@ function AuthForm({ mode, zh }: { mode: Mode; zh: boolean }) {
           {register && (
             <div className="xs-acct-pair">
               <label>
-                <span>{zh ? '显示的名字（可以不填）' : 'Display name (optional)'}</span>
+                <span>{zh ? '显示名称（选填）' : 'Display name (optional)'}</span>
                 <input className="xs-input" disabled={busy} maxLength={32} value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
               </label>
               <label>
-                <span>{zh ? '邮箱（可以不填）' : 'Email (optional)'}</span>
+                <span>{zh ? '邮箱（选填）' : 'Email (optional)'}</span>
                 <input className="xs-input" type="email" disabled={busy} autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
               </label>
             </div>
@@ -187,7 +187,7 @@ function AuthForm({ mode, zh }: { mode: Mode; zh: boolean }) {
 
         <label className="xs-check">
           <input type="checkbox" checked={remember} disabled={busy} onChange={(event) => setRemember(event.target.checked)} />
-          <span>{zh ? '在这台电脑上记住登录。和别人共用的电脑请不要勾。' : 'Remember the sign-in on this PC. Leave it off on a shared PC.'}</span>
+          <span>{zh ? '在这台电脑上记住登录。与他人共用的电脑请勿勾选。' : 'Remember the sign-in on this PC. Leave it off on a shared PC.'}</span>
         </label>
 
         {error && (
@@ -198,7 +198,7 @@ function AuthForm({ mode, zh }: { mode: Mode; zh: boolean }) {
 
         <div className="xs-dialog-foot">
           <button type="button" className="xs-btn xs-btn--quiet" disabled={busy} onClick={closePlatformAuthModal}>
-            {zh ? '先不登录' : 'Not now'}
+            {zh ? '取消' : 'Not now'}
           </button>
           <button type="submit" className="xs-btn xs-btn--primary" disabled={busy}>
             {busy ? (register ? (zh ? '正在注册…' : 'Creating…') : zh ? '正在登录…' : 'Signing in…') : register ? (zh ? '注册并登录' : 'Create and sign in') : zh ? '登录' : 'Sign in'}

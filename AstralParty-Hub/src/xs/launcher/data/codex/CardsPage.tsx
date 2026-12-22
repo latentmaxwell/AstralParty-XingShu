@@ -94,7 +94,7 @@ export function CardsPage() {
   const [motion, setMotion] = useState(true);
 
   const ownedArts = state.account?.snapshot.altArts;
-  const owned = (art: AltArt) => (!ownedArts ? (zh ? '不知道你有没有' : 'Ownership unknown') : ownedArts.includes(art.id) ? (zh ? '你有这张' : 'Owned') : zh ? '你还没有' : 'Not owned');
+  const owned = (art: AltArt) => (!ownedArts ? (zh ? '拥有情况未知' : 'Ownership unknown') : ownedArts.includes(art.id) ? (zh ? '已拥有' : 'Owned') : zh ? '未拥有' : 'Not owned');
   const needle = query.trim().toLowerCase();
   const hit = (row: { id: number; name: string; description: string }) => !needle || `${row.id} ${row.name} ${row.description}`.toLowerCase().includes(needle);
   const entries: Entry[] =
@@ -144,7 +144,7 @@ export function CardsPage() {
         <section className="xs-data-list" aria-label={zh ? '卡牌' : 'Cards'}>
           <div className="xs-data-filters">
             <Choice<Tab>
-              label={zh ? '看哪些' : 'Show'}
+              label={zh ? '显示范围' : 'Show'}
               value={tab}
               options={[
                 ['cards', zh ? '全部卡牌' : 'All cards'],
@@ -159,8 +159,8 @@ export function CardsPage() {
             <input
               className="xs-input xs-codex-search"
               type="search"
-              aria-label={zh ? '搜卡牌' : 'Search cards'}
-              placeholder={zh ? '搜名字、效果或编号' : 'Search by name, effect or number'}
+              aria-label={zh ? '搜索卡牌' : 'Search cards'}
+              placeholder={zh ? '搜索名称、效果或编号' : 'Search by name, effect or number'}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -176,7 +176,7 @@ export function CardsPage() {
             )}
             <span className="xs-muted xs-small">{zh ? `${entries.length} 张` : `${entries.length}`}</span>
           </div>
-          <ModArtBar mods={mods} noun={zh ? '张卡' : 'cards'} zh={zh} />
+          <ModArtBar mods={mods} noun={zh ? '张卡牌' : 'cards'} zh={zh} />
 
           <ul className="xs-codex-grid">
             {entries.map((entry) => (
@@ -203,11 +203,11 @@ export function CardsPage() {
           {!entries.length && <p className="xs-look-empty xs-muted">{zh ? '没有符合条件的卡牌。' : 'No cards fit this filter.'}</p>}
           {tab === 'art' && !ownedArts && (
             <p className="xs-muted xs-small">
-              {zh ? '想知道自己有哪些异画，先去' : 'To see which you own, sync your account in '}
+              {zh ? '要查看自己拥有的异画，请先前往' : 'To see which you own, sync your account in '}
               <Link className="xs-inline-link" to="/player/profile">
                 {zh ? '玩家资料' : 'Player profile'}
               </Link>
-              {zh ? '同步一次游戏账号。' : '.'}
+              {zh ? '同步一次游戏数据。' : '.'}
             </p>
           )}
         </section>
@@ -218,7 +218,7 @@ export function CardsPage() {
           <CardFigure key={entryKey(shown)} entry={shown} mods={mods} motion={motion} />
           {hasMotion && !(shownMod?.enabled && mods.showMod) && (
             <button type="button" className="xs-link" onClick={() => setMotion((value) => !value)}>
-              {motion ? (zh ? '停下动画' : 'Stop the animation') : zh ? '播放动画' : 'Play the animation'}
+              {motion ? (zh ? '停止动画' : 'Stop the animation') : zh ? '播放动画' : 'Play the animation'}
             </button>
           )}
           <h2 className="xs-figure-line">{shown.art?.name || shown.card.name || `#${shown.card.id}`}</h2>
@@ -228,7 +228,7 @@ export function CardsPage() {
             {shown.card.dedicated && <span className="xs-tag xs-tag--plain">{zh ? '角色专属' : 'Character card'}</span>}
             {shown.art && <span className="xs-tag xs-tag--plain">{owned(shown.art)}</span>}
           </div>
-          <GameProse text={shown.card.description} empty={zh ? '游戏里没有写这张卡的效果。' : 'The game gives no description.'} />
+          <GameProse text={shown.card.description} empty={zh ? '游戏未提供这张卡牌的效果说明。' : 'The game gives no description.'} />
           {shown.art && shown.art.description && shown.art.description !== shown.art.name && <GameProse text={shown.art.description} />}
           <ModNote override={shownMod} zh={zh} />
 
@@ -241,7 +241,7 @@ export function CardsPage() {
                     <span className="xs-codex-thumb">
                       <CardStill entry={{ card: shown.card, art: null }} mods={mods} />
                     </span>
-                    <span className="xs-codex-card-note">{zh ? '原来的' : 'Original'}</span>
+                    <span className="xs-codex-card-note">{zh ? '原卡面' : 'Original'}</span>
                   </button>
                 </li>
                 {versions.map((art) => (
@@ -267,7 +267,7 @@ export function CardsPage() {
 
           {shown.card.relatedCards.length > 0 && (
             <section>
-              <h3 className="xs-h-section">{zh ? '有关的卡' : 'Related cards'}</h3>
+              <h3 className="xs-h-section">{zh ? '相关卡牌' : 'Related cards'}</h3>
               <div className="xs-chip-row">
                 {shown.card.relatedCards.map((id) => {
                   const related = cardById.get(id);

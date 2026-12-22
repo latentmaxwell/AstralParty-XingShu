@@ -13,21 +13,21 @@ import { useMatchDetail } from './useMatchDetail';
 const metric = (value: number | null | undefined) => (value == null ? '—' : value.toLocaleString('zh-CN'));
 
 const DETAIL_ERRORS: Record<string, string> = {
-  REPLAY_UNAVAILABLE: '这一局的回放暂时拿不到，下面是服务器给的基础战绩。',
-  REPLAY_NOT_FOUND: '服务器没有留这一局的回放，下面是基础战绩。',
-  REPLAY_DOWNLOAD_FAILED: '回放没下载下来，可以过一会儿重新读取。',
-  REPLAY_VERSION_UNSUPPORTED: '这个版本的回放星枢还读不了，下面是基础战绩。',
-  REPLAY_PARSE_FAILED: '这个版本的回放星枢还读不了，下面是基础战绩。',
-  REPLAY_ID_MISMATCH: '回放和这一局对不上，没有采用它的数据。',
-  REPLAY_IDENTITY_MISMATCH: '回放和所选账号或这一局对不上，没有采用它的数据。',
-  REPLAY_READ_FAILED: '回放暂时没读成，可以过一会儿重新读取。',
-  REPLAY_TRUNCATED: '回放文件不完整，下面是基础战绩。',
-  REPLAY_STATISTICS_MISSING: '这份回放里没有完整的统计，下面是基础战绩。',
-  REPLAY_SETTLEMENT_MISSING: '这份回放里没有结算，下面是基础战绩。',
-  REPLAY_TIMEOUT: '读回放超时了，可以过一会儿重新读取。',
-  REPLAY_CDN_UNAVAILABLE: '游戏的回放服务暂时连不上，可以过一会儿重新读取。',
-  REPLAY_ID_UNAVAILABLE: '这一局没有回放编号，下面是基础战绩。',
-  REPLAY_TOO_LARGE: '回放太大，星枢没有读，下面是基础战绩。',
+  REPLAY_UNAVAILABLE: '暂时无法获取这一局的回放，以下是服务器提供的基础战绩。',
+  REPLAY_NOT_FOUND: '服务器未保留这一局的回放，以下是基础战绩。',
+  REPLAY_DOWNLOAD_FAILED: '回放下载失败，可稍后重新读取。',
+  REPLAY_VERSION_UNSUPPORTED: '星枢暂不支持读取此版本的回放，以下是基础战绩。',
+  REPLAY_PARSE_FAILED: '星枢暂不支持读取此版本的回放，以下是基础战绩。',
+  REPLAY_ID_MISMATCH: '回放与这一局不匹配，未采用其数据。',
+  REPLAY_IDENTITY_MISMATCH: '回放与所选账号或这一局不匹配，未采用其数据。',
+  REPLAY_READ_FAILED: '回放暂时无法读取，可稍后重新读取。',
+  REPLAY_TRUNCATED: '回放文件不完整，以下是基础战绩。',
+  REPLAY_STATISTICS_MISSING: '回放中没有完整的统计，以下是基础战绩。',
+  REPLAY_SETTLEMENT_MISSING: '回放中没有结算，以下是基础战绩。',
+  REPLAY_TIMEOUT: '读取回放超时，可稍后重新读取。',
+  REPLAY_CDN_UNAVAILABLE: '暂时无法连接游戏的回放服务，可稍后重新读取。',
+  REPLAY_ID_UNAVAILABLE: '这一局没有回放，以下是基础战绩。',
+  REPLAY_TOO_LARGE: '回放文件过大，星枢未读取，以下是基础战绩。',
 };
 
 const METRICS: Array<[string, string, keyof MatchParticipant]> = [
@@ -36,7 +36,7 @@ const METRICS: Array<[string, string, keyof MatchParticipant]> = [
   ['输出', 'Damage', 'damage'],
   ['承伤', 'Taken', 'taken'],
   ['治疗', 'Healing', 'healing'],
-  ['累计金币', 'Coins', 'coins'],
+  ['累计星币', 'Coins', 'coins'],
   ['转账', 'Transfer', 'transfer'],
   ['轮数', 'Turns', 'turns'],
   ['移动', 'Moves', 'movement'],
@@ -107,12 +107,12 @@ export function MatchDialog({
     record.version ? (zh ? `版本 ${record.version}` : `v${record.version}`) : '',
   ].filter(Boolean);
   const status = loading
-    ? zh ? '正在读这一局的战绩和回放结算…' : 'Loading this match…'
+    ? zh ? '正在读取这一局的战绩和回放结算…' : 'Loading this match…'
     : detail?.status === 'ready'
-      ? zh ? `已经存在本机，读取于 ${new Date(detail.observedAt).toLocaleString('zh-CN')}。` : `Saved locally, read ${new Date(detail.observedAt).toLocaleString('en-US')}.`
+      ? zh ? `已保存在本机，读取于 ${new Date(detail.observedAt).toLocaleString('zh-CN')}。` : `Saved locally, read ${new Date(detail.observedAt).toLocaleString('en-US')}.`
       : state.isCloud
-        ? zh ? '云端存着这一局，点“重新读取”可以再取一次回放结算。' : 'Saved in the cloud; read again to refresh the replay stats.'
-        : zh ? '第一次读要这个账号的游戏开着并停在大厅，读过一次以后不开游戏也能看。' : 'The first read needs the game running in the lobby; afterwards it works offline.';
+        ? zh ? '云端已保存这一局，点击“重新读取”可再次获取回放结算。' : 'Saved in the cloud; read again to refresh the replay stats.'
+        : zh ? '首次读取需启动此账号的游戏并停在大厅，之后无需启动游戏即可查看。' : 'The first read needs the game running in the lobby; afterwards it works offline.';
 
   return (
     <div
@@ -131,7 +131,7 @@ export function MatchDialog({
             <p className="xs-muted">{facts.join(' · ')}</p>
           </div>
           <button type="button" className="xs-btn xs-btn--quiet" onClick={close}>
-            {zh ? '关上' : 'Close'}
+            {zh ? '关闭' : 'Close'}
           </button>
         </header>
 
@@ -143,17 +143,17 @@ export function MatchDialog({
         )}
         {(error || detail?.status === 'error') && (
           <p className="xs-note xs-look-note" role="alert">
-            {error || detail?.message || detail?.error || (zh ? '游戏没有返回这一局的详情，过一会儿再试。' : 'The game returned no details; try again later.')}
+            {error || detail?.message || detail?.error || (zh ? '游戏未返回这一局的详情，请稍后重试。' : 'The game returned no details; try again later.')}
           </p>
         )}
         {detail?.refreshError && (
           <p className="xs-note xs-look-note" role="status">
-            {zh ? `重新读取没成功：${detail.refreshError}。下面是之前存下的结算。` : `Reading again failed: ${detail.refreshError}. Showing the saved result.`}
+            {zh ? `重新读取失败：${detail.refreshError}。以下是之前保存的结算。` : `Reading again failed: ${detail.refreshError}. Showing the saved result.`}
           </p>
         )}
         {detail?.statsError && (
           <p className="xs-muted xs-small">
-            {DETAIL_ERRORS[detail.statsError] || (zh ? `回放统计暂时用不了（${detail.statsError}），下面是服务器给的战绩。` : `Replay stats unavailable (${detail.statsError}).`)}
+            {DETAIL_ERRORS[detail.statsError] || (zh ? `回放统计暂时不可用（${detail.statsError}），以下是服务器提供的战绩。` : `Replay stats unavailable (${detail.statsError}).`)}
           </p>
         )}
 
@@ -184,7 +184,7 @@ export function MatchDialog({
                       <strong>{resultWords(place, zh)}</strong>
                       <span className="xs-muted xs-small">
                         {rating == null
-                          ? zh ? '没有评分' : 'No rating'
+                          ? zh ? '未评分' : 'No rating'
                           : `${zh ? '星枢评分' : 'Rating'} ${rating.toFixed(2)}${rating === best ? (zh ? '，本局最高' : ', best') : ''}`}
                       </span>
                     </div>
@@ -207,18 +207,18 @@ export function MatchDialog({
           !loading && (
             <p className="xs-look-empty xs-muted">
               {state.session
-                ? zh ? '这一局还没存下详情。点“重新读取”试试；太久以前的回放服务器可能已经不留了。' : 'No details saved yet. Try reading again; very old replays may be gone.'
-                : zh ? '这一局还没存下详情。启动这个账号的游戏、停在大厅，再回来读。' : 'No details saved yet. Launch the game for this account, stay in the lobby, then read again.'}
+                ? zh ? '这一局尚未保存详情。可点击“重新读取”重试；时间过久的回放，服务器可能已不再保留。' : 'No details saved yet. Try reading again; very old replays may be gone.'
+                : zh ? '这一局尚未保存详情。请启动此账号的游戏并停在大厅，再回来读取。' : 'No details saved yet. Launch the game for this account, stay in the lobby, then read again.'}
             </p>
           )
         )}
 
         {players.length > 0 && (
           <details className="xs-set-history">
-            <summary>{zh ? '评分怎么算的，数据从哪来' : 'How the rating works'}</summary>
+            <summary>{zh ? '评分算法与数据来源' : 'How the rating works'}</summary>
             <p className="xs-muted xs-small">{ratingMethod}</p>
             <p className="xs-muted xs-small">
-              胜负、个人 PVP 名次和对局星级来自游戏的战绩接口；击杀、伤害、治疗这些来自这一局的官方结算或回放结算。统计不全或只有一个人的对局不评分。评分只用来看这一局谁发挥好，不能跨模式比较。
+              胜负、个人 PVP 名次和对局星级来自游戏的战绩接口；击杀、伤害、治疗等数据来自这一局的官方结算或回放结算。统计不全或只有一名玩家的对局不评分。评分仅用于衡量这一局内的表现，不能跨模式比较。
             </p>
           </details>
         )}
@@ -227,11 +227,11 @@ export function MatchDialog({
           <span className="xs-muted xs-small">{status}</span>
           <div className="xs-chip-row xs-match-foot-actions">
             <button type="button" className="xs-btn xs-btn--outline" disabled={loading || !canReread} onClick={reread}>
-              {loading ? (zh ? '正在读…' : 'Loading…') : zh ? '重新读取' : 'Read again'}
+              {loading ? (zh ? '正在读取…' : 'Loading…') : zh ? '重新读取' : 'Read again'}
             </button>
             {replayPath && (
               <Link className="xs-btn xs-btn--primary" to={replayPath}>
-                {zh ? '一轮一轮看回放' : 'Step through the replay'}
+                {zh ? '逐轮查看回放' : 'Step through the replay'}
               </Link>
             )}
           </div>

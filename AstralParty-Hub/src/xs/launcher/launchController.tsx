@@ -338,7 +338,7 @@ function useLaunchState(active: boolean) {
 
   const actionLabel = {
     checking: zh ? '正在检查游戏' : 'Checking game',
-    running: zh ? '游戏运行中' : 'Game running',
+    running: zh ? '游戏正在运行' : 'Game running',
     start: zh ? '启动游戏' : 'Launch game',
     startOfficial: zh ? '启动游戏' : 'Launch game',
   }[action];
@@ -394,11 +394,11 @@ function useLaunchState(active: boolean) {
 
   const connectionLabel = session?.runtimeVersion
     ? zh
-      ? '插件已连接'
+      ? '星枢插件已连接'
       : 'Plugin connected'
     : session?.running
       ? zh
-        ? '游戏运行中'
+        ? '游戏正在运行'
         : 'Game running'
       : session
         ? zh
@@ -427,7 +427,7 @@ function useLaunchState(active: boolean) {
   const componentDetail =
     componentUpdate && installedComponentVersion && availableComponentVersion
       ? zh
-        ? `已装 ${installedComponentVersion}，可去模组页升级到 ${availableComponentVersion} 或还原`
+        ? `已安装 ${installedComponentVersion}，可前往模组页更新到 ${availableComponentVersion} 或还原`
         : `${installedComponentVersion} → ${availableComponentVersion}`
       : installedComponentVersion
         ? zh
@@ -435,7 +435,7 @@ function useLaunchState(active: boolean) {
           : `Installed ${installedComponentVersion}`
         : availableComponentVersion && disk?.state === 'installable'
           ? zh
-            ? `可去模组页选装 ${availableComponentVersion}`
+            ? `可前往模组页选择安装 ${availableComponentVersion}`
             : `Optional in Mods (${availableComponentVersion})`
           : zh
             ? '纯净原版直接启动'
@@ -446,7 +446,7 @@ function useLaunchState(active: boolean) {
   const pipelineNodes: PipelineNode[] = [
     {
       key: 'account',
-      label: zh ? '星枢账号' : 'XingShu account',
+      label: zh ? '游戏账号' : 'Game account',
       value: accountLabel,
       detail: account
         ? account.nick
@@ -460,8 +460,8 @@ function useLaunchState(active: boolean) {
     {
       key: 'directory',
       label: zh ? '游戏位置' : 'Game folder',
-      value: installationId ? folderShort || (zh ? '已选定' : 'Selected') : zh ? '还没选' : 'Not set',
-      detail: target.selected?.install_path || (zh ? '在底部启动栏里选择或粘贴游戏位置' : 'Pick or paste a folder in the launch bar'),
+      value: installationId ? folderShort || (zh ? '已选择' : 'Selected') : zh ? '尚未选择' : 'Not set',
+      detail: target.selected?.install_path || (zh ? '在底部启动栏中选择或粘贴游戏位置' : 'Pick or paste a folder in the launch bar'),
       state: installationId ? 'ok' : 'warn',
     },
     {

@@ -11,7 +11,9 @@ import { isTauriRuntime, webApiBaseUrl } from '../../shared/runtime';
  * 本机资料和云端同步的资料合并后再取；读不到就返回空。
  */
 
-export const STATS_WEB_URL = 'https://astralparty-xingshu.lanxichaxu.cn/xingshu-hub/stats';
+/** 星枢网页版的根地址；模组的网页（评论、收藏、作者的管理工具）都在它下面。 */
+export const WEB_BASE_URL = 'https://astralparty-xingshu.lanxichaxu.cn/xingshu-hub';
+export const STATS_WEB_URL = `${WEB_BASE_URL}/stats`;
 
 export interface Career {
   name: string;

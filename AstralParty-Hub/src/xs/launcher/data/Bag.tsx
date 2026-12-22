@@ -67,7 +67,7 @@ export function Bag({ items, zh }: { items: Array<{ id: number; count: number }>
       .filter((tab, index) => index === 0 || tab.count > 0);
   }, [data, rows, zh]);
 
-  if (!data) return <p className="xs-muted">{zh ? '正在读道具资料…' : 'Loading item details…'}</p>;
+  if (!data) return <p className="xs-muted">{zh ? '正在读取道具资料…' : 'Loading item details…'}</p>;
 
   const tab = tabs.find((entry) => entry.id === tabId) ?? tabs[0];
   const needle = query.trim().toLowerCase();
@@ -93,7 +93,7 @@ export function Bag({ items, zh }: { items: Array<{ id: number; count: number }>
       <div className="xs-data-filters">
         {tabs.length > 1 && (
           <Choice
-            label={zh ? '哪一类' : 'Category'}
+            label={zh ? '分类' : 'Category'}
             value={tab?.id ?? '0'}
             options={tabs.map((entry): [string, string] => [entry.id, `${entry.name} ${entry.count}`])}
             onChange={(next) => {
@@ -106,14 +106,14 @@ export function Bag({ items, zh }: { items: Array<{ id: number; count: number }>
         {tab !== tabs[0] && kinds.length > 1 && (
           <select
             className="xs-select"
-            aria-label={zh ? '哪种类型' : 'Type'}
+            aria-label={zh ? '类型' : 'Type'}
             value={shownKind}
             onChange={(event) => {
               setKind(event.target.value);
               setPage(0);
             }}
           >
-            <option value="all">{zh ? `${tab?.name ?? ''}里的全部` : 'All types'}</option>
+            <option value="all">{zh ? `${tab?.name ?? ''}中的全部` : 'All types'}</option>
             {kinds.map(([type, name]) => (
               <option key={type} value={type}>
                 {name}
@@ -124,8 +124,8 @@ export function Bag({ items, zh }: { items: Array<{ id: number; count: number }>
         <input
           className="xs-input xs-codex-search"
           type="search"
-          aria-label={zh ? '搜道具' : 'Search items'}
-          placeholder={zh ? '在这一类里搜名字或说明' : 'Search this category'}
+          aria-label={zh ? '搜索道具' : 'Search items'}
+          placeholder={zh ? '在此分类中搜索名称或说明' : 'Search this category'}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -153,7 +153,7 @@ export function Bag({ items, zh }: { items: Array<{ id: number; count: number }>
       </ul>
       {!visible.length && (
         <p className="xs-look-empty xs-muted">
-          {needle ? (zh ? '这一类里没有符合的道具。' : 'Nothing in this category fits the search.') : zh ? '这一类里什么都没有。' : 'Nothing in this category.'}
+          {needle ? (zh ? '此分类中没有符合条件的道具。' : 'Nothing in this category fits the search.') : zh ? '此分类中暂无道具。' : 'Nothing in this category.'}
         </p>
       )}
 
@@ -172,7 +172,7 @@ export function Bag({ items, zh }: { items: Array<{ id: number; count: number }>
       )}
       <p className="xs-muted xs-small">
         {zh
-          ? '前面几类和游戏里的背包一样。货币，还有游戏不放进背包的东西（角色、皮肤、表情这些），单独列在后面。'
+          ? '前几个分类与游戏内的背包一致。货币以及游戏不放入背包的物品（角色、皮肤、表情等）单独列在后面。'
           : 'The first categories match the in-game bag. Currency and things the game keeps out of the bag are listed after them.'}
       </p>
     </div>

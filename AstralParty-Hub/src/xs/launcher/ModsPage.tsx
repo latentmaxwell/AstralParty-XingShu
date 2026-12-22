@@ -152,12 +152,12 @@ function ModsList({ view }: { view: View }) {
 
   const notMine = mods.workshop.filter((item) => !item.mine).length;
   const workshopHeadline = notMine
-    ? zh ? `工坊里还有 ${notMine} 个你没装的模组。` : `${notMine} mods in the workshop you have not installed.`
+    ? zh ? `工坊里还有 ${notMine} 个你没安装的模组。` : `${notMine} mods in the workshop you have not installed.`
     : mods.workshopLoading
-      ? zh ? '正在读工坊的清单…' : 'Loading the workshop…'
+      ? zh ? '正在读取工坊清单…' : 'Loading the workshop…'
       : mods.workshopError
-        ? zh ? '工坊现在连不上。' : 'The workshop is unreachable.'
-        : zh ? '工坊里的模组你都装了。' : 'You have every mod in the workshop.';
+        ? zh ? '工坊现在无法连接。' : 'The workshop is unreachable.'
+        : zh ? '工坊里的模组你都安装了。' : 'You have every mod in the workshop.';
 
   return (
     <div className="xs-mods">
@@ -233,7 +233,7 @@ function ModsList({ view }: { view: View }) {
                       }}
                     >
                       {confirmUninstall
-                        ? zh ? '再点一次，确认卸载并还原成原版游戏' : 'Click again to remove and restore the vanilla game'
+                        ? zh ? '再次点击，确认卸载并还原为原版游戏' : 'Click again to remove and restore the vanilla game'
                         : zh ? '卸载星枢插件' : 'Remove the XingShu plugin'}
                     </button>
                   )}
@@ -244,7 +244,7 @@ function ModsList({ view }: { view: View }) {
 
           {!inWorkshop && (
             <button type="button" className="xs-btn xs-btn--outline" onClick={() => setParams({ view: 'workshop' })}>
-              {zh ? '去工坊找更多' : 'Find more in the workshop'}
+              {zh ? '浏览工坊' : 'Find more in the workshop'}
             </button>
           )}
         </div>
@@ -265,7 +265,7 @@ function ModsList({ view }: { view: View }) {
         <div className="xs-mods-status" aria-live="polite">
           {noGame && (
             <p className="xs-note">
-              <span>{zh ? '还没选游戏位置，现在只能看，不能开关。' : 'No game folder yet, so switches are locked.'}</span>
+              <span>{zh ? '尚未选择游戏位置，目前只能查看，无法更改开关。' : 'No game folder yet, so switches are locked.'}</span>
               <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={() => launch.setLocationOpen(true)}>
                 {zh ? '选择游戏位置' : 'Pick the folder'}
               </button>
@@ -279,11 +279,11 @@ function ModsList({ view }: { view: View }) {
                     ? `星枢插件有新版本${launch.availableComponentVersion ? ` ${launch.availableComponentVersion}` : ''}。`
                     : 'A newer XingShu plugin is available.'
                   : zh
-                    ? '官方模组要装上星枢插件才会在游戏里生效。启动游戏时会自动装，也可以现在装。'
+                    ? '官方模组需要安装星枢插件后才会在游戏中生效。启动游戏时会自动安装，也可以立即安装。'
                     : 'Official mods need the XingShu plugin. It installs automatically on launch, or you can install it now.'}
               </span>
               <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={busy} onClick={() => void mods.installCore()}>
-                {launch.componentUpdate ? (zh ? '现在升级' : 'Upgrade now') : zh ? '现在安装' : 'Install now'}
+                {launch.componentUpdate ? (zh ? '立即更新' : 'Upgrade now') : zh ? '立即安装' : 'Install now'}
               </button>
             </p>
           )}
@@ -300,7 +300,7 @@ function ModsList({ view }: { view: View }) {
                   type="button"
                   className="xs-mod-pick"
                   aria-pressed={picked}
-                  title={picked && item.workshopId ? (zh ? '再点一下，看完整介绍' : 'Click again for the full page') : undefined}
+                  title={picked && item.workshopId ? (zh ? '再次点击，查看完整介绍' : 'Click again for the full page') : undefined}
                   onClick={(event) => (picked ? openDetails(item, event.detail) : setSelectedKey(item.key))}
                 >
                   <span className={`xs-tile${picked ? ' xs-tile--on' : ''}`} aria-hidden="true">
@@ -311,13 +311,13 @@ function ModsList({ view }: { view: View }) {
                       <span className="xs-row-title">{item.name}</span>
                       {tag && <span className="xs-tag">{tag}</span>}
                       {item.hasUpdate && <span className="xs-tag">{zh ? '有新版本' : 'Update'}</span>}
-                      {item.adaptation && <span className="xs-tag">{zh ? '要重新适配' : 'Needs re-adapting'}</span>}
+                      {item.adaptation && <span className="xs-tag">{zh ? '需重新适配' : 'Needs re-adapting'}</span>}
                     </span>
                     <span className="xs-mod-brief">{mods.pendingKey === item.key ? (zh ? '正在处理…' : 'Working…') : item.adaptation || item.brief}</span>
                   </span>
                   {picked && item.workshopId && (
                     <span className="xs-mod-go" aria-hidden="true">
-                      {zh ? '看介绍' : 'Details'}
+                      {zh ? '查看介绍' : 'Details'}
                     </span>
                   )}
                 </button>
@@ -352,16 +352,16 @@ function ModsList({ view }: { view: View }) {
           {list.length === 0 && (
             <p className="xs-mods-empty xs-muted">
               {inWorkshop && mods.workshopLoading
-                ? zh ? '正在读工坊的清单…' : 'Loading the workshop…'
+                ? zh ? '正在读取工坊清单…' : 'Loading the workshop…'
                 : inWorkshop && mods.workshopError
-                  ? zh ? `工坊现在连不上：${mods.workshopError}` : `The workshop is unreachable: ${mods.workshopError}`
+                  ? zh ? `无法连接工坊：${mods.workshopError}` : `The workshop is unreachable: ${mods.workshopError}`
                   : query.trim()
-                    ? zh ? `没有找到“${query.trim()}”。` : `Nothing matches “${query.trim()}”.`
+                    ? zh ? `未找到“${query.trim()}”。` : `Nothing matches “${query.trim()}”.`
                     : inWorkshop
-                      ? zh ? '工坊里这一类的模组你都装了。' : 'You already have every mod in this category.'
+                      ? zh ? '此分类的工坊模组已全部安装。' : 'You already have every mod in this category.'
                       : filter === 'on'
-                        ? zh ? '现在没有打开的模组，游戏会以原版启动。' : 'No mods are on. The game will launch vanilla.'
-                        : zh ? '这一类还没有模组。' : 'No mods in this category yet.'}
+                        ? zh ? '当前没有已启用的模组，游戏将以原版启动。' : 'No mods are on. The game will launch vanilla.'
+                        : zh ? '此分类暂无模组。' : 'No mods in this category yet.'}
             </p>
           )}
         </section>
@@ -394,18 +394,18 @@ function ModsList({ view }: { view: View }) {
             <p className="xs-mod-desc">{selected.brief}</p>
             {selected.adaptation && (
               <p className="xs-mod-desc xs-mod-hint" role="status">
-                {zh ? `要重新适配：${selected.adaptation}` : `Needs re-adapting: ${selected.adaptation}`}
+                {zh ? `需重新适配：${selected.adaptation}` : `Needs re-adapting: ${selected.adaptation}`}
               </p>
             )}
             {selected.hasInGameSettings && (
               <p className="xs-mod-desc xs-mod-hint">
-                {zh ? `想调设置：进游戏点悬浮球，在功能中心找“${selected.name}”。` : `To adjust it: open the floating ball in game and find “${selected.name}”.`}
+                {zh ? `如需调整设置：进入游戏后点击悬浮球，在功能中心找到“${selected.name}”。` : `To adjust it: open the floating ball in game and find “${selected.name}”.`}
               </p>
             )}
             <ModActions item={selected} />
             {selected.workshopId && (
               <Link className="xs-btn xs-btn--outline xs-mod-more" to={`/mod/${encodeURIComponent(selected.workshopId)}`} state={backState}>
-                {zh ? '看完整介绍、截图和更新记录' : 'Full description, screenshots and changelog'}
+                {zh ? '查看完整介绍、截图和更新记录' : 'Full description, screenshots and changelog'}
               </Link>
             )}
           </div>

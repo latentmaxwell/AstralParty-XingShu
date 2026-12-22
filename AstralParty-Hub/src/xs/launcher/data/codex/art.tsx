@@ -90,14 +90,14 @@ export function ModArtBar({ mods, noun, zh }: { mods: ArtMods; noun: string; zh:
   return (
     <div className="xs-codex-mods">
       <span className="xs-muted xs-small">
-        {zh ? `有 ${mods.replacedCount} ${noun}的图被你装的模组换过。` : `${mods.replacedCount} ${noun} have art replaced by your mods.`}
+        {zh ? `有 ${mods.replacedCount} ${noun}的图已被你安装的模组替换。` : `${mods.replacedCount} ${noun} have art replaced by your mods.`}
       </span>
       <Choice
-        label={zh ? '看哪种图' : 'Which art'}
+        label={zh ? '图片来源' : 'Which art'}
         value={mods.showMod ? 'mod' : 'game'}
         options={[
-          ['mod', zh ? '看模组的图' : 'Mod art'],
-          ['game', zh ? '看原版的图' : 'Original art'],
+          ['mod', zh ? '模组图片' : 'Mod art'],
+          ['game', zh ? '原版图片' : 'Original art'],
         ]}
         onChange={(next) => mods.setShowMod(next === 'mod')}
       />
@@ -107,7 +107,7 @@ export function ModArtBar({ mods, noun, zh }: { mods: ArtMods; noun: string; zh:
         aria-pressed={mods.onlyReplaced}
         onClick={() => mods.setOnlyReplaced((value) => !value)}
       >
-        {zh ? '只看换过的' : 'Replaced only'}
+        {zh ? '只看已替换的' : 'Replaced only'}
       </button>
     </div>
   );
@@ -119,8 +119,8 @@ export function ModNote({ override, zh }: { override: EncyclopediaAssetOverride 
   return (
     <p className="xs-muted xs-small">
       {override.enabled
-        ? zh ? `这张图被模组「${override.modName}」换掉了。` : `Replaced by the mod “${override.modName}”.`
-        : zh ? `模组「${override.modName}」会换这张图，不过它现在关着。` : `The mod “${override.modName}” replaces this, but it is turned off.`}
+        ? zh ? `这张图已被模组“${override.modName}”替换。` : `Replaced by the mod “${override.modName}”.`
+        : zh ? `模组“${override.modName}”会替换这张图，但当前已停用。` : `The mod “${override.modName}” replaces this, but it is turned off.`}
     </p>
   );
 }

@@ -72,13 +72,13 @@ export function SpectatorPage() {
     const result = await launchSpectatorClient();
     setLaunching(false);
     if (!result) {
-      setLaunchNote(zh ? `没能启动 ${altPlatform} 上的游戏。先确认这个平台已经装好游戏，再试一次。` : `Could not start the game on ${altPlatform}. Check that it is installed there, then try again.`);
+      setLaunchNote(zh ? `无法启动 ${altPlatform} 上的游戏。请确认这个渠道已安装游戏后重试。` : `Could not start the game on ${altPlatform}. Check that it is installed there, then try again.`);
     } else if (result.alreadyRunning) {
-      setLaunchNote(zh ? '小号的游戏已经开着了。它连上星枢以后，上面那一行会自己变。' : 'The alt’s game is already running. The row above updates once it connects.');
+      setLaunchNote(zh ? '小号的游戏已在运行。连接星枢后，上方的状态会自动更新。' : 'The alt’s game is already running. The row above updates once it connects.');
     } else if (!result.success) {
-      setLaunchNote(zh ? `没能启动：${result.message || '游戏没有回应'}。` : `Could not start: ${result.message || 'the game did not respond'}.`);
+      setLaunchNote(zh ? `启动失败：${result.message || '游戏没有回应'}。` : `Could not start: ${result.message || 'the game did not respond'}.`);
     } else {
-      setLaunchNote(zh ? `已经让 ${altPlatform} 去启动游戏了。在那个游戏里登录小号，这里会自动更新。` : `Asked ${altPlatform} to start the game. Log the alt in there and this page updates by itself.`);
+      setLaunchNote(zh ? `已通知 ${altPlatform} 启动游戏。在游戏中登录小号后，这里会自动更新。` : `Asked ${altPlatform} to start the game. Log the alt in there and this page updates by itself.`);
     }
   };
 
@@ -94,17 +94,17 @@ export function SpectatorPage() {
     if (!desktop) return zh ? '观战要在电脑上的星枢里用。' : 'Spectating works in the desktop app.';
     if (hasRoom && !isConnected) return zh ? '小号断开了，下面是它最后看到的手牌。' : 'The alt disconnected. Below are the last hands it saw.';
     if (hasRoom) return zh ? `正在看房间 #${roomState.roomId} 的四家手牌。` : `Watching all four hands in room #${roomState.roomId}.`;
-    if (accountMode === null) return zh ? '先选一个用来观战的号。' : 'First choose which account will spectate.';
-    if (managedIdle) return zh ? '星枢托管的号还没上线，先用自己的小号。' : 'Managed accounts are not live yet. Use your own alt for now.';
-    if (autoFollowState === 'AUTO_JOIN_FAILED') return zh ? '小号没能进你的对局。' : 'The alt could not join your match.';
-    if (autoFollowState === 'AUTO_JOINING') return zh ? '正在让小号进你的对局。' : 'Sending the alt into your match.';
+    if (accountMode === null) return zh ? '先选择用来观战的账号。' : 'First choose which account will spectate.';
+    if (managedIdle) return zh ? '星枢托管的账号还没上线，先用自己的小号。' : 'Managed accounts are not live yet. Use your own alt for now.';
+    if (autoFollowState === 'AUTO_JOIN_FAILED') return zh ? '小号没能进入你的对局。' : 'The alt could not join your match.';
+    if (autoFollowState === 'AUTO_JOINING') return zh ? '正在让小号进入你的对局。' : 'Sending the alt into your match.';
     if (autoFollowState === 'SPECTATING') return zh ? '小号进房了，正在等第一份手牌。' : 'The alt is in the room; waiting for the first hands.';
-    if (autoFollowState === 'LAUNCHING_SPECTATOR_CLIENT') return zh ? '正在把小号的游戏开起来。' : 'Starting the alt’s game.';
+    if (autoFollowState === 'LAUNCHING_SPECTATOR_CLIENT') return zh ? '正在启动小号的游戏。' : 'Starting the alt’s game.';
     if (!spectatorSession) {
-      if (!altBinding) return zh ? '先告诉星枢，哪个号是你的小号。' : 'First tell XingShu which account is your alt.';
-      return zh ? '先把小号的游戏开起来。' : 'Start the alt’s game first.';
+      if (!altBinding) return zh ? '先告诉星枢，哪个账号是你的小号。' : 'First tell XingShu which account is your alt.';
+      return zh ? '先启动小号的游戏。' : 'Start the alt’s game first.';
     }
-    if (!isConnected) return zh ? '小号的游戏连上了，还没认出登的是哪个号。' : 'The alt’s game is connected, but its account is not recognised yet.';
+    if (!isConnected) return zh ? '小号的游戏已连接，还没认出登录的是哪个账号。' : 'The alt’s game is connected, but its account is not recognised yet.';
     if (autoFollowState === 'MAIN_MATCH_ENDED') return zh ? '这一局打完了，等你开下一局。' : 'That match is over. Waiting for your next one.';
     if (mainInMatch) return zh ? '你已经在对局里，小号马上跟进来。' : 'You are in a match; the alt is about to follow.';
     return zh ? '小号已经就位，等你开一局。' : 'The alt is ready. Waiting for you to start a match.';
@@ -116,7 +116,7 @@ export function SpectatorPage() {
     </button>
   ) : (
     <Link className="xs-btn xs-btn--outline xs-btn--sm" to="/player/accounts">
-      {zh ? '去绑定小号' : 'Bind the alt'}
+      {zh ? '前往记录小号' : 'Bind the alt'}
     </Link>
   );
 
@@ -128,7 +128,7 @@ export function SpectatorPage() {
           {desktop && !hasRoom && (
             <p className="xs-muted">
               {zh
-                ? '用另一个账号（小号）观战你自己正在打的对局，四家手牌就会显示在这里。主账号照常玩，不用退出。'
+                ? '用另一个账号（小号）观战你正在进行的对局，四家手牌会显示在这里。主账号照常游戏，无需退出。'
                 : 'A second account (your alt) spectates the match you are playing, and all four hands show up here. Your main account keeps playing as usual.'}
             </p>
           )}
@@ -140,7 +140,7 @@ export function SpectatorPage() {
           <section aria-labelledby="xs-spec-sides">
             <div className="xs-look-section-head">
               <h2 className="xs-h-section" id="xs-spec-sides">
-                {zh ? '两个账号现在的状态' : 'Where the two accounts are'}
+                {zh ? '两个账号的当前状态' : 'Where the two accounts are'}
               </h2>
               <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => void manualRefresh()} disabled={isRefreshing}>
                 {isRefreshing ? (zh ? '正在刷新…' : 'Checking…') : zh ? '刷新' : 'Check again'}
@@ -168,11 +168,11 @@ export function SpectatorPage() {
               </p>
             )}
             <p className="xs-muted xs-small xs-spec-foot">
-              {zh ? '哪个是主账号、哪个是小号，在' : 'Which account is the main one and which is the alt is set in '}
+              {zh ? '主账号和小号分别是哪个，在' : 'Which account is the main one and which is the alt is set in '}
               <Link className="xs-look-foot-link" to="/player/accounts">
                 {zh ? '游戏账号' : 'Game accounts'}
               </Link>
-              {zh ? '里绑定。两个号要登在不同平台的游戏里，才能同时开着。' : '. The two accounts have to be on different platforms to run at the same time.'}
+              {zh ? '页记录。两个账号需登录在不同渠道的游戏中，才能同时在线。' : '. The two accounts have to be on different platforms to run at the same time.'}
             </p>
           </section>
         )}
@@ -183,10 +183,10 @@ export function SpectatorPage() {
               {zh ? '自动跟随' : 'Auto-follow'}
             </h2>
             {accountMode === null ? (
-              <p className="xs-spec-follow-now">{zh ? '还没选用哪个号观战，所以现在不会自动跟。' : 'No spectating account is chosen yet, so nothing follows automatically.'}</p>
+              <p className="xs-spec-follow-now">{zh ? '尚未选择观战账号，因此暂不会自动跟随。' : 'No spectating account is chosen yet, so nothing follows automatically.'}</p>
             ) : managedIdle ? (
               <p className="xs-spec-follow-now">
-                {zh ? '托管服务还没上线，所以现在不会自动跟。可以开启下面的本机验证，或者换成自己的小号。' : 'The managed service is not live, so nothing follows automatically. Turn on local validation below, or switch to your own alt.'}
+                {zh ? '托管服务尚未上线，因此暂不会自动跟随。可开启下方的本机托管验证，或切换为自己的小号。' : 'The managed service is not live, so nothing follows automatically. Turn on local validation below, or switch to your own alt.'}
               </p>
             ) : (
               <FollowStatus state={autoFollowState} context={autoFollowContext} onRetry={() => void retryAutoFollow()} onManualJoin={(code) => void manualJoinAutoFollow(code)} onReset={resetAutoFollow} zh={zh} />
@@ -210,7 +210,7 @@ export function SpectatorPage() {
             <h2 className="xs-h-section xs-page-section" id="xs-spec-hands-empty">
               {zh ? '四家手牌' : 'All four hands'}
             </h2>
-            <p className="xs-look-empty">{zh ? '小号进了你的对局以后，四家手牌会显示在这里。' : 'Once the alt is inside your match, all four hands show up here.'}</p>
+            <p className="xs-look-empty">{zh ? '小号进入你的对局后，四家手牌会显示在这里。' : 'Once the alt is inside your match, all four hands show up here.'}</p>
           </section>
         )}
 

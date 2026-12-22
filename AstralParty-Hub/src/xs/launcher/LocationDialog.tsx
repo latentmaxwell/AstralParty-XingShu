@@ -39,7 +39,7 @@ export function LocationDialog() {
         </h2>
 
         <fieldset className="xs-location-group" disabled={busy}>
-          <legend className="xs-h-section">{zh ? '你从哪个渠道玩' : 'Which edition do you play'}</legend>
+          <legend className="xs-h-section">{zh ? '选择游戏渠道' : 'Which edition do you play'}</legend>
           <div className="xs-chip-row">
             {extensionChannels.map(([id]) => (
               <button key={id} type="button" className="xs-btn xs-btn--outline" aria-pressed={target.channel === id} onClick={() => target.setChannel(id)}>
@@ -49,7 +49,7 @@ export function LocationDialog() {
           </div>
           {target.channel.startsWith('STEAM_') && (
             <p className="xs-muted xs-small">
-              {zh ? 'Steam 如果弹出版本选择，选和这里一样的国服或国际服。' : 'If Steam asks for an edition, choose the same one as here.'}
+              {zh ? '如果 Steam 弹出版本选择，请选择与这里相同的国服或国际服。' : 'If Steam asks for an edition, choose the same one as here.'}
             </p>
           )}
         </fieldset>
@@ -75,8 +75,8 @@ export function LocationDialog() {
           ) : (
             <p className="xs-muted">
               {target.busy
-                ? zh ? '正在找…' : 'Detecting…'
-                : zh ? '这个渠道没有自动找到游戏。把游戏文件夹的路径粘贴到下面就行。' : 'Not found automatically for this edition. Paste the game folder path below.'}
+                ? zh ? '正在检测…' : 'Detecting…'
+                : zh ? '此渠道未自动找到游戏。将游戏文件夹的路径粘贴到下方即可。' : 'Not found automatically for this edition. Paste the game folder path below.'}
             </p>
           )}
           <form
@@ -95,7 +95,7 @@ export function LocationDialog() {
               placeholder={zh ? '例如 D:\\Steam\\steamapps\\common\\Astral Party' : 'e.g. D:\\Steam\\steamapps\\common\\Astral Party'}
             />
             <button type="submit" className="xs-btn xs-btn--outline" disabled={target.busy || busy || !target.path.trim()}>
-              {zh ? '用这个位置' : 'Use this folder'}
+              {zh ? '使用此位置' : 'Use this folder'}
             </button>
           </form>
           {target.error && (
@@ -107,10 +107,10 @@ export function LocationDialog() {
 
         <div className="xs-dialog-foot">
           <button type="button" className="xs-btn xs-btn--quiet" disabled={busy || target.busy} onClick={() => void launch.refresh()}>
-            {target.busy ? (zh ? '正在重新找…' : 'Rescanning…') : zh ? '重新自动找一遍' : 'Scan again'}
+            {target.busy ? (zh ? '正在重新检测…' : 'Rescanning…') : zh ? '重新自动检测' : 'Scan again'}
           </button>
           <button type="button" className="xs-btn xs-btn--primary" onClick={close}>
-            {zh ? '好了' : 'Done'}
+            {zh ? '完成' : 'Done'}
           </button>
         </div>
       </div>

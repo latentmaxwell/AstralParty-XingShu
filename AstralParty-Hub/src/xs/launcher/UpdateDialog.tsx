@@ -7,9 +7,9 @@ import { ReleaseNotes } from './ReleaseNotes';
 const mb = (bytes: number) => (bytes / 1048576).toFixed(1);
 
 function timeLeft(seconds: number, zh: boolean): string {
-  if (seconds < 60) return zh ? `大约还要 ${seconds} 秒` : `about ${seconds}s left`;
+  if (seconds < 60) return zh ? `大约还需 ${seconds} 秒` : `about ${seconds}s left`;
   const minutes = Math.ceil(seconds / 60);
-  return zh ? `大约还要 ${minutes} 分钟` : `about ${minutes} min left`;
+  return zh ? `大约还需 ${minutes} 分钟` : `about ${minutes} min left`;
 }
 
 function progressSentence(progress: UpdateProgress | null, zh: boolean): string {
@@ -70,9 +70,9 @@ export function UpdatePromptController() {
     if (!result && state.error && state.phase === 'idle' && state.isDesktopRuntime) {
       return (
         <div className="xs-update-bar" role="alert">
-          <span className="xs-update-bar-text">{zh ? `没查到更新：${state.error}` : `Could not check for updates: ${state.error}`}</span>
+          <span className="xs-update-bar-text">{zh ? `检查更新失败：${state.error}` : `Could not check for updates: ${state.error}`}</span>
           <button type="button" className="xs-btn xs-btn--sm xs-update-bar-btn" onClick={() => void appUpdateStore.checkForUpdates()}>
-            {zh ? '再查一次' : 'Check again'}
+            {zh ? '重新检查' : 'Check again'}
           </button>
           <button type="button" className="xs-btn xs-btn--sm xs-update-bar-quiet" onClick={appUpdateStore.dismissError}>
             {zh ? '知道了' : 'Dismiss'}
@@ -90,17 +90,17 @@ export function UpdatePromptController() {
   const waiting = state.autoRestart === 'waiting';
   const automatic = state.autoRestart !== null || (allowsAutoInstall(state.prefs, result) && phase === 'downloading');
   const restartText = state.installOnExit
-    ? zh ? '已经安排好：你退出星枢时装上新版本。' : 'Scheduled: the update installs when you quit XingShu.'
+    ? zh ? '已安排：退出星枢时安装新版本。' : 'Scheduled: the update installs when you quit XingShu.'
     : countdown !== null
       ? zh ? `${countdown} 秒后自动安装并重启星枢。` : `Installing and restarting in ${countdown}s.`
       : waiting
-        ? zh ? '新版本已经备好。等游戏和安装任务都结束、星枢空闲时开始倒数重启。' : 'Update ready. The countdown starts once the game and installs finish and XingShu is idle.'
+        ? zh ? '新版本已准备就绪。待游戏和安装任务全部结束、星枢空闲时开始倒计时重启。' : 'Update ready. The countdown starts once the game and installs finish and XingShu is idle.'
         : '';
   const size = release.desktop?.size && release.desktop.size > 0 ? `${mb(release.desktop.size)} MB` : '';
   const bannerDismissed = state.bannerDismissedSequence === release.sequence;
   const blockedReason = !result.canApply
     ? zh
-      ? '现在这个星枢不是从安装位置打开的，没法自己更新。请从已安装的星枢，或完整解压出来的文件夹里打开。'
+      ? '当前的星枢不是从安装位置打开的，无法自行更新。请从已安装的星枢或完整解压的文件夹中打开。'
       : 'This copy was not started from its install folder and cannot update itself. Start the installed XingShu or the fully extracted folder.'
     : result.checkWarning || '';
   const canSelfUpdate = result.canApply && !result.checkWarning;
@@ -111,14 +111,14 @@ export function UpdatePromptController() {
       : phase === 'downloading'
         ? zh ? `新版本 ${release.version}：${progressSentence(state.progress, zh)}` : `Version ${release.version}: ${progressSentence(state.progress, zh)}`
         : phase === 'ready'
-          ? zh ? `新版本 ${release.version} 已经下好，可以装了。` : `Version ${release.version} is downloaded and ready.`
+          ? zh ? `新版本 ${release.version} 已下载完成，可以安装。` : `Version ${release.version} is downloaded and ready.`
           : zh ? `有新版本 ${release.version}。` : `Version ${release.version} is available.`;
 
   const laterLabel = state.installOnExit
     ? zh ? '取消“退出时安装”' : 'Cancel install on exit'
     : automatic
-      ? zh ? '这次先不自动重启' : 'Skip this automatic restart'
-      : zh ? '先不提醒' : 'Not now';
+      ? zh ? '本次不自动重启' : 'Skip this automatic restart'
+      : zh ? '暂不提醒' : 'Not now';
 
   const primaryLabel =
     phase === 'downloading'
@@ -137,7 +137,7 @@ export function UpdatePromptController() {
         <div className="xs-update-bar" role="status" aria-live="polite">
           <span className="xs-update-bar-text">{barText}</span>
           <button type="button" className="xs-btn xs-btn--sm xs-update-bar-btn" onClick={appUpdateStore.openModal}>
-            {zh ? '看看更新了什么' : 'See what changed'}
+            {zh ? '查看更新内容' : 'See what changed'}
           </button>
           <button
             type="button"
@@ -158,36 +158,36 @@ export function UpdatePromptController() {
                 {zh ? `新版本 ${release.version}` : `Version ${release.version}`}
               </h2>
               <p className="xs-muted">
-                {zh ? `你现在用的是 ${result.currentVersion}` : `You are on ${result.currentVersion}`}
+                {zh ? `你当前使用的是 ${result.currentVersion}` : `You are on ${result.currentVersion}`}
                 {result.channel === 'preview' && (zh ? '，这是测试版' : ', a preview release')}
-                {result.channel === 'unknown' && (zh ? '，还没确认是正式版还是测试版' : ', release type not confirmed')}
-                {zh ? '。下面是这一版改了什么。' : '. Here is what changed.'}
+                {result.channel === 'unknown' && (zh ? '，尚未确认是正式版还是测试版' : ', release type not confirmed')}
+                {zh ? '。以下是新版本的更新内容。' : '. Here is what changed.'}
               </p>
             </div>
 
             <div className="xs-update-notes" tabIndex={0} aria-label={zh ? '更新内容' : 'What changed'}>
-              <ReleaseNotes notes={release.notes} fallback={zh ? '这一版修了一些已知问题。' : 'This release fixes known issues.'} zh={zh} />
+              <ReleaseNotes notes={release.notes} fallback={zh ? '此版本修复了一些已知问题。' : 'This release fixes known issues.'} zh={zh} />
             </div>
 
             {(phase === 'downloading' || restartText || blockedReason || state.error || state.previewNotice || result.legacyStartup || (phase === 'ready' && result.reusedCache)) && (
               <div className="xs-update-status">
                 {phase === 'downloading' && <DownloadProgress progress={state.progress} zh={zh} />}
                 {phase === 'ready' && result.reusedCache && (
-                  <p role="status">{zh ? '安装包之前下过，已经重新核对，可以直接装。' : 'The saved package was reverified and is ready.'}</p>
+                  <p role="status">{zh ? '安装包此前已下载，并已重新核对，可直接安装。' : 'The saved package was reverified and is ready.'}</p>
                 )}
                 {state.previewNotice && (
                   <p role="status">
-                    {zh ? `另外还有测试版 ${state.previewNotice}；这次只装正式版。` : `Preview ${state.previewNotice} is also out; only the stable release is installed this time.`}
+                    {zh ? `另有测试版 ${state.previewNotice}；本次仅安装正式版。` : `Preview ${state.previewNotice} is also out; only the stable release is installed this time.`}
                   </p>
                 )}
                 {result.legacyStartup && (
-                  <p>{zh ? '这个版本装完重启后，请让星枢开着大约 10 秒，它要确认自己能正常打开。' : 'After restarting, leave XingShu open for about 10 seconds so it can confirm it starts correctly.'}</p>
+                  <p>{zh ? '此版本安装并重启后，请保持星枢打开约 10 秒，以便星枢确认能正常打开。' : 'After restarting, leave XingShu open for about 10 seconds so it can confirm it starts correctly.'}</p>
                 )}
                 {restartText && <p role="status">{restartText}</p>}
                 {blockedReason && <p className="xs-note xs-update-note">{blockedReason}</p>}
                 {state.error && (
                   <p className="xs-update-warn" role="alert">
-                    {zh ? `没更新成：${state.error}` : `Update failed: ${state.error}`}
+                    {zh ? `更新失败：${state.error}` : `Update failed: ${state.error}`}
                   </p>
                 )}
               </div>
@@ -195,12 +195,12 @@ export function UpdatePromptController() {
 
             <div className="xs-dialog-foot">
               <button type="button" className="xs-btn xs-btn--quiet" disabled={phase === 'applying'} onClick={appUpdateStore.closeModal}>
-                {automatic ? (zh ? '这次先不自动重启' : 'Skip this automatic restart') : zh ? '以后再说' : 'Later'}
+                {automatic ? (zh ? '本次不自动重启' : 'Skip this automatic restart') : zh ? '稍后' : 'Later'}
               </button>
               <div className="xs-chip-row">
                 {phase === 'ready' && state.preparedSequence !== null && !blockedReason && !result.legacyStartup && (
                   <button type="button" className="xs-btn xs-btn--outline" onClick={appUpdateStore.toggleInstallOnExit}>
-                    {state.installOnExit ? (zh ? '取消“退出时安装”' : 'Cancel install on exit') : zh ? '下次退出时再装' : 'Install when I quit'}
+                    {state.installOnExit ? (zh ? '取消“退出时安装”' : 'Cancel install on exit') : zh ? '下次退出时安装' : 'Install when I quit'}
                   </button>
                 )}
                 {canSelfUpdate ? (
@@ -214,7 +214,7 @@ export function UpdatePromptController() {
                   </button>
                 ) : (
                   <a className="xs-btn xs-btn--primary" href={result.releaseUrl} target="_blank" rel="noreferrer">
-                    {zh ? `去发布页下载 ${release.version}` : `Download ${release.version} from the releases page`}
+                    {zh ? `前往发布页下载 ${release.version}` : `Download ${release.version} from the releases page`}
                   </a>
                 )}
               </div>
@@ -223,7 +223,7 @@ export function UpdatePromptController() {
             <p className="xs-muted xs-small">
               {result.downloadSource && canSelfUpdate && (zh ? `从 ${result.downloadSource} 下载。` : `Downloads from ${result.downloadSource}. `)}
               {zh
-                ? '安装前会核对官方签名，并先备份现在的文件；手机配对不会丢。要不要自动更新，在设置里改。'
+                ? '安装前会核对官方签名，并先备份当前文件；手机配对不会丢失。是否自动更新可在设置中更改。'
                 : 'The official signature is verified and current files are backed up first; phone pairing is kept. Change automatic updates in Settings.'}
             </p>
           </div>

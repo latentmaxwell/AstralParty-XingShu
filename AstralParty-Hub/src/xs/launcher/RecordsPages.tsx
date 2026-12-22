@@ -89,7 +89,7 @@ export function InstallHistoryPage() {
     try {
       await api.rollbackTransaction(item.id);
       setNotice({
-        text: zh ? `已经撤销“${packageName(item.package_id, zh)}”的这次安装，文件恢复成了安装前的样子。` : `Undone. Files for ${packageName(item.package_id, zh)} were restored.`,
+        text: zh ? `已撤销“${packageName(item.package_id, zh)}”的此次安装，文件已恢复到安装前的状态。` : `Undone. Files for ${packageName(item.package_id, zh)} were restored.`,
         bad: false,
       });
       // 模组页、主页和启动栏上的状态是另一处记着的，撤销改了游戏里的文件，要叫它们重新看一遍。
@@ -97,16 +97,16 @@ export function InstallHistoryPage() {
       launch.recheck();
       await load();
     } catch (error) {
-      setNotice({ text: zh ? `没撤销成：${errorText(error)}` : `Could not undo: ${errorText(error)}`, bad: true });
+      setNotice({ text: zh ? `撤销失败：${errorText(error)}` : `Could not undo: ${errorText(error)}`, bad: true });
     } finally {
       setUndoing('');
     }
   };
 
   const headline = !desktop
-    ? zh ? '安装记录要在电脑上的星枢里看。' : 'Install history is shown in the desktop app.'
+    ? zh ? '安装记录要在电脑上的星枢里查看。' : 'Install history is shown in the desktop app.'
     : items === null
-      ? zh ? '正在读安装记录…' : 'Loading install history…'
+      ? zh ? '正在读取安装记录…' : 'Loading install history…'
       : items.length === 0
         ? zh ? '还没有安装记录。' : 'Nothing has been installed yet.'
         : zh ? `最近 ${items.length} 次安装和改动。` : `Your last ${items.length} installs and changes.`;
@@ -118,16 +118,16 @@ export function InstallHistoryPage() {
           <h1 className="xs-h-page">{headline}</h1>
           <p className="xs-muted">
             {items?.length === 0
-              ? zh ? '装上第一个模组后，这里会出现它。' : 'Your first installed mod will show up here.'
-              : zh ? '装之前留了备份的那几次可以撤销，文件会恢复成安装前的样子。' : 'Installs that kept a backup can be undone; files go back to how they were.'}
+              ? zh ? '安装第一个模组后，会显示在这里。' : 'Your first installed mod will show up here.'
+              : zh ? '安装前保留了备份的记录可以撤销，文件会恢复到安装前的状态。' : 'Installs that kept a backup can be undone; files go back to how they were.'}
           </p>
           {desktop && (
             <div className="xs-chip-row">
               <button type="button" className="xs-btn xs-btn--outline" disabled={loading} onClick={() => void load()}>
-                {loading ? (zh ? '正在读…' : 'Loading…') : zh ? '刷新' : 'Refresh'}
+                {loading ? (zh ? '正在刷新…' : 'Refreshing…') : zh ? '刷新' : 'Refresh'}
               </button>
               <Link className="xs-btn xs-btn--quiet" to="/maintenance/backups">
-                {zh ? '看备份' : 'See backups'}
+                {zh ? '查看备份' : 'See backups'}
               </Link>
             </div>
           )}
@@ -171,7 +171,7 @@ export function InstallHistoryPage() {
                         {undoing === item.id
                           ? zh ? '正在撤销…' : 'Undoing…'
                           : armed === item.id
-                            ? zh ? '再点一次，恢复到安装前' : 'Click again to restore'
+                            ? zh ? '再次点击，撤销此次安装' : 'Click again to restore'
                             : zh ? '撤销' : 'Undo'}
                       </button>
                     </div>
@@ -208,12 +208,12 @@ export function BackupsPage() {
   useWindowReturn(() => void load());
 
   const headline = !desktop
-    ? zh ? '备份要在电脑上的星枢里看。' : 'Backups are shown in the desktop app.'
+    ? zh ? '备份要在电脑上的星枢里查看。' : 'Backups are shown in the desktop app.'
     : items === null
-      ? zh ? '正在读备份…' : 'Loading backups…'
+      ? zh ? '正在读取备份…' : 'Loading backups…'
       : items.length === 0
         ? zh ? '现在没有备份。' : 'There are no backups yet.'
-        : zh ? `星枢替你留了 ${items.length} 份备份。` : `XingShu is keeping ${items.length} backup${items.length > 1 ? 's' : ''} for you.`;
+        : zh ? `星枢替你保留了 ${items.length} 份备份。` : `XingShu is keeping ${items.length} backup${items.length > 1 ? 's' : ''} for you.`;
 
   return (
     <div className="xs-page">
@@ -222,16 +222,16 @@ export function BackupsPage() {
           <h1 className="xs-h-page">{headline}</h1>
           <p className="xs-muted">
             {zh
-              ? '装模组包之前，星枢会先把要改的文件存一份。想退回去，到安装记录里点那一次的“撤销”。'
+              ? '安装模组包之前，星枢会先备份将要改动的文件。如需还原，请在安装记录中点击相应记录的“撤销”。'
               : 'Before a mod package is installed, XingShu saves the files it will change. To go back, undo that install in the install history.'}
           </p>
           {desktop && (
             <div className="xs-chip-row">
               <Link className="xs-btn xs-btn--primary" to="/maintenance/transactions">
-                {zh ? '去安装记录' : 'Open install history'}
+                {zh ? '前往安装记录' : 'Open install history'}
               </Link>
               <button type="button" className="xs-btn xs-btn--outline" disabled={loading} onClick={() => void load()}>
-                {loading ? (zh ? '正在读…' : 'Loading…') : zh ? '刷新' : 'Refresh'}
+                {loading ? (zh ? '正在刷新…' : 'Refreshing…') : zh ? '刷新' : 'Refresh'}
               </button>
             </div>
           )}
@@ -264,7 +264,7 @@ export function BackupsPage() {
         {items?.length === 0 && (
           <p className="xs-muted">
             {zh
-              ? '星枢插件本体和贴图库的还原不在这里，在它们各自安装的地方。'
+              ? '星枢插件本体和本地贴图模组库不在这里还原，请分别在模组页的“更多”菜单和“从文件安装模组”页操作。'
               : 'Restoring the XingShu plugin itself or the texture library happens where each is installed.'}
           </p>
         )}

@@ -15,7 +15,7 @@ function Hand({ seat, player, mine, stale, zh }: { seat: number; player: PlayerH
           {seat}
         </span>
         <span className="xs-spec-seat-name">
-          {player ? (zh ? `玩家 ${player.playerId}` : `Player ${player.playerId}`) : zh ? `${seat} 号位没人` : `Seat ${seat} is empty`}
+          {player ? (zh ? `玩家 ${player.playerId}` : `Player ${player.playerId}`) : zh ? `${seat} 号位无人` : `Seat ${seat} is empty`}
           {mine && <span className="xs-tag xs-tag--plain">{zh ? '你' : 'You'}</span>}
         </span>
         {player && <span className="xs-spec-seat-count">{zh ? `${player.handSize} 张` : `${player.handSize} cards`}</span>}
@@ -41,7 +41,7 @@ function Hand({ seat, player, mine, stale, zh }: { seat: number; player: PlayerH
             ))}
           </ul>
         ) : (
-          <p className="xs-muted xs-small">{player.handSize === 0 ? (zh ? '手里没有牌。' : 'No cards in hand.') : zh ? '牌的内容还没同步过来。' : 'The cards have not synced yet.'}</p>
+          <p className="xs-muted xs-small">{player.handSize === 0 ? (zh ? '没有手牌。' : 'No cards in hand.') : zh ? '手牌内容尚未同步。' : 'The cards have not synced yet.'}</p>
         ))}
     </li>
   );

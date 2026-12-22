@@ -5,14 +5,14 @@ import { openExternalUrl } from '../../shared/runtime';
 import { fetchWorkshopModDetail, formatModBytes, workshopAssetUrl, type WorkshopModItem } from '../../shared/workshopClient';
 import { ModActions } from './ModActions';
 import { useMods } from './modsController';
-import { STATS_WEB_URL } from './useHomeStats';
+import { WEB_BASE_URL } from './useHomeStats';
 
 /**
  * 模组介绍页：左边一张卡说“这是什么、现在怎样、能做什么”，右边是截图、作者写的介绍、
  * 含代码时的文件清单和更新记录。评论、收藏和作者自己的管理工具在网页上。
  */
 
-const WEB_BASE = STATS_WEB_URL.replace(/\/stats$/, '');
+const WEB_BASE = WEB_BASE_URL;
 
 function inline(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
@@ -119,16 +119,16 @@ export function ModPage() {
         <div className="xs-page-main">
           <header className="xs-look-head">
             <h1 className="xs-h-page">
-              {loading ? (zh ? '正在读这个模组的介绍…' : 'Loading this mod…') : zh ? '没读到这个模组的介绍。' : 'This mod could not be loaded.'}
+              {loading ? (zh ? '正在读取这个模组的介绍…' : 'Loading this mod…') : zh ? '没能读取这个模组的介绍。' : 'This mod could not be loaded.'}
             </h1>
             {error && <p className="xs-muted">{error}</p>}
             {!loading && (
               <div className="xs-chip-row">
                 <button type="button" className="xs-btn xs-btn--primary" onClick={() => load()}>
-                  {zh ? '再试一次' : 'Try again'}
+                  {zh ? '重试' : 'Try again'}
                 </button>
                 <Link className="xs-btn xs-btn--outline" to="/extensions/launcher?view=workshop">
-                  {zh ? '回工坊' : 'Back to the workshop'}
+                  {zh ? '返回工坊' : 'Back to the workshop'}
                 </Link>
               </div>
             )}
@@ -147,7 +147,7 @@ export function ModPage() {
 
   const platforms = detail.platformLabels?.length ? detail.platformLabels.join(zh ? '、' : ', ') : detail.platforms.join(zh ? '、' : ', ');
   const facts: Array<[string, string]> = [
-    [zh ? '版本' : 'Version', item?.installedVersion && item.installedVersion !== detail.version ? (zh ? `${detail.version ?? '—'}（你装的是 ${item.installedVersion}）` : `${detail.version ?? '—'} (installed ${item.installedVersion})`) : detail.version ?? ''],
+    [zh ? '版本' : 'Version', item?.installedVersion && item.installedVersion !== detail.version ? (zh ? `${detail.version ?? '—'}（已安装 ${item.installedVersion}）` : `${detail.version ?? '—'} (installed ${item.installedVersion})`) : detail.version ?? ''],
     [zh ? '适配游戏' : 'Game version', detail.gameVersion],
     [zh ? '平台' : 'Platforms', platforms],
     [zh ? '大小' : 'Size', detail.sizeBytes > 0 ? formatModBytes(detail.sizeBytes) : ''],
@@ -198,8 +198,8 @@ export function ModPage() {
           ) : (
             <p className="xs-muted xs-small">
               {mods.workshopLoading
-                ? zh ? '正在看你装没装它…' : 'Checking whether you have it…'
-                : zh ? '这个模组没有出现在工坊清单里，暂时不能在启动器里安装。' : 'This mod is not in the workshop list, so it cannot be installed from the launcher right now.'}
+                ? zh ? '正在检测是否已安装…' : 'Checking whether you have it…'
+                : zh ? '此模组不在工坊清单中，暂时无法在启动器中安装。' : 'This mod is not in the workshop list, so it cannot be installed from the launcher right now.'}
             </p>
           )}
           {mods.notice && (
@@ -251,21 +251,21 @@ export function ModPage() {
         )}
 
         <section>
-          <h2 className="xs-h-section xs-page-section">{zh ? '这个模组做什么' : 'What this mod does'}</h2>
+          <h2 className="xs-h-section xs-page-section">{zh ? '模组介绍' : 'What this mod does'}</h2>
           {about ? <Prose text={about} /> : <p className="xs-prose">{detail.description}</p>}
           {detail.targetInfo && (
             <p className="xs-muted xs-small xs-modpage-target">
-              {zh ? `它会改：${detail.targetInfo}` : `It changes: ${detail.targetInfo}`}
+              {zh ? `会修改：${detail.targetInfo}` : `It changes: ${detail.targetInfo}`}
             </p>
           )}
         </section>
 
         {detail.containsCode && (
           <section className="xs-note xs-modpage-code">
-            <h2 className="xs-h-section">{zh ? '这个模组包含代码' : 'This mod contains code'}</h2>
+            <h2 className="xs-h-section">{zh ? '此模组包含代码' : 'This mod contains code'}</h2>
             <p>
               {zh
-                ? '含代码的模组能做的事比图片和声音多，所以每个版本都由管理员逐个检查后才上架。请只安装你信得过的作者的模组。'
+                ? '含代码的模组能做的事比图片和声音多，因此每个版本都由管理员逐一审核后才上架。请只安装你信任的作者的模组。'
                 : 'Mods with code can do more than pictures and sound, so every version is reviewed by an admin before listing. Only install code from authors you trust.'}
             </p>
             {codeFiles.length > 0 && (
@@ -289,7 +289,7 @@ export function ModPage() {
                 <li className="xs-row xs-modpage-history" key={`${entry.version}-${index}`}>
                   <span className="xs-serif xs-modpage-version">{entry.version}</span>
                   <div className="xs-row-main">
-                    {entry.text ? <span className="xs-modpage-notes">{entry.text}</span> : <span className="xs-muted">{zh ? '作者没写这一版改了什么。' : 'No notes for this version.'}</span>}
+                    {entry.text ? <span className="xs-modpage-notes">{entry.text}</span> : <span className="xs-muted">{zh ? '作者未填写此版本的更新内容。' : 'No notes for this version.'}</span>}
                     {entry.date && <span className="xs-row-note">{day(entry.date, zh)}</span>}
                   </div>
                 </li>
@@ -299,9 +299,9 @@ export function ModPage() {
         )}
 
         <p className="xs-muted">
-          {zh ? '评论、收藏，还有作者自己的管理工具都在网页上：' : 'Comments, bookmarks and the author’s own tools are on the web: '}
+          {zh ? '评论、收藏和作者的管理工具在网页上：' : 'Comments, bookmarks and the author’s own tools are on the web: '}
           <button type="button" className="xs-link xs-inline-link" onClick={() => void openExternalUrl(webUrl)}>
-            {zh ? '在浏览器里打开这个模组' : 'open this mod in the browser'}
+            {zh ? '在浏览器中打开此模组' : 'open this mod in the browser'}
           </button>
           {zh ? '。' : '.'}
         </p>

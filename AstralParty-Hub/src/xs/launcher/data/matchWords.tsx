@@ -15,7 +15,7 @@ export function resultWords(result: MatchOutcome, zh: boolean): string {
     if (result.label === '—') return zh ? '结果未知' : 'Unknown result';
     return zh ? `${result.label}，不计名次` : `${result.labelEn}, unranked`;
   }
-  if (result.kind === 'pve') return zh ? (result.outcome === 'win' ? '通关' : '没通关') : result.labelEn;
+  if (result.kind === 'pve') return zh ? (result.outcome === 'win' ? '通关' : '未通关') : result.labelEn;
   const rank = result.label.replace('#', '');
   return zh ? `第 ${rank} 名` : `Rank ${rank}`;
 }

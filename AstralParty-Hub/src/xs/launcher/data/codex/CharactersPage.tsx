@@ -34,7 +34,7 @@ const itemWords = (items: Record<string, number> | undefined, zh: boolean) =>
     : '';
 
 function SkillList({ skills, preview, zh }: { skills: LibrarySkill[]; preview: boolean; zh: boolean }) {
-  if (!skills.length) return <p className="xs-look-empty xs-muted">{zh ? '游戏里没有写这个模式下的技能。' : 'No skills listed for this mode.'}</p>;
+  if (!skills.length) return <p className="xs-look-empty xs-muted">{zh ? '游戏未提供这个模式下的技能。' : 'No skills listed for this mode.'}</p>;
   return (
     <ul className="xs-rows xs-codex-entries">
       {skills.map((skill) => (
@@ -49,19 +49,19 @@ function SkillList({ skills, preview, zh }: { skills: LibrarySkill[]; preview: b
               </span>
             )}
           </div>
-          <GameProse text={skill.description} empty={zh ? '游戏里还没写这个技能的效果。' : 'No description yet.'} />
+          <GameProse text={skill.description} empty={zh ? '游戏尚未提供这个技能的效果说明。' : 'No description yet.'} />
           {preview && (!!skill.params?.length || !!skill.buffs?.length) && (
             <details className="xs-set-history">
-              <summary>{zh ? '预装的参数和有关的状态' : 'Preloaded parameters and states'}</summary>
+              <summary>{zh ? '预装参数和相关状态' : 'Preloaded parameters and states'}</summary>
               {!!skill.params?.length && (
                 <p className="xs-codex-text">
-                  {zh ? `参数：${skill.params.join(' / ')}。每个数字代表什么还没公布，不要按顺序猜。` : `Parameters: ${skill.params.join(' / ')}. Their meaning is not published yet.`}
+                  {zh ? `参数：${skill.params.join(' / ')}。各数字的含义尚未公布，请勿按顺序推测。` : `Parameters: ${skill.params.join(' / ')}. Their meaning is not published yet.`}
                 </p>
               )}
               {skill.buffs?.map((buff) => (
                 <div key={buff.id}>
                   <strong>{buff.name || (zh ? `状态 #${buff.id}` : `State #${buff.id}`)}</strong>
-                  <GameProse text={buff.description} empty={zh ? '状态说明还没写。' : 'No description yet.'} />
+                  <GameProse text={buff.description} empty={zh ? '暂无状态说明。' : 'No description yet.'} />
                 </div>
               ))}
             </details>
@@ -107,9 +107,9 @@ export function CharactersPage() {
     );
     const filters: Array<[Filter, string]> = [
       ['all', zh ? '全部' : 'All'],
-      ['owned', zh ? '我有的' : 'Owned'],
+      ['owned', zh ? '已拥有' : 'Owned'],
     ];
-    if (previews) filters.push(['preview', zh ? '还没上线的' : 'Unreleased']);
+    if (previews) filters.push(['preview', zh ? '未上线' : 'Unreleased']);
     return (
       <div className="xs-page">
         <div className="xs-page-main xs-codex-main--full">
@@ -126,12 +126,12 @@ export function CharactersPage() {
 
           <section className="xs-data-list" aria-label={zh ? '角色' : 'Characters'}>
             <div className="xs-data-filters">
-              <Choice<Filter> label={zh ? '看哪些' : 'Show'} value={filter} options={filters} onChange={setFilter} />
+              <Choice<Filter> label={zh ? '显示范围' : 'Show'} value={filter} options={filters} onChange={setFilter} />
               <input
                 className="xs-input xs-codex-search"
                 type="search"
-                aria-label={zh ? '搜角色' : 'Search characters'}
-                placeholder={zh ? '搜名字或称号' : 'Search by name or title'}
+                aria-label={zh ? '搜索角色' : 'Search characters'}
+                placeholder={zh ? '搜索名称或称号' : 'Search by name or title'}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
@@ -153,12 +153,12 @@ export function CharactersPage() {
                       <span className="xs-codex-card-name">{name}</span>
                       <span className="xs-codex-card-note">
                         {isPreviewCharacter(character)
-                          ? zh ? '还没上线' : 'Unreleased'
+                          ? zh ? '未上线' : 'Unreleased'
                           : !progress
                             ? character.title
                             : hero
                               ? zh ? `羁绊 ${hero.level} 级` : `Bond ${hero.level}`
-                              : zh ? '还没有' : 'Not owned'}
+                              : zh ? '未拥有' : 'Not owned'}
                       </span>
                     </button>
                   </li>
@@ -168,7 +168,7 @@ export function CharactersPage() {
             {!visible.length && (
               <p className="xs-look-empty xs-muted">
                 {filter === 'owned' && !progress
-                  ? zh ? '先同步一次游戏账号，才知道你有哪些角色。' : 'Sync your game account to see which characters you own.'
+                  ? zh ? '请先同步一次游戏数据，才能显示你拥有的角色。' : 'Sync your game account to see which characters you own.'
                   : zh ? '没有符合条件的角色。' : 'No characters fit this filter.'}
               </p>
             )}
@@ -187,8 +187,8 @@ export function CharactersPage() {
     !account
       ? ''
       : account.snapshot.skins.includes(entry.id) || (!!hero && (entry.default || hero.skin === entry.index))
-        ? zh ? '你有这套' : 'Owned'
-        : zh ? '你还没有' : 'Not owned';
+        ? zh ? '已拥有' : 'Owned'
+        : zh ? '未拥有' : 'Not owned';
   const step = (direction: number) => {
     const index = characters.findIndex((character) => character.id === detail.id);
     open(characters[(index + direction + characters.length) % characters.length].id, true);
@@ -226,7 +226,7 @@ export function CharactersPage() {
           {preview && (
             <p className="xs-note xs-look-note">
               {zh
-                ? '这是游戏提前装进来的角色。下面的数值、技能和成长都是预装内容，名字和完整效果还没公布，正式上线前可能会改。'
+                ? '这是游戏预装的角色。以下数值、技能和成长均为预装内容，名称和完整效果尚未公布，正式上线前可能调整。'
                 : 'This character is preloaded ahead of release. Everything below is preliminary and may change.'}
             </p>
           )}
@@ -247,12 +247,12 @@ export function CharactersPage() {
         </header>
 
         <section className="xs-data-list">
-          <Choice<Section> label={zh ? '看什么' : 'Show'} value={shownSection} options={sections} onChange={setSection} />
+          <Choice<Section> label={zh ? '显示内容' : 'Show'} value={shownSection} options={sections} onChange={setSection} />
 
           {shownSection === 'skills' && (
             <>
               <Choice
-                label={zh ? '哪个模式' : 'Mode'}
+                label={zh ? '模式' : 'Mode'}
                 value={skillMode}
                 options={[
                   ['pvp', zh ? '标准模式' : 'Standard'],
@@ -269,9 +269,9 @@ export function CharactersPage() {
               <p className="xs-muted">
                 {typeof hero?.pveLevel === 'number'
                   ? zh
-                    ? `你的这个角色在合作挑战里是 ${hero.pveLevel} 级${typeof hero.pveExp === 'number' ? `，经验 ${hero.pveExp}` : ''}。`
+                    ? `你的这个角色在合作挑战中为 ${hero.pveLevel} 级${typeof hero.pveExp === 'number' ? `，经验 ${hero.pveExp}` : ''}。`
                     : `Your co-op level for this character is ${hero.pveLevel}.`
-                  : zh ? '合作挑战里的成长等级和羁绊等级是分开算的。' : 'Co-op growth is tracked separately from bond level.'}
+                  : zh ? '合作挑战的成长等级与羁绊等级分开计算。' : 'Co-op growth is tracked separately from bond level.'}
               </p>
               {detail.pveProgression?.length ? (
                 <ul className="xs-rows xs-codex-entries">
@@ -286,17 +286,17 @@ export function CharactersPage() {
                   ))}
                 </ul>
               ) : (
-                <p className="xs-look-empty xs-muted">{zh ? '游戏里没有写这个角色的成长效果。' : 'No growth effects listed.'}</p>
+                <p className="xs-look-empty xs-muted">{zh ? '游戏未提供这个角色的成长效果。' : 'No growth effects listed.'}</p>
               )}
               {potential && (potential.description || potential.skills?.length) && (
                 <section className="xs-codex-block">
                   <div className="xs-codex-entry-head">
                     <h3 className="xs-h-section">{zh ? '潜能激发' : 'Potential'}</h3>
                     {potential.requiredLevel !== undefined && (
-                      <span className="xs-tag xs-tag--plain">{zh ? `要合作挑战 ${potential.requiredLevel} 级` : `Needs co-op level ${potential.requiredLevel}`}</span>
+                      <span className="xs-tag xs-tag--plain">{zh ? `需合作挑战 ${potential.requiredLevel} 级` : `Needs co-op level ${potential.requiredLevel}`}</span>
                     )}
                     {hero?.potential && potential.id !== undefined && (
-                      <span className="xs-tag">{hero.potential.includes(potential.id) ? (zh ? '已激发' : 'Unlocked') : zh ? '还没激发' : 'Locked'}</span>
+                      <span className="xs-tag">{hero.potential.includes(potential.id) ? (zh ? '已激发' : 'Unlocked') : zh ? '未激发' : 'Locked'}</span>
                     )}
                   </div>
                   <GameProse text={potential.description} />
@@ -308,7 +308,7 @@ export function CharactersPage() {
                   ))}
                   {itemWords(potential.materials, zh) && (
                     <p className="xs-codex-text">
-                      {zh ? '要用的材料：' : 'Materials: '}
+                      {zh ? '所需材料：' : 'Materials: '}
                       {itemWords(potential.materials, zh)}
                     </p>
                   )}
@@ -322,9 +322,9 @@ export function CharactersPage() {
               <p className="xs-muted">
                 {hero
                   ? zh
-                    ? `羁绊 ${hero.level} 级，经验 ${hero.exp}，${hero.breakthrough ? '已经突破' : '还没突破'}。`
+                    ? `羁绊 ${hero.level} 级，经验 ${hero.exp}，${hero.breakthrough ? '已突破' : '尚未突破'}。`
                     : `Bond level ${hero.level}, ${hero.exp} exp, ${hero.breakthrough ? 'breakthrough done' : 'no breakthrough yet'}.`
-                  : zh ? '下面是每一级羁绊给的奖励。同步账号后能看到你到了哪一级。' : 'Rewards for each bond level. Sync your account to see your progress.'}
+                  : zh ? '以下是每一级羁绊的奖励。同步账号后可查看你当前的等级。' : 'Rewards for each bond level. Sync your account to see your progress.'}
               </p>
               {detail.hasBond ? (
                 <ul className="xs-rows xs-codex-entries">
@@ -340,7 +340,7 @@ export function CharactersPage() {
                           </div>
                           <p className="xs-codex-text">{rewards || (zh ? '没有额外的道具奖励。' : 'No item rewards.')}</p>
                           <span className="xs-muted xs-small">
-                            {level.NeedExp ? (zh ? `升下一级要 ${level.NeedExp} 经验` : `${level.NeedExp} exp to the next level`) : zh ? '最高一级' : 'Top level'}
+                            {level.NeedExp ? (zh ? `升至下一级需 ${level.NeedExp} 经验` : `${level.NeedExp} exp to the next level`) : zh ? '最高等级' : 'Top level'}
                           </span>
                         </li>
                       );
@@ -354,13 +354,13 @@ export function CharactersPage() {
                   <h3 className="xs-h-section">{zh ? '羁绊突破' : 'Breakthrough'}</h3>
                   {itemWords(detail.breakthrough.NeedMaterials, zh) && (
                     <p className="xs-codex-text">
-                      {zh ? '要用的材料：' : 'Materials: '}
+                      {zh ? '所需材料：' : 'Materials: '}
                       {itemWords(detail.breakthrough.NeedMaterials, zh)}
                     </p>
                   )}
                   {itemWords(detail.breakthrough.Rewards, zh) && (
                     <p className="xs-codex-text">
-                      {zh ? '突破后给：' : 'Rewards: '}
+                      {zh ? '突破奖励：' : 'Rewards: '}
                       {itemWords(detail.breakthrough.Rewards, zh)}
                     </p>
                   )}
@@ -371,7 +371,7 @@ export function CharactersPage() {
 
           {shownSection === 'skins' && (
             <>
-              <p className="xs-muted">{zh ? '点一套皮肤，右边换成它的立绘。' : 'Pick a skin to see its art on the right.'}</p>
+              <p className="xs-muted">{zh ? '选择一套皮肤，右侧会显示它的立绘。' : 'Pick a skin to see its art on the right.'}</p>
               <ModArtBar mods={mods} noun={zh ? '个角色' : 'characters'} zh={zh} />
               <ul className="xs-codex-grid xs-codex-grid--tall">
                 {detail.skins.map((entry) => (
@@ -382,7 +382,7 @@ export function CharactersPage() {
                       </span>
                       <span className="xs-codex-card-name">{entry.name}</span>
                       <span className="xs-codex-card-note">
-                        {[skinOwned(entry), hero?.skin === entry.index ? (zh ? '游戏里正穿着' : 'In use') : ''].filter(Boolean).join('，') || entry.description}
+                        {[skinOwned(entry), hero?.skin === entry.index ? (zh ? '游戏中正在使用' : 'In use') : ''].filter(Boolean).join('，') || entry.description}
                       </span>
                     </button>
                   </li>
@@ -393,7 +393,7 @@ export function CharactersPage() {
 
           {shownSection === 'archive' && (
             <>
-              <GameProse text={detail.biography || detail.comment} empty={zh ? '游戏里还没写这个角色的档案。' : 'No profile yet.'} />
+              <GameProse text={detail.biography || detail.comment} empty={zh ? '游戏尚未提供这个角色的档案。' : 'No profile yet.'} />
               {detail.biography && detail.comment && <GameProse text={detail.comment} />}
             </>
           )}
@@ -415,16 +415,16 @@ export function CharactersPage() {
             <>
               <p className="xs-codex-text">
                 {zh
-                  ? `已经装进来的：${detail.skills.length} 个标准技能，${detail.pveSkills.length} 个合作技能，${detail.pveProgression?.length || 0} 级成长，${detail.preview.skinSlots} 个皮肤位，${detail.preview.emoteSlots} 个表情位。`
+                  ? `已预装：${detail.skills.length} 个标准技能，${detail.pveSkills.length} 个合作技能，${detail.pveProgression?.length || 0} 级成长，${detail.preview.skinSlots} 个皮肤位，${detail.preview.emoteSlots} 个表情位。`
                   : `Preloaded: ${detail.skills.length} standard skills, ${detail.pveSkills.length} co-op skills, ${detail.pveProgression?.length || 0} growth levels.`}
               </p>
               <p className="xs-codex-text">
-                {zh ? '还缺的：' : 'Missing: '}
-                {detail.preview.missing.join('、') || (zh ? '没有' : 'nothing')}
+                {zh ? '仍缺少：' : 'Missing: '}
+                {detail.preview.missing.join('、') || (zh ? '无' : 'nothing')}
               </p>
               {detail.preview.placeholderReferences.length > 0 && (
                 <details className="xs-set-history">
-                  <summary>{zh ? '配置里借用别的角色占位的地方' : 'Placeholder references in the config'}</summary>
+                  <summary>{zh ? '配置中借用其他角色占位的条目' : 'Placeholder references in the config'}</summary>
                   <ul className="xs-rows xs-codex-entries">
                     {detail.preview.placeholderReferences.map((reference, index) => (
                       <li key={`${reference.field}:${index}`}>

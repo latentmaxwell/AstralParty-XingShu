@@ -57,8 +57,8 @@ export function ChipsPage() {
             <input
               className="xs-input xs-codex-search"
               type="search"
-              aria-label={zh ? '搜筹码' : 'Search chips'}
-              placeholder={zh ? '搜名字或效果' : 'Search by name or effect'}
+              aria-label={zh ? '搜索筹码' : 'Search chips'}
+              placeholder={zh ? '搜索名称或效果' : 'Search by name or effect'}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -112,7 +112,7 @@ export function ChipsPage() {
               </span>
             ))}
           </div>
-          <GameProse text={selected.description} empty={zh ? '游戏里没有写这个筹码的效果。' : 'The game gives no description.'} />
+          <GameProse text={selected.description} empty={zh ? '游戏未提供这个筹码的效果说明。' : 'The game gives no description.'} />
           <ModNote override={selectedMod} zh={zh} />
           <span className="xs-muted xs-small">{zh ? `筹码编号 ${selected.id}` : `Chip ${selected.id}`}</span>
         </aside>

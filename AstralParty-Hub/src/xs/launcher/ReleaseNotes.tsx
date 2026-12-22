@@ -223,7 +223,7 @@ export function ReleaseNotes({ notes, fallback, zh }: { notes: string | null | u
     <>
       {out}
       {lead.length > 0 && (
-        <p className="xs-notes-lead" aria-label={zh ? '这一版的发布信息' : 'Release details'}>
+        <p className="xs-notes-lead" aria-label={zh ? '此版本的发布信息' : 'Release details'}>
           {lead.map((parts, index) => (
             <span key={index}>
               <Text parts={hideSequence(parts)} />

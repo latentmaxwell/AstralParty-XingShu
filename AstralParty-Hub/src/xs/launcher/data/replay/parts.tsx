@@ -36,7 +36,7 @@ export function Who({ player, fallbackSlot }: { player: Player; fallbackSlot?: n
 export function JumpButton({ precise, onClick, title }: { precise: boolean; onClick: () => void; title?: string }) {
   return (
     <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" title={title} onClick={onClick}>
-      {precise ? '回看这一步' : '回看这一轮'}
+      {precise ? '回看这一步' : '回看本轮'}
     </button>
   );
 }
@@ -81,7 +81,7 @@ export function CopyLink({ url, label, context, onCopy }: { url: string; label: 
         className="xs-btn xs-btn--outline xs-btn--sm"
         onClick={copy}
         aria-label={`${context}，${label}`}
-        title="链接里带着对局编号，拿到的人能看整局公开回放"
+        title="链接中包含对局编号，获得链接的人可查看整局公开回放"
       >
         <span role="status">{status === 'copied' ? '已复制' : label}</span>
       </button>
@@ -129,7 +129,7 @@ export function NoteInput({
       <input
         type="text"
         className="xs-input"
-        placeholder={current ? '给这一局写句备注…' : '写句备注…'}
+        placeholder={current ? '为本局添加备注…' : '添加备注…'}
         aria-label={`对局 ${item.replayId} 的备注`}
         value={draft?.value ?? item.note}
         maxLength={200}
@@ -149,21 +149,21 @@ export function NoteInput({
       {removesRecord && (
         <>
           <span className="xs-small" role="status">
-            这局已经不在最近记录里，清空备注会把这条记录一起移除。
+            这一局已不在最近记录中，清空备注会同时删除这条记录。
           </span>
           <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={commit}>
-            清空并移除
+            清空并删除
           </button>
           <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={cancel}>
-            不清了
+            取消
           </button>
         </>
       )}
       {failed && (
         <span className="xs-small" role="alert">
-          备注没存上。
+          备注保存失败。
           <button type="button" className="xs-inline-link" onClick={cancel}>
-            恢复成存着的那句
+            恢复为已保存的备注
           </button>
         </span>
       )}

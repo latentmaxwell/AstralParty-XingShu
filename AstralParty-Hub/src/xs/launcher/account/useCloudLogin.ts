@@ -37,7 +37,7 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
   const readable = useCallback(
     (error: unknown) => {
       const value = error as { message?: unknown };
-      return typeof value?.message === 'string' ? value.message : zh ? '登录没连上，过一会儿再试。' : 'Could not connect. Try again shortly.';
+      return typeof value?.message === 'string' ? value.message : zh ? '登录连接失败，请稍后重试。' : 'Could not connect. Try again shortly.';
     },
     [zh],
   );
@@ -187,7 +187,7 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
           setLoaded(true);
           void refreshCloudHands();
           void readPreference();
-          setNotice({ text: zh ? '登录好了。' : 'Signed in.', tone: 'ok' });
+          setNotice({ text: zh ? '登录成功。' : 'Signed in.', tone: 'ok' });
           return;
         }
         if (result.status === 'failed') {
@@ -195,7 +195,7 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
           setGrant(null);
           setAttemptId('');
           setNotice({
-            text: result.message || (zh ? '没登录上。先确认游戏里已经登录并进了大厅，再试一次。' : 'Sign-in failed. Make sure the game is signed in and in the lobby, then try again.'),
+            text: result.message || (zh ? '登录失败。请先确认游戏内已登录并进入大厅，然后重试。' : 'Sign-in failed. Make sure the game is signed in and in the lobby, then try again.'),
             tone: 'error',
           });
           return;
@@ -204,7 +204,7 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
           pending.current = '';
           setGrant(null);
           setAttemptId('');
-          setNotice({ text: zh ? '这次登录超时了，重新来一次。' : 'This sign-in timed out. Start again.', tone: 'error' });
+          setNotice({ text: zh ? '此次登录已超时，请重新登录。' : 'This sign-in timed out. Start again.', tone: 'error' });
           return;
         }
       } catch (error) {
@@ -256,7 +256,7 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
     async (channel: CloudChannel) => {
       const request = ++generation.current;
       setBusy(true);
-      setNotice({ text: zh ? `正在用本机的 ${channel.label} 登录…` : `Signing in with ${channel.label} on this PC…`, tone: 'info' });
+      setNotice({ text: zh ? `正在使用这台电脑上的 ${channel.label} 登录…` : `Signing in with ${channel.label} on this PC…`, tone: 'info' });
       try {
         const result = await invoke<{ attemptId: string }>('start_channel_cloud_login', {
           platform: channel.platform,
@@ -288,13 +288,13 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
       const channel = selectedChannel;
       if (!channel || !link.trim()) {
         setNotice({
-          text: zh ? '先在这台电脑上开游戏进到大厅，再把 QQ Bot 发来的链接贴进来。' : 'Open the game to the lobby on this PC, then paste the link the QQ Bot sent.',
+          text: zh ? '请先在这台电脑上启动游戏并进入大厅，再粘贴 QQ Bot 发来的链接。' : 'Open the game to the lobby on this PC, then paste the link the QQ Bot sent.',
           tone: 'error',
         });
         return false;
       }
       setBusy(true);
-      setNotice({ text: zh ? `正在用本机的 ${channel.label} 给 QQ Bot 授权…` : `Authorizing the QQ Bot with ${channel.label}…`, tone: 'info' });
+      setNotice({ text: zh ? `正在使用这台电脑上的 ${channel.label} 为 QQ Bot 授权…` : `Authorizing the QQ Bot with ${channel.label}…`, tone: 'info' });
       try {
         const result = await invoke<{ status: string; account?: CloudAccount }>('complete_qq_channel_login', {
           loginUrl: link.trim(),
@@ -366,7 +366,7 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
       setLoaded(true);
       if (result?.remoteRevoked === false) {
         setNotice({
-          text: zh ? '这台电脑上已经退出了，但没能确认服务器那边也撤销了这次登录。' : 'Signed out on this PC, but the server could not confirm it revoked this sign-in.',
+          text: zh ? '这台电脑上已退出登录，但未能确认服务器也已撤销此次登录。' : 'Signed out on this PC, but the server could not confirm it revoked this sign-in.',
           tone: 'info',
         });
       }

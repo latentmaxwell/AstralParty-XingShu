@@ -436,8 +436,8 @@ function useModsState(): ModsController {
       name: zh ? '原版立绘' : 'Original artwork',
       author: official,
       brief: steam
-        ? zh ? '显示未和谐的原版立绘和卡面，不需要星枢插件' : 'Shows the original uncensored artwork. No plugin needed.'
-        : zh ? '显示未和谐的原版立绘和卡面，并解锁游戏设置里的“直播模式”开关，不需要星枢插件' : 'Shows the original artwork and unlocks the in-game Live Mode switch. No plugin needed.',
+        ? zh ? '显示未和谐的原版立绘和卡面，无需星枢插件' : 'Shows the original uncensored artwork. No plugin needed.'
+        : zh ? '显示未和谐的原版立绘和卡面，并解锁游戏设置中的“直播模式”开关，无需星枢插件' : 'Shows the original artwork and unlocks the in-game Live Mode switch. No plugin needed.',
       source: 'official',
       group: 'media',
       category: 'optimization',
@@ -467,7 +467,7 @@ function useModsState(): ModsController {
         id,
         name: remote?.name || local?.name || id,
         author: remote?.author || (fromLibrary ? (zh ? '从文件导入' : 'Imported') : zh ? '社区作者' : 'Community'),
-        brief: remote?.description || (zh ? '这个模组已经不在工坊里了，本机还留着。' : 'No longer listed in the workshop.'),
+        brief: remote?.description || (zh ? '此模组已不在工坊中，本机仍保留。' : 'No longer listed in the workshop.'),
         source: fromLibrary && !remote ? 'local' : 'community',
         group: 'community',
         category: remote?.category || 'optimization',
@@ -480,7 +480,7 @@ function useModsState(): ModsController {
         canRemove: ready && Boolean(local?.canRestore),
         canInstall: ready && !installed && Boolean(remote?.downloadable && remote.downloadUrl?.startsWith('/api/workshop/')),
         hasUpdate: update.hasUpdate,
-        adaptation: update.needsAdaptation ? update.adaptationReason || (zh ? '游戏更新后资源变了，这个模组要重新装一次。' : 'Game resources changed; reinstall this mod.') : undefined,
+        adaptation: update.needsAdaptation ? update.adaptationReason || (zh ? '游戏更新后资源有变化，此模组需要重新安装。' : 'Game resources changed; reinstall this mod.') : undefined,
         needsCore: Boolean(remote?.containsCode || remote?.installKind === 'xspkg'),
         hasInGameSettings: false,
         workshopId: remote ? id : undefined,
@@ -497,7 +497,7 @@ function useModsState(): ModsController {
         name: record.name,
         author: zh ? '从文件导入' : 'Imported',
         brief: zh
-          ? `从文件导入的模组，改了 ${Math.max(record.fileCount, (record.targets || []).length)} 个游戏文件，可随时停用或还原。`
+          ? `从文件导入的模组，修改了 ${Math.max(record.fileCount, (record.targets || []).length)} 个游戏文件，可随时停用或卸载。`
           : `Imported from a file (${record.fileCount} game files). Can be turned off or restored any time.`,
         source: 'local',
         group: 'community',
@@ -510,7 +510,7 @@ function useModsState(): ModsController {
         canRemove: true,
         canInstall: false,
         hasUpdate: false,
-        adaptation: record.needsAdaptation && record.phase !== 'restored' ? record.adaptationReason || (zh ? '游戏更新后资源变了，请把这个模组的文件重新导入一次。' : 'Game resources changed; import this mod again.') : undefined,
+        adaptation: record.needsAdaptation && record.phase !== 'restored' ? record.adaptationReason || (zh ? '游戏更新后资源有变化，请重新导入此模组的文件。' : 'Game resources changed; import this mod again.') : undefined,
         needsCore: record.sourceKind === 'xspkg',
         hasInGameSettings: false,
         droppedRecord: record,
@@ -622,7 +622,7 @@ function useModsState(): ModsController {
       const code = errorCode(issue);
       if (code === 'MOD_INSTALL_IN_PROGRESS' || message.includes('正在处理')) {
         keepBusy = true;
-        setNotice({ kind: 'info', text: zh ? '已经有一个模组在下载了，等它装完再试。' : 'Another mod is still installing. Try again once it finishes.' });
+        setNotice({ kind: 'info', text: zh ? '另一个模组正在安装，请等待完成后重试。' : 'Another mod is still installing. Try again once it finishes.' });
       } else if (!skipConflicts && (code === 'MOD_TARGET_CONFLICT' || message.includes('冲突') || message.includes('由其他模组管理'))) {
         setNotice({
           kind: 'error',
@@ -704,12 +704,22 @@ function useModsState(): ModsController {
 
   const installCore = async (replaceConflicts = false) => {
     if (!begin('core')) return;
-    setProgress({ percent: 4, detail: zh ? '正在下载并安装星枢插件…' : 'Installing the XingShu plugin…' });
+    // 点的是“立即更新”还是“立即安装”，完成后的说法要对得上。
+    const updating = launch.componentUpdate;
+    setProgress({
+      percent: 4,
+      detail: updating ? (zh ? '正在下载并更新星枢插件…' : 'Updating the XingShu plugin…') : zh ? '正在下载并安装星枢插件…' : 'Installing the XingShu plugin…',
+    });
     setNotice(null);
     try {
       await invoke<LauncherDiskState>('launcher_install', { installationId, replaceConflicts });
       setCoreConflict(null);
-      setNotice({ kind: 'ok', text: zh ? '星枢插件装好了，打开的模组下次启动游戏就生效。' : 'The XingShu plugin is installed.' });
+      setNotice({
+        kind: 'ok',
+        text: updating
+          ? zh ? '星枢插件已更新，下次启动游戏时生效。' : 'The XingShu plugin is updated.'
+          : zh ? '星枢插件已安装，已启用的模组下次启动游戏时生效。' : 'The XingShu plugin is installed.',
+      });
     } catch (issue) {
       const message = errorMessage(issue);
       if (errorCode(issue) === 'CONFLICT_CONFIRM_REQUIRED' || message.includes('CONFLICT_CONFIRM_REQUIRED')) {
@@ -717,9 +727,9 @@ function useModsState(): ModsController {
         setCoreConflict(report);
         setNotice({
           kind: 'error',
-          text: report?.summary || (zh ? '游戏目录里有别的插件留下的文件，会和星枢插件冲突。' : 'Files from another plugin conflict with XingShu.'),
+          text: report?.summary || (zh ? '游戏文件夹中有其他插件留下的文件，会与星枢插件冲突。' : 'Files from another plugin conflict with XingShu.'),
           action: {
-            label: zh ? '先备份这些文件，再安装' : 'Back them up, then install',
+            label: zh ? '备份后安装' : 'Back them up, then install',
             run: () => void installCore(true),
           },
         });
@@ -735,11 +745,11 @@ function useModsState(): ModsController {
 
   const uninstallCore = async () => {
     if (!begin('core')) return;
-    setProgress({ percent: 40, detail: zh ? '正在卸载星枢插件，把游戏还原成原版…' : 'Removing the plugin and restoring the vanilla game…' });
+    setProgress({ percent: 40, detail: zh ? '正在卸载星枢插件，将游戏还原为原版…' : 'Removing the plugin and restoring the vanilla game…' });
     try {
       await invoke<LauncherDiskState>('launcher_restore', { installationId });
       setCoreConflict(null);
-      setNotice({ kind: 'ok', text: zh ? '已卸载星枢插件，游戏还原成了原版。' : 'Plugin removed. The game is back to vanilla.' });
+      setNotice({ kind: 'ok', text: zh ? '已卸载星枢插件，游戏已还原为原版。' : 'Plugin removed. The game is back to vanilla.' });
     } catch (issue) {
       setNotice({ kind: 'error', text: errorMessage(issue) });
     } finally {

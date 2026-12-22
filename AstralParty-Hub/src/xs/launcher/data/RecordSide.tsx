@@ -52,13 +52,13 @@ export function RecordSide({ records, zh }: { records: readonly StatsMatch[]; zh
         <h2 className="xs-h-section">{zh ? '我的战绩' : 'My record'}</h2>
         <p className="xs-figure-line">
           {stats.winRate == null
-            ? zh ? '还没有分出胜负的对局。' : 'No decided matches yet.'
-            : zh ? `分出胜负的 ${stats.decided} 局里，胜率 ${rate.toFixed(1)}%。` : `${rate.toFixed(1)}% win rate over ${stats.decided} decided matches.`}
+            ? zh ? '暂无分出胜负的对局。' : 'No decided matches yet.'
+            : zh ? `分出胜负的 ${stats.decided} 局中，胜率 ${rate.toFixed(1)}%。` : `${rate.toFixed(1)}% win rate over ${stats.decided} decided matches.`}
         </p>
         <div
           className="xs-cells"
           role="img"
-          aria-label={zh ? `胜率 ${rate.toFixed(1)}%，十二格里填满 ${filled} 格` : `Win rate ${rate.toFixed(1)}%, ${filled} of 12 cells filled`}
+          aria-label={zh ? `胜率 ${rate.toFixed(1)}%，十二格中填满 ${filled} 格` : `Win rate ${rate.toFixed(1)}%, ${filled} of 12 cells filled`}
         >
           {Array.from({ length: 12 }, (_, index) => (
             <span key={index} data-on={index < filled} />
@@ -66,7 +66,7 @@ export function RecordSide({ records, zh }: { records: readonly StatsMatch[]; zh
         </div>
         <dl className="xs-facts">
           <div>
-            <dt>{zh ? '现在' : 'Right now'}</dt>
+            <dt>{zh ? '当前' : 'Right now'}</dt>
             <dd>
               {streak
                 ? zh
@@ -98,7 +98,7 @@ export function RecordSide({ records, zh }: { records: readonly StatsMatch[]; zh
               </li>
             ))}
           </ol>
-          <span className="xs-muted xs-small">{zh ? '左边旧，右边新。' : 'Oldest on the left.'}</span>
+          <span className="xs-muted xs-small">{zh ? '左侧较早，右侧较新。' : 'Oldest on the left.'}</span>
         </section>
       )}
 
@@ -107,19 +107,19 @@ export function RecordSide({ records, zh }: { records: readonly StatsMatch[]; zh
         <GroupRows groups={heroes} name={characterName} zh={zh} />
         {stats.byHero.length > HERO_PREVIEW && (
           <button type="button" className="xs-link" onClick={() => setAllHeroes((value) => !value)}>
-            {allHeroes ? (zh ? '收起' : 'Show fewer') : zh ? `看全部 ${stats.byHero.length} 个角色` : `All ${stats.byHero.length} characters`}
+            {allHeroes ? (zh ? '收起' : 'Show fewer') : zh ? `查看全部 ${stats.byHero.length} 个角色` : `All ${stats.byHero.length} characters`}
           </button>
         )}
       </section>
 
       <section>
-        <h2 className="xs-h-section">{zh ? '各个模式' : 'Modes'}</h2>
+        <h2 className="xs-h-section">{zh ? '各模式' : 'Modes'}</h2>
         <GroupRows groups={stats.byMode} name={(id) => matchModeName(id, gameCatalog.modes)} zh={zh} />
       </section>
 
       {rankTotal > 0 && (
         <section>
-          <h2 className="xs-h-section">{zh ? '个人 PVP 拿过的名次' : 'PvP ranks'}</h2>
+          <h2 className="xs-h-section">{zh ? '个人 PVP 名次分布' : 'PvP ranks'}</h2>
           <ul className="xs-data-groups">
             {ranks.map((entry) => (
               <li key={entry.rank}>

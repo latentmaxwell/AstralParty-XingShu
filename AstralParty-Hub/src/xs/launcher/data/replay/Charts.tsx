@@ -20,7 +20,7 @@ export const TREND_METRICS: Array<[TrendMetric, string]> = [
 /** 图下面的那排人名：点一个只看他，再点一次看全部。 */
 function Legend({ players, focused, onFocus }: { players: Report['players']; focused: string | null; onFocus: (pid: string | null) => void }) {
   return (
-    <div className="xs-chip-row" role="group" aria-label="只看某一个人">
+    <div className="xs-chip-row" role="group" aria-label="只看某位玩家">
       {players.map((player) => (
         <button
           key={player.id}
@@ -83,7 +83,7 @@ export function TrendChart({ report, metric }: { report: Report; metric: TrendMe
   const { hoveredIdx, style, stageProps, hit, scrollProps } = useRoundInspection();
   const [focused, setFocused] = useState<string | null>(null);
 
-  if (rows.length === 0) return <p className="xs-muted">这局没有逐轮数据。</p>;
+  if (rows.length === 0) return <p className="xs-muted">本局没有逐轮数据。</p>;
 
   let maxVal = 1;
   for (const row of rows) {
@@ -168,7 +168,7 @@ export function TrendChart({ report, metric }: { report: Report; metric: TrendMe
         {activeRow && (
           <div className="xs-replay-tip" style={style}>
             <strong>
-              到第 {activeRow.round} 轮为止的{metricName}
+              截至第 {activeRow.round} 轮的{metricName}
             </strong>
             {(focused ? report.players.filter((player) => player.id === focused) : [...report.players])
               .sort((a, b) => (trendCounter(activeRow, b, metric) ?? -1) - (trendCounter(activeRow, a, metric) ?? -1))
@@ -194,7 +194,7 @@ export function EconomyChart({ report, rows }: { report: Report; rows: Report['r
   const { hoveredIdx, style, stageProps, hit, scrollProps } = useRoundInspection();
   const [focused, setFocused] = useState<string | null>(null);
 
-  if (rows.length === 0) return <p className="xs-muted">这局没有逐轮经济数据。</p>;
+  if (rows.length === 0) return <p className="xs-muted">本局没有逐轮经济数据。</p>;
 
   let maxNet = 10;
   let minNet = 0;
@@ -223,7 +223,7 @@ export function EconomyChart({ report, rows }: { report: Report; rows: Report['r
     <div className="xs-replay-chart">
       <div className="xs-replay-chart-stage" {...stageProps}>
         <div className="xs-replay-chart-scroll" {...scrollProps}>
-          <svg viewBox={`0 0 ${w} ${h}`} style={{ minWidth }} role="img" aria-label="每一轮各人的净经济">
+          <svg viewBox={`0 0 ${w} ${h}`} style={{ minWidth }} role="img" aria-label="每轮各玩家的净经济">
             <line className="xs-replay-zero" x1={padL} y1={zeroY} x2={w - padR} y2={zeroY} />
             <text className="xs-replay-axis" x={padL - 6} y={padT + 8} textAnchor="end">
               +{Math.round(maxNet)}

@@ -85,7 +85,7 @@ export interface RoomSearchResult {
 }
 
 function errorText(error: unknown, zh: boolean): string {
-  if (!error) return zh ? '没做成，稍后再试一次。' : 'That did not work. Try again in a moment.';
+  if (!error) return zh ? '操作失败，请稍后重试。' : 'That did not work. Try again in a moment.';
   if (typeof error === 'string') return error;
   if (typeof error === 'object') {
     const record = error as { message?: string; error?: string };
@@ -159,11 +159,11 @@ export function useRoom(installationId: string, hasAccount: boolean, zh: boolean
         lastResultId.current = result.requestId;
         if (result.ok) {
           setNotice({
-            text: result.message || (zh ? '游戏已经照做了。' : 'Done in game.'),
+            text: result.message || (zh ? '游戏已执行此操作。' : 'Done in game.'),
             bad: false,
           });
         } else {
-          const text = result.message || (zh ? `游戏没有照做（错误码 ${result.errId}）。` : `The game refused (code ${result.errId}).`);
+          const text = result.message || (zh ? `游戏未执行此操作（错误码 ${result.errId}）。` : `The game refused (code ${result.errId}).`);
           setNotice({
             text,
             bad: true,
@@ -245,7 +245,7 @@ export function useRoom(installationId: string, hasAccount: boolean, zh: boolean
 
   const create = () => {
     if (!inLobby || inRoom) return;
-    return send('create', zh ? '已经让游戏去建房了，留意游戏窗口，这里马上会显示房间。' : 'Asked the game to create the room. It will show up here in a moment.', () =>
+    return send('create', zh ? '已通知游戏创建房间，请留意游戏窗口，房间稍后会显示在这里。' : 'Asked the game to create the room. It will show up here in a moment.', () =>
       invoke<string>('in_game_room_create', {
         installationId: installationId || null,
         request: {
@@ -259,7 +259,7 @@ export function useRoom(installationId: string, hasAccount: boolean, zh: boolean
 
   const modify = () => {
     if (!inRoom || !isHost) return;
-    return send('modify', zh ? '已经把新规则发给游戏，等它确认。' : 'Sent the new rules to the game. Waiting for it to confirm.', () =>
+    return send('modify', zh ? '已将新规则发送给游戏，等待游戏确认。' : 'Sent the new rules to the game. Waiting for it to confirm.', () =>
       invoke<string>('in_game_room_modify', {
         installationId: installationId || null,
         request: rules(),
@@ -269,7 +269,7 @@ export function useRoom(installationId: string, hasAccount: boolean, zh: boolean
 
   const start = () => {
     if (!inRoom || !isHost) return;
-    return send('start', zh ? '已经让游戏开始对局。' : 'Asked the game to start the match.', () =>
+    return send('start', zh ? '已通知游戏开始对局。' : 'Asked the game to start the match.', () =>
       invoke<string>('in_game_room_start', {
         installationId: installationId || null,
         isAddBot: fillBots,
@@ -279,7 +279,7 @@ export function useRoom(installationId: string, hasAccount: boolean, zh: boolean
 
   const kick = (player: RoomPlayer) => {
     if (!inRoom || !isHost || player.playerId <= 0) return;
-    return send(`kick:${player.playerId}`, zh ? `已经让游戏把 ${player.name || player.playerId} 移出房间。` : `Asked the game to remove ${player.name || player.playerId}.`, () =>
+    return send(`kick:${player.playerId}`, zh ? `已通知游戏将 ${player.name || player.playerId} 移出房间。` : `Asked the game to remove ${player.name || player.playerId}.`, () =>
       invoke<string>('in_game_room_kick', {
         installationId: installationId || null,
         targetPlayerId: player.playerId,
@@ -289,7 +289,7 @@ export function useRoom(installationId: string, hasAccount: boolean, zh: boolean
 
   const exit = () => {
     if (!inRoom) return;
-    return send('exit', zh ? '已经让游戏退出这个房间。' : 'Asked the game to leave this room.', async () => {
+    return send('exit', zh ? '已通知游戏退出房间。' : 'Asked the game to leave this room.', async () => {
       await invoke<string>('in_game_room_exit', {
         installationId: installationId || null,
       });
@@ -303,7 +303,7 @@ export function useRoom(installationId: string, hasAccount: boolean, zh: boolean
       setSearch({
         found: false,
         roomId: '',
-        error: zh ? '房间号是一串数字，先填上再查。' : 'A room number is all digits. Type one first.',
+        error: zh ? '房间号为一串数字，请输入后再查找。' : 'A room number is all digits. Type one first.',
       });
       return;
     }

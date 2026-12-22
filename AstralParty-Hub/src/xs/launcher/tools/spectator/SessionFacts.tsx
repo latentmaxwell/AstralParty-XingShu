@@ -33,16 +33,16 @@ function Who({ side, session, zh }: { side: 'main' | 'alt'; session: ResolvedRun
     return (
       <>
         <span data-fact={`${side}-live-id`} data-pending="true">
-          {zh ? '还没认出登的是哪个号' : 'account not recognised yet'}
+          {zh ? '尚未识别登录的账号' : 'account not recognised yet'}
         </span>
-        {bound !== null && (zh ? `（绑定的是 UID ${bound}）` : ` (bound to UID ${bound})`)}
+        {bound !== null && (zh ? `（记录的是 UID ${bound}）` : ` (bound to UID ${bound})`)}
       </>
     );
   }
   return (
     <>
       UID <span data-fact={`${side}-live-id`}>{live}</span>
-      {bound !== null && bound !== live && (zh ? `（和绑定的 UID ${bound} 不是同一个号）` : ` (not the bound UID ${bound})`)}
+      {bound !== null && bound !== live && (zh ? `（与记录的 UID ${bound} 不是同一账号）` : ` (not the bound UID ${bound})`)}
     </>
   );
 }
@@ -78,10 +78,10 @@ export function SessionFacts({ mainSession, spectatorSession, spectatorPlatformI
             {mainOn ? (
               <>
                 <Who side="main" session={mainSession} zh={zh} />
-                {inMatch ? (zh ? '，正在对局里。' : ', in a match.') : zh ? '，在大厅。' : ', in the lobby.'}
+                {inMatch ? (zh ? '，正在对局中。' : ', in a match.') : zh ? '，在大厅。' : ', in the lobby.'}
               </>
             ) : zh ? (
-              '没开，或者还没连上星枢。'
+              '未启动，或尚未连接星枢。'
             ) : (
               'Not running, or not connected to XingShu yet.'
             )}
@@ -95,7 +95,7 @@ export function SessionFacts({ mainSession, spectatorSession, spectatorPlatformI
             {zh ? '局' : 'G'}
           </span>
           <div className="xs-row-main">
-            <span className="xs-row-title">{zh ? '这一局' : 'This match'}</span>
+            <span className="xs-row-title">{zh ? '本局' : 'This match'}</span>
             <span className="xs-row-note">
               <span data-fact="match-kind">{matchKindText(match?.matchKind, zh)}</span>
               {players !== null && (zh ? `，${players} 人` : `, ${players} players`)}
@@ -106,7 +106,7 @@ export function SessionFacts({ mainSession, spectatorSession, spectatorPlatformI
                 </strong>
               ) : (
                 <span data-fact="watch-code" data-pending="true">
-                  {zh ? '还没拿到' : 'not received yet'}
+                  {zh ? '尚未获取' : 'not received yet'}
                 </span>
               )}
               {roomId !== null && (
@@ -137,18 +137,18 @@ export function SessionFacts({ mainSession, spectatorSession, spectatorPlatformI
                 <Who side="alt" session={spectatorSession} zh={zh} />
                 {altLive === null
                   ? zh
-                    ? '。让它进一次观战房间，星枢就能认出来。'
+                    ? '。让它进入一次观战房间后，星枢即可识别。'
                     : '. It will be recognised once it enters a spectator room.'
                   : spectating
                     ? zh
                       ? '，正在观战。'
                       : ', spectating.'
                     : zh
-                      ? '，已经就位。'
+                      ? '，已就位。'
                       : ', ready.'}
               </>
             ) : zh ? (
-              '没开，或者还没连上星枢。'
+              '未启动，或尚未连接星枢。'
             ) : (
               'Not running, or not connected to XingShu yet.'
             )}
@@ -164,11 +164,11 @@ export function SessionFacts({ mainSession, spectatorSession, spectatorPlatformI
           </span>
           <div className="xs-row-main">
             <span className="xs-row-title">
-              {zh ? '另一个开着的游戏' : 'Another running game'}
+              {zh ? '另一个运行中的游戏' : 'Another running game'}
               <span className="xs-tag xs-tag--plain">{platformText(client.platformId, zh)}</span>
             </span>
             <span className="xs-row-note">
-              {client.playerId !== null ? `UID ${client.playerId}` : zh ? '还没认出登的是哪个号' : 'account not recognised yet'}
+              {client.playerId !== null ? `UID ${client.playerId}` : zh ? '尚未识别登录的账号' : 'account not recognised yet'}
               {zh ? `，${client.roleLabelZh}。` : `, ${client.roleLabelEn}.`}
             </span>
           </div>

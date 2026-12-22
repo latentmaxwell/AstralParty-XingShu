@@ -35,10 +35,11 @@ import {
 } from '../../../shared/platformAccountClient';
 import { profileRequests } from '../../../shared/profileRequests';
 import { eligibleForQq } from '../../../shared/qqBotProtocol';
-import { isTauriRuntime } from '../../../shared/runtime';
+import { isTauriRuntime, openExternalUrl } from '../../../shared/runtime';
 import { fetchWorkshopMods, formatModBytes, type WorkshopModItem } from '../../../shared/workshopClient';
 import { SettingRow, SwitchRow } from '../controls';
 import { useLaunch } from '../launchController';
+import { WEB_BASE_URL } from '../useHomeStats';
 import { storageIssueText } from './AuthDialog';
 import { ConfirmButton, NoteLine, useTask } from './parts';
 import './account.css';
@@ -97,7 +98,7 @@ function SavedAccounts({ platform, zh }: { platform: Platform; zh: boolean }) {
               <span className="xs-acct-who">
                 <span className="xs-acct-avatar"><PlatformUserAvatar name={saved.user.displayName || saved.user.username} avatarUrl={saved.user.avatarUrl} avatarColor={saved.user.avatarColor} size={32} /></span>
                 {saved.user.displayName}
-                {current && <span className="xs-tag xs-tag--plain">{zh ? '现在用的' : 'In use'}</span>}
+                {current && <span className="xs-tag xs-tag--plain">{zh ? '使用中' : 'In use'}</span>}
               </span>
             }
             note={`@${saved.user.username}`}
@@ -108,15 +109,15 @@ function SavedAccounts({ platform, zh }: { platform: Platform; zh: boolean }) {
                   type="button"
                   className="xs-btn xs-btn--outline xs-btn--sm"
                   disabled={task.busy}
-                  onClick={() => void change(() => switchSavedPlatformAccount(saved.user.id), zh ? '已经换到这个账号。' : 'Switched to this account.', zh ? '没换成，这个账号要重新登录一次。' : 'Could not switch; sign in to that account again.')}
+                  onClick={() => void change(() => switchSavedPlatformAccount(saved.user.id), zh ? '已切换到此账号。' : 'Switched to this account.', zh ? '切换失败，此账号需要重新登录。' : 'Could not switch; sign in to that account again.')}
                 >
-                  {zh ? '换到这个账号' : 'Switch to this account'}
+                  {zh ? '切换到此账号' : 'Switch to this account'}
                 </button>
                 <ConfirmButton
-                  label={zh ? '忘掉' : 'Forget'}
-                  confirmLabel={zh ? '再点一次，忘掉这个登录' : 'Click again to forget'}
+                  label={zh ? '移除' : 'Forget'}
+                  confirmLabel={zh ? '再次点击，移除此登录' : 'Click again to forget'}
                   disabled={task.busy}
-                  onConfirm={() => void change(() => removeSavedPlatformAccount(saved.user.id), zh ? '这台电脑上不再存这个账号的登录了。' : 'This PC no longer holds that sign-in.', zh ? '没忘掉，请再试一次。' : 'Could not remove it; try again.')}
+                  onConfirm={() => void change(() => removeSavedPlatformAccount(saved.user.id), zh ? '这台电脑不再保存此账号的登录。' : 'This PC no longer holds that sign-in.', zh ? '移除失败，请重试。' : 'Could not remove it; try again.')}
                 />
               </>
             )}
@@ -136,16 +137,16 @@ function SignedOut({ platform, zh }: { platform: Platform; zh: boolean }) {
       <div className="xs-page-main xs-look-main">
         <header className="xs-look-head">
           <h1 className="xs-h-page">
-            {recovering ? (zh ? '正在看你登录了没有…' : 'Checking whether you are signed in…') : failed ? (zh ? '登录没恢复过来。' : 'Your sign-in could not be restored.') : zh ? '还没登录星枢账号。' : 'You are not signed in to XingShu.'}
+            {recovering ? (zh ? '正在看你登录了没有…' : 'Checking whether you are signed in…') : failed ? (zh ? '登录没能恢复。' : 'Your sign-in could not be restored.') : zh ? '还没登录星枢账号。' : 'You are not signed in to XingShu.'}
           </h1>
           {!recovering && (
             <p className="xs-muted">
               {failed
                 ? zh
-                  ? '可能是网络没通。再试一次；一直不行就退出这次登录，重新登录。'
+                  ? '可能是网络未连接。请重试；如果仍然失败，可退出此次登录后重新登录。'
                   : 'The network may be down. Try again, or sign out of this session and sign in afresh.'
                 : zh
-                  ? '星枢账号用来发模组、评论、收藏，启动器和网页通用。不登录也能装模组、玩游戏。'
+                  ? '星枢账号用于发布模组、评论和收藏，启动器和网页通用。不登录也可以安装模组和玩游戏。'
                   : 'A XingShu account is for publishing mods, comments and bookmarks, shared with the website. Installing mods and playing work without one.'}
             </p>
           )}
@@ -154,10 +155,10 @@ function SignedOut({ platform, zh }: { platform: Platform; zh: boolean }) {
               {failed ? (
                 <>
                   <button type="button" className="xs-btn xs-btn--primary" onClick={() => void refreshPlatformAccount()}>
-                    {zh ? '再试一次' : 'Try again'}
+                    {zh ? '重试' : 'Try again'}
                   </button>
                   <button type="button" className="xs-btn xs-btn--outline" onClick={() => void logoutPlatformAccount()}>
-                    {zh ? '退出这次登录' : 'Sign out of this session'}
+                    {zh ? '退出此次登录' : 'Sign out of this session'}
                   </button>
                 </>
               ) : (
@@ -174,7 +175,7 @@ function SignedOut({ platform, zh }: { platform: Platform; zh: boolean }) {
           )}
         </header>
         {!recovering && platform.savedAccounts.length > 0 && (
-          <Section id="xs-acct-saved-logins" title={zh ? '这台电脑上存着的账号' : 'Accounts saved on this PC'}>
+          <Section id="xs-acct-saved-logins" title={zh ? '这台电脑上保存的账号' : 'Accounts saved on this PC'}>
             <div className="xs-rows">
               <SavedAccounts platform={platform} zh={zh} />
             </div>
@@ -183,7 +184,7 @@ function SignedOut({ platform, zh }: { platform: Platform; zh: boolean }) {
         <p className="xs-row-note">
           {zh ? (
             <>
-              想看自己的战绩、让星枢认得你的游戏号，用的是另一个登录：<Link className="xs-look-foot-link" to="/player/accounts">游戏账号</Link>。
+              查看自己的战绩、让星枢识别你的游戏账号，需要使用另一个登录：<Link className="xs-look-foot-link" to="/player/accounts">游戏账号</Link>。
             </>
           ) : (
             <>
@@ -235,7 +236,7 @@ function Games({ platform, zh }: { platform: Platform; zh: boolean }) {
     if (!signedInGame || !channel || !stillCurrent()) return;
     void task.run(
       () => bindVerifiedPlatformGameAccount({ gameUid: signedInGame.uid, gameNick: signedInGame.nick || '', platform: channel.id }),
-      zh ? `UID ${signedInGame.uid} 已经绑上，并且核验过是你的。` : `UID ${signedInGame.uid} is linked and verified as yours.`,
+      zh ? `UID ${signedInGame.uid} 已绑定，并已核验为你的账号。` : `UID ${signedInGame.uid} is linked and verified as yours.`,
     );
   };
 
@@ -243,13 +244,13 @@ function Games({ platform, zh }: { platform: Platform; zh: boolean }) {
     if (!signedInGame || signedInGame.uid !== binding.gameUid || !stillCurrent()) return;
     void task.run(
       () => bindVerifiedPlatformGameAccount({ gameUid: binding.gameUid, gameNick: binding.gameNick || signedInGame.nick || '', platform: binding.platform, setPrimary: binding.isPrimary }),
-      zh ? `UID ${binding.gameUid} 核验过了。` : `UID ${binding.gameUid} is verified.`,
+      zh ? `UID ${binding.gameUid} 已核验。` : `UID ${binding.gameUid} is verified.`,
     );
   };
 
   const add = async (event: FormEvent) => {
     event.preventDefault();
-    const done = await task.run(() => bindPlatformGameAccount({ gameUid: uid.trim(), gameNick: nick.trim(), platform: platformId }), zh ? '游戏号绑上了。' : 'Game account linked.');
+    const done = await task.run(() => bindPlatformGameAccount({ gameUid: uid.trim(), gameNick: nick.trim(), platform: platformId }), zh ? '游戏账号已绑定。' : 'Game account linked.');
     if (done) {
       setUid('');
       setNick('');
@@ -260,11 +261,11 @@ function Games({ platform, zh }: { platform: Platform; zh: boolean }) {
   return (
     <Section
       id="xs-acct-games"
-      title={zh ? '绑在这个账号上的游戏号' : 'Game accounts linked to this account'}
+      title={zh ? '已绑定的游戏账号' : 'Game accounts linked to this account'}
       action={
         !adding && (
           <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => setAdding(true)}>
-            {zh ? '手动加一个' : 'Add one by hand'}
+            {zh ? '手动添加' : 'Add one by hand'}
           </button>
         )
       }
@@ -274,7 +275,7 @@ function Games({ platform, zh }: { platform: Platform; zh: boolean }) {
           <p>
             {zh ? (
               <>
-                你登录着游戏号 <RichGameName text={signedInGame.nick} fallback={signedInGame.uid} />（UID {signedInGame.uid}），它还没绑到这个星枢账号上。
+                你已登录游戏账号 <RichGameName text={signedInGame.nick} fallback={signedInGame.uid} />（UID {signedInGame.uid}），它尚未绑定到此星枢账号。
               </>
             ) : (
               <>
@@ -284,8 +285,8 @@ function Games({ platform, zh }: { platform: Platform; zh: boolean }) {
           </p>
           <div className="xs-acct-found-actions">
             {!detectedChannel && (
-              <select className="xs-select" aria-label={zh ? '这个号在哪个平台玩' : 'Which platform this account plays on'} value={chosenChannel} onChange={(event) => setChosenChannel(event.target.value)}>
-                <option value="">{zh ? '先选它在哪个平台玩' : 'Pick its platform first'}</option>
+              <select className="xs-select" aria-label={zh ? '此账号所在的渠道' : 'Which platform this account plays on'} value={chosenChannel} onChange={(event) => setChosenChannel(event.target.value)}>
+                <option value="">{zh ? '请先选择所在渠道' : 'Pick its platform first'}</option>
                 {GAME_BIND_PLATFORMS.map((item) => (
                   <option key={item.id} value={item.id}>
                     {zh ? item.labelZh : item.labelEn}
@@ -294,7 +295,7 @@ function Games({ platform, zh }: { platform: Platform; zh: boolean }) {
               </select>
             )}
             <button type="button" className="xs-btn xs-btn--primary xs-btn--sm" disabled={task.busy || !channel} onClick={bindSignedIn}>
-              {task.busy ? (zh ? '正在绑定…' : 'Linking…') : zh ? '把它绑上来' : 'Link it'}
+              {task.busy ? (zh ? '正在绑定…' : 'Linking…') : zh ? '绑定此账号' : 'Link it'}
             </button>
           </div>
         </div>
@@ -302,7 +303,7 @@ function Games({ platform, zh }: { platform: Platform; zh: boolean }) {
 
       {gameBindings.length === 0 ? (
         <p className="xs-look-empty">
-          {zh ? '还没绑游戏号。绑上以后，你的主页和发的模组旁边会显示它。' : 'No game account is linked yet. Once linked, it shows on your page and next to your mods.'}
+          {zh ? '尚未绑定游戏账号。绑定后，它会显示在你的公开主页和你发布的模组旁。' : 'No game account is linked yet. Once linked, it shows on your page and next to your mods.'}
         </p>
       ) : (
         <div className="xs-rows">
@@ -313,26 +314,26 @@ function Games({ platform, zh }: { platform: Platform; zh: boolean }) {
                   <span className="xs-acct-who">
                     <RichGameName text={binding.gameNick} fallback={`UID ${binding.gameUid}`} />
                     {binding.isPrimary && <span className="xs-tag xs-tag--plain">{zh ? '主账号' : 'Primary'}</span>}
-                    <span className="xs-tag xs-tag--plain">{binding.verified ? (zh ? '核验过' : 'Verified') : zh ? '没核验' : 'Unverified'}</span>
+                    <span className="xs-tag xs-tag--plain">{binding.verified ? (zh ? '已核验' : 'Verified') : zh ? '未核验' : 'Unverified'}</span>
                   </span>
                 }
                 note={`${binding.platformLabel}${zh ? '，' : ', '}UID ${binding.gameUid}`}
               >
                 {!binding.verified && signedInGame?.uid === binding.gameUid && (
                   <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={task.busy} onClick={() => verify(binding)}>
-                    {zh ? '核验是我的' : 'Verify it is mine'}
+                    {zh ? '核验为本人' : 'Verify it is mine'}
                   </button>
                 )}
                 {!binding.isPrimary && (
-                  <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" disabled={task.busy} onClick={() => void task.run(() => setPrimaryPlatformGameBinding(binding.id), zh ? '主账号换好了。' : 'Primary account changed.')}>
+                  <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" disabled={task.busy} onClick={() => void task.run(() => setPrimaryPlatformGameBinding(binding.id), zh ? '已设为主账号。' : 'Primary account changed.')}>
                     {zh ? '设为主账号' : 'Make primary'}
                   </button>
                 )}
                 <ConfirmButton
                   label={zh ? '解绑' : 'Unlink'}
-                  confirmLabel={zh ? '再点一次，解绑这个号' : 'Click again to unlink'}
+                  confirmLabel={zh ? '再次点击，解绑此账号' : 'Click again to unlink'}
                   disabled={task.busy}
-                  onConfirm={() => void task.run(() => unbindPlatformGameAccount(binding.id), zh ? '解绑了。' : 'Unlinked.')}
+                  onConfirm={() => void task.run(() => unbindPlatformGameAccount(binding.id), zh ? '已解绑。' : 'Unlinked.')}
                 />
               </SettingRow>
               {eligibleForQq(binding) && (
@@ -358,7 +359,7 @@ function Games({ platform, zh }: { platform: Platform; zh: boolean }) {
       {adding && (
         <form className="xs-acct-form xs-acct-form--flush" onSubmit={(event) => void add(event)}>
           <label>
-            <span>{zh ? '在哪个平台玩' : 'Platform'}</span>
+            <span>{zh ? '所在渠道' : 'Platform'}</span>
             <select className="xs-select" value={platformId} onChange={(event) => setPlatformId(event.target.value)}>
               {GAME_BIND_PLATFORMS.map((item) => (
                 <option key={item.id} value={item.id}>
@@ -368,19 +369,19 @@ function Games({ platform, zh }: { platform: Platform; zh: boolean }) {
             </select>
           </label>
           <label>
-            <span>{zh ? '游戏里的 UID' : 'In-game UID'}</span>
+            <span>{zh ? '游戏内 UID' : 'In-game UID'}</span>
             <input className="xs-input" required inputMode="numeric" autoFocus value={uid} onChange={(event) => setUid(event.target.value)} placeholder={zh ? '例如 10086421' : 'e.g. 10086421'} />
           </label>
           <label>
-            <span>{zh ? '昵称（留空会自动查）' : 'Nickname (looked up if empty)'}</span>
+            <span>{zh ? '昵称（留空则自动查询）' : 'Nickname (looked up if empty)'}</span>
             <input className="xs-input" value={nick} onChange={(event) => setNick(event.target.value)} />
           </label>
           <div className="xs-acct-form-actions">
             <button type="submit" className="xs-btn xs-btn--primary xs-btn--sm" disabled={task.busy}>
-              {task.busy ? (zh ? '正在绑定…' : 'Linking…') : zh ? '绑定这个游戏号' : 'Link this game account'}
+              {task.busy ? (zh ? '正在绑定…' : 'Linking…') : zh ? '绑定此游戏账号' : 'Link this game account'}
             </button>
             <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => setAdding(false)}>
-              {zh ? '算了' : 'Never mind'}
+              {zh ? '取消' : 'Never mind'}
             </button>
           </div>
         </form>
@@ -390,7 +391,7 @@ function Games({ platform, zh }: { platform: Platform; zh: boolean }) {
         <p className="xs-row-note xs-acct-foot">
           {zh ? (
             <>
-              手动加的号是“没核验”的。想核验，先在<Link className="xs-look-foot-link" to="/player/accounts">游戏账号</Link>页登录那个号，再回这里。
+              手动添加的账号显示为“未核验”。如需核验，请先在<Link className="xs-look-foot-link" to="/player/accounts">游戏账号</Link>页登录同一个账号，再回到这里。
             </>
           ) : (
             <>
@@ -427,7 +428,7 @@ function Mods({ user, zh }: { user: User; zh: boolean }) {
     void load();
   }, [load, user.id]);
 
-  const visibility = (mod: WorkshopModItem) => (mod.visibility === 'private' ? (zh ? '只有自己能看' : 'Private') : mod.visibility === 'unlisted' ? (zh ? '有链接才能看' : 'Unlisted') : zh ? '公开' : 'Public');
+  const visibility = (mod: WorkshopModItem) => (mod.visibility === 'private' ? (zh ? '仅自己可见' : 'Private') : mod.visibility === 'unlisted' ? (zh ? '仅链接可见' : 'Unlisted') : zh ? '公开' : 'Public');
 
   // 管理员从服务器拿到的这份清单里，除了自己发的，还有官方自带的和别人发的（管理员都能改）。
   // 这些不是“我发的”，要分开放，不然看着像全是自己的。
@@ -443,7 +444,7 @@ function Mods({ user, zh }: { user: User; zh: boolean }) {
 
   const row = (mod: WorkshopModItem, own: boolean) => {
     const to = `/mod/${encodeURIComponent(mod.slug || mod.id)}`;
-    const from = own ? '' : mod.isOfficialSeed || mod.isSeed ? (zh ? '星枢官方自带' : 'Built in by XingShu') : mod.author ? (zh ? `${mod.author} 发的` : `By ${mod.author}`) : '';
+    const from = own ? '' : mod.isOfficialSeed || mod.isSeed ? (zh ? '星枢官方内置' : 'Built in by XingShu') : mod.author ? (zh ? `${mod.author} 发布` : `By ${mod.author}`) : '';
     return (
       <SettingRow
         key={mod.id}
@@ -459,19 +460,19 @@ function Mods({ user, zh }: { user: User; zh: boolean }) {
         }
         note={[from, mod.categoryLabel, `v${mod.version || '1.0.0'}`, formatModBytes(mod.sizeBytes)].filter(Boolean).join(zh ? '，' : ', ')}
       >
-        <Link className="xs-btn xs-btn--quiet xs-btn--sm" to={`${to}?tab=settings`}>
-          {zh ? '改这个模组' : 'Edit this mod'}
-        </Link>
+        <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => void openExternalUrl(`${WEB_BASE_URL}${to}?tab=settings`)}>
+          {zh ? '在网页上编辑' : 'Edit on the web'}
+        </button>
         {!mod.isSeed && (
           <ConfirmButton
             label={zh ? '删除' : 'Delete'}
-            confirmLabel={zh ? '再点一次，删掉就找不回' : 'Click again; this cannot be undone'}
+            confirmLabel={zh ? '再次点击，删除后无法恢复' : 'Click again; this cannot be undone'}
             disabled={task.busy}
             onConfirm={() =>
               void task.run(async () => {
                 await deleteWorkshopProject(mod.id);
                 await load();
-              }, zh ? `“${mod.name}”删掉了。` : `Deleted “${mod.name}”.`)
+              }, zh ? `已删除“${mod.name}”。` : `Deleted “${mod.name}”.`)
             }
           />
         )}
@@ -483,26 +484,26 @@ function Mods({ user, zh }: { user: User; zh: boolean }) {
     <>
       <Section
         id="xs-acct-mods"
-        title={zh ? '我发的模组' : 'Mods I published'}
+        title={zh ? '我发布的模组' : 'Mods I published'}
         action={
           <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={openCreateProjectModal}>
-            {zh ? '发一个新模组' : 'Publish a new mod'}
+            {zh ? '发布新模组' : 'Publish a new mod'}
           </button>
         }
       >
         {mods === undefined ? (
           <p className="xs-look-empty" role="status">
-            {zh ? '正在读你发的模组…' : 'Loading your mods…'}
+            {zh ? '正在读取你发布的模组…' : 'Loading your mods…'}
           </p>
         ) : mods === null ? (
           <p className="xs-look-empty">
-            {zh ? '没读到你发的模组。' : 'Could not load your mods.'}{' '}
+            {zh ? '未能读取你发布的模组。' : 'Could not load your mods.'}{' '}
             <button type="button" className="xs-look-foot-link xs-acct-inline" onClick={() => void load()}>
-              {zh ? '再读一次' : 'Load again'}
+              {zh ? '重新读取' : 'Load again'}
             </button>
           </p>
         ) : mine.length === 0 ? (
-          <p className="xs-look-empty">{zh ? '还没发过模组。点右上角“发一个新模组”开始。' : 'Nothing published yet. Use “Publish a new mod” to start.'}</p>
+          <p className="xs-look-empty">{zh ? '尚未发布过模组。点击右上角“发布新模组”开始。' : 'Nothing published yet. Use “Publish a new mod” to start.'}</p>
         ) : (
           <div className="xs-rows">{mine.map((mod) => row(mod, true))}</div>
         )}
@@ -510,16 +511,16 @@ function Mods({ user, zh }: { user: User; zh: boolean }) {
       </Section>
 
       {managed.length > 0 && (
-        <Section id="xs-acct-managed" title={zh ? `不是你发的，但你能改的模组（${managed.length} 个）` : `Not yours, but you can edit them (${managed.length})`}>
+        <Section id="xs-acct-managed" title={zh ? `非你发布但可编辑的模组（${managed.length} 个）` : `Not yours, but you can edit them (${managed.length})`}>
           <p className="xs-look-note">
             {zh
-              ? '你登录的是管理员账号，所以星枢官方自带的模组和别人发的模组，你也能改、能下架。它们不算在你名下。'
+              ? '你登录的是管理员账号，因此也可以编辑和下架星枢官方内置的模组及他人发布的模组。这些模组不计入你的名下。'
               : 'This is an administrator account, so you can also edit or take down built-in mods and mods published by others. They are not listed under your name.'}
           </p>
           <div className="xs-rows">{shownManaged.map((mod) => row(mod, false))}</div>
           {managed.length > MANAGED_PREVIEW && (
             <button type="button" className="xs-link xs-acct-more" onClick={() => setAllManaged((value) => !value)}>
-              {allManaged ? (zh ? '收起' : 'Show fewer') : zh ? `看全部 ${managed.length} 个` : `Show all ${managed.length}`}
+              {allManaged ? (zh ? '收起' : 'Show fewer') : zh ? `查看全部 ${managed.length} 个` : `Show all ${managed.length}`}
             </button>
           )}
           <NoteLine note={task.note} />
@@ -557,7 +558,7 @@ function Saved({ platform, zh }: { platform: Platform; zh: boolean }) {
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
-    const done = await task.run(() => createPlatformCollection({ name: name.trim(), description: description.trim() }), zh ? '收藏夹建好了。' : 'Collection created.');
+    const done = await task.run(() => createPlatformCollection({ name: name.trim(), description: description.trim() }), zh ? '收藏夹已创建。' : 'Collection created.');
     if (done) {
       setName('');
       setDescription('');
@@ -572,7 +573,7 @@ function Saved({ platform, zh }: { platform: Platform; zh: boolean }) {
       action={
         !creating && (
           <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => setCreating(true)}>
-            {zh ? '建一个收藏夹' : 'New collection'}
+            {zh ? '新建收藏夹' : 'New collection'}
           </button>
         )
       }
@@ -581,11 +582,11 @@ function Saved({ platform, zh }: { platform: Platform; zh: boolean }) {
         <p className="xs-look-empty">
           {zh ? (
             <>
-              还没关注或收藏过模组。在<Link className="xs-look-foot-link" to="/extensions/launcher">模组</Link>页点开一个模组，就能关注和收藏。
+              尚未关注或收藏模组。在<Link className="xs-look-foot-link" to="/extensions/launcher">模组</Link>页打开任意模组，点击“在浏览器中打开此模组”，即可在网页上关注和收藏。
             </>
           ) : (
             <>
-              Nothing followed or bookmarked yet. Open any mod on the <Link className="xs-look-foot-link" to="/extensions/launcher">Mods</Link> page to follow or bookmark it.
+              Nothing followed or bookmarked yet. Open any mod on the <Link className="xs-look-foot-link" to="/extensions/launcher">Mods</Link> page and choose “open this mod in the browser” to follow or bookmark it on the web.
             </>
           )}
         </p>
@@ -599,8 +600,8 @@ function Saved({ platform, zh }: { platform: Platform; zh: boolean }) {
                 title={
                   <span className="xs-acct-who">
                     <Link to={`/mod/${encodeURIComponent(mod?.slug || id)}`}>{mod?.name || id}</Link>
-                    {follows.includes(id) && <span className="xs-tag xs-tag--plain">{zh ? '关注了' : 'Following'}</span>}
-                    {bookmarks.includes(id) && <span className="xs-tag xs-tag--plain">{zh ? '收藏了' : 'Bookmarked'}</span>}
+                    {follows.includes(id) && <span className="xs-tag xs-tag--plain">{zh ? '已关注' : 'Following'}</span>}
+                    {bookmarks.includes(id) && <span className="xs-tag xs-tag--plain">{zh ? '已收藏' : 'Bookmarked'}</span>}
                   </span>
                 }
                 note={mod?.description}
@@ -620,9 +621,9 @@ function Saved({ platform, zh }: { platform: Platform; zh: boolean }) {
             >
               <ConfirmButton
                 label={zh ? '删除' : 'Delete'}
-                confirmLabel={zh ? '再点一次，删掉这个收藏夹' : 'Click again to delete'}
+                confirmLabel={zh ? '再次点击，删除此收藏夹' : 'Click again to delete'}
                 disabled={task.busy}
-                onConfirm={() => void task.run(() => deletePlatformCollection(collection.id), zh ? '收藏夹删掉了。' : 'Collection deleted.')}
+                onConfirm={() => void task.run(() => deletePlatformCollection(collection.id), zh ? '收藏夹已删除。' : 'Collection deleted.')}
               />
             </SettingRow>
           ))}
@@ -631,19 +632,19 @@ function Saved({ platform, zh }: { platform: Platform; zh: boolean }) {
       {creating && (
         <form className="xs-acct-form xs-acct-form--flush" onSubmit={(event) => void create(event)}>
           <label>
-            <span>{zh ? '收藏夹叫什么' : 'Collection name'}</span>
+            <span>{zh ? '收藏夹名称' : 'Collection name'}</span>
             <input className="xs-input" required autoFocus maxLength={40} value={name} onChange={(event) => setName(event.target.value)} placeholder={zh ? '例如：开黑必备' : 'e.g. Party essentials'} />
           </label>
           <label>
-            <span>{zh ? '一句话说明（可以不填）' : 'One-line description (optional)'}</span>
+            <span>{zh ? '一句话说明（选填）' : 'One-line description (optional)'}</span>
             <input className="xs-input" maxLength={120} value={description} onChange={(event) => setDescription(event.target.value)} />
           </label>
           <div className="xs-acct-form-actions">
             <button type="submit" className="xs-btn xs-btn--primary xs-btn--sm" disabled={task.busy}>
-              {task.busy ? (zh ? '正在建…' : 'Creating…') : zh ? '建好这个收藏夹' : 'Create the collection'}
+              {task.busy ? (zh ? '正在创建…' : 'Creating…') : zh ? '创建收藏夹' : 'Create the collection'}
             </button>
             <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => setCreating(false)}>
-              {zh ? '算了' : 'Never mind'}
+              {zh ? '取消' : 'Never mind'}
             </button>
           </div>
         </form>
@@ -670,11 +671,11 @@ function Profile({ user, zh }: { user: User; zh: boolean }) {
 
   const save = (event: FormEvent) => {
     event.preventDefault();
-    void task.run(() => updatePlatformProfile({ displayName: displayName.trim(), email: email.trim(), bio: bio.trim(), avatarColor: color }), zh ? '资料存好了。' : 'Profile saved.');
+    void task.run(() => updatePlatformProfile({ displayName: displayName.trim(), email: email.trim(), bio: bio.trim(), avatarColor: color }), zh ? '资料已保存。' : 'Profile saved.');
   };
 
   return (
-    <Section id="xs-acct-profile" title={zh ? '别人看到的资料' : 'What others see'}>
+    <Section id="xs-acct-profile" title={zh ? '他人可见的资料' : 'What others see'}>
       <div className="xs-rows">
         <SettingRow
           title={
@@ -683,7 +684,7 @@ function Profile({ user, zh }: { user: User; zh: boolean }) {
               {zh ? '头像' : 'Avatar'}
             </span>
           }
-          note={zh ? 'PNG、JPG 或 WebP，不超过 2 MB。没传图时用名字的第一个字。' : 'PNG, JPG or WebP up to 2 MB. Without a picture, the first letter of your name is used.'}
+          note={zh ? 'PNG、JPG 或 WebP，不超过 2 MB。未上传图片时使用名称的第一个字。' : 'PNG, JPG or WebP up to 2 MB. Without a picture, the first letter of your name is used.'}
         >
           <input
             ref={file}
@@ -693,22 +694,22 @@ function Profile({ user, zh }: { user: User; zh: boolean }) {
             onChange={(event) => {
               const picked = event.target.files?.[0];
               event.target.value = '';
-              if (picked) void task.run(() => uploadPlatformAvatar(picked), zh ? '头像换好了。' : 'Avatar updated.');
+              if (picked) void task.run(() => uploadPlatformAvatar(picked), zh ? '头像已更新。' : 'Avatar updated.');
             }}
           />
           <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={task.busy} onClick={() => file.current?.click()}>
-            {zh ? '选一张图' : 'Choose a picture'}
+            {zh ? '选择图片' : 'Choose a picture'}
           </button>
           {user.avatarUrl && (
-            <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" disabled={task.busy} onClick={() => void task.run(() => deletePlatformAvatar(), zh ? '头像恢复成名字的第一个字了。' : 'Avatar reset to your initial.')}>
-              {zh ? '不用图了' : 'Remove the picture'}
+            <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" disabled={task.busy} onClick={() => void task.run(() => deletePlatformAvatar(), zh ? '头像已恢复为名称的第一个字。' : 'Avatar reset to your initial.')}>
+              {zh ? '移除图片' : 'Remove the picture'}
             </button>
           )}
         </SettingRow>
       </div>
       <form className="xs-acct-form xs-acct-form--flush xs-acct-form--two" onSubmit={save}>
         <label>
-          <span>{zh ? '显示的名字' : 'Display name'}</span>
+          <span>{zh ? '显示名称' : 'Display name'}</span>
           <input className="xs-input" required maxLength={32} value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
         </label>
         <label>
@@ -716,11 +717,11 @@ function Profile({ user, zh }: { user: User; zh: boolean }) {
           <input className="xs-input" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
         </label>
         <label className="xs-acct-wide">
-          <span>{zh ? '一段自我介绍' : 'About you'}</span>
+          <span>{zh ? '自我介绍' : 'About you'}</span>
           <textarea className="xs-input xs-acct-text" rows={3} maxLength={300} value={bio} onChange={(event) => setBio(event.target.value)} />
         </label>
         <div className="xs-acct-wide">
-          <span className="xs-acct-label">{zh ? '没传头像时的底色' : 'Avatar colour when there is no picture'}</span>
+          <span className="xs-acct-label">{zh ? '未上传头像时的底色' : 'Avatar colour when there is no picture'}</span>
           <div className="xs-acct-swatches" role="group" aria-label={zh ? '头像底色' : 'Avatar colour'}>
             {PLATFORM_AVATAR_SWATCHES.map((hex) => (
               <button key={hex} type="button" className="xs-acct-swatch" aria-pressed={color === hex} aria-label={hex} style={{ background: hex }} onClick={() => setColor(hex)} />
@@ -746,7 +747,7 @@ function SignInAndPassword({ platform, zh }: { platform: Platform; zh: boolean }
 
   const changePassword = async (event: FormEvent) => {
     event.preventDefault();
-    const done = await task.run(() => changePlatformPassword(current, next), zh ? '密码改好了。' : 'Password changed.');
+    const done = await task.run(() => changePlatformPassword(current, next), zh ? '密码已修改。' : 'Password changed.');
     if (done) {
       setCurrent('');
       setNext('');
@@ -762,10 +763,10 @@ function SignInAndPassword({ platform, zh }: { platform: Platform; zh: boolean }
           note={
             platform.rememberLogin
               ? zh
-                ? '下次打开星枢不用再登录。关掉只影响这个账号，不影响这台电脑上存的其他账号。'
+                ? '下次打开星枢时无需再次登录。关闭后只影响此账号，不影响这台电脑上保存的其他账号。'
                 : 'No need to sign in next time. Turning it off affects only this account, not others saved here.'
               : zh
-                ? '只在这次打开星枢期间有效。'
+                ? '仅在本次打开星枢期间有效。'
                 : 'Lasts only until XingShu quits.'
           }
           checked={platform.rememberLogin}
@@ -773,15 +774,15 @@ function SignInAndPassword({ platform, zh }: { platform: Platform; zh: boolean }
           onChange={(value) =>
             void task.run(
               () => setRememberLogin(value),
-              value ? (zh ? '这个账号的登录存下来了。' : 'This sign-in is saved.') : zh ? '这台电脑不再存这个账号的登录，这次还能照常用。' : 'This PC no longer saves that sign-in; this session keeps working.',
+              value ? (zh ? '已保存此账号的登录。' : 'This sign-in is saved.') : zh ? '这台电脑不再保存此账号的登录，本次仍可正常使用。' : 'This PC no longer saves that sign-in; this session keeps working.',
             )
           }
         />
         <SavedAccounts platform={platform} zh={zh} />
-        <SettingRow title={zh ? '密码' : 'Password'} note={zh ? '改完以后，其他地方登录的这个账号要重新登录。' : 'After changing it, this account must sign in again elsewhere.'}>
+        <SettingRow title={zh ? '密码' : 'Password'} note={zh ? '修改后，此账号在其他地方需要重新登录。' : 'After changing it, this account must sign in again elsewhere.'}>
           {!changing && (
             <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={() => setChanging(true)}>
-              {zh ? '改密码' : 'Change password'}
+              {zh ? '修改密码' : 'Change password'}
             </button>
           )}
         </SettingRow>
@@ -789,7 +790,7 @@ function SignInAndPassword({ platform, zh }: { platform: Platform; zh: boolean }
       {changing && (
         <form className="xs-acct-form xs-acct-form--flush" onSubmit={(event) => void changePassword(event)}>
           <label>
-            <span>{zh ? '现在的密码' : 'Current password'}</span>
+            <span>{zh ? '当前密码' : 'Current password'}</span>
             <input className="xs-input" type="password" required autoFocus autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} />
           </label>
           <label>
@@ -798,10 +799,10 @@ function SignInAndPassword({ platform, zh }: { platform: Platform; zh: boolean }
           </label>
           <div className="xs-acct-form-actions">
             <button type="submit" className="xs-btn xs-btn--primary xs-btn--sm" disabled={task.busy}>
-              {task.busy ? (zh ? '正在改…' : 'Changing…') : zh ? '改成新密码' : 'Set the new password'}
+              {task.busy ? (zh ? '正在保存…' : 'Saving…') : zh ? '保存新密码' : 'Set the new password'}
             </button>
             <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => setChanging(false)}>
-              {zh ? '算了' : 'Never mind'}
+              {zh ? '取消' : 'Never mind'}
             </button>
           </div>
         </form>
@@ -814,9 +815,9 @@ function SignInAndPassword({ platform, zh }: { platform: Platform; zh: boolean }
               type="button"
               className="xs-look-foot-link xs-acct-inline"
               disabled={task.busy}
-              onClick={() => void task.run(() => retryPlatformLoginPersistence(), zh ? '登录状态存好了。' : 'Sign-in saved.')}
+              onClick={() => void task.run(() => retryPlatformLoginPersistence(), zh ? '重试成功。' : 'That worked.')}
             >
-              {zh ? '再存一次' : 'Save again'}
+              {zh ? '重试' : 'Try again'}
             </button>
           )}
         </p>
@@ -851,7 +852,7 @@ function SignedIn({ platform, user, zh }: { platform: Platform; user: User; zh: 
           </p>
           <div className="xs-acct-found-actions">
             <Link className="xs-btn xs-btn--outline xs-btn--sm" to={`/author/${encodeURIComponent(authorKey)}`}>
-              {zh ? '看别人眼里的我的主页' : 'See my public page'}
+              {zh ? '查看我的公开主页' : 'See my public page'}
             </Link>
             <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => void logoutPlatformAccount()}>
               {zh ? '退出登录' : 'Sign out'}
