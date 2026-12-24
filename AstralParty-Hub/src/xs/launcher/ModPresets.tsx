@@ -31,8 +31,8 @@ import { applyingText, useMods } from './modsController';
  * 开关只在模组页改；方案页只读，不能单独勾选方案内容（2026-12-21 用户说上一版
  * “看不懂逻辑”：那一版在方案页同时显示方案状态和当前开关，还能单独勾选）。
  *
- * 两条不显眼的规则：保存方案之后才安装的模组，应用时不改动；方案里启用但当前
- * 未安装的模组，应用时跳过。
+ * 两条不显眼的规则：保存方案之后才有的模组（自己安装的，或随更新新增的官方模组），
+ * 应用时不改动；方案里启用但当前未安装的模组，应用时跳过。
  *
  * 样子：一个方案是一排小方格，一格一个模组，实心表示启用，按模组分类分段。
  *
@@ -471,7 +471,7 @@ export function PresetsView() {
                 <button key={preset.name} type="button" className="xs-preset-item" aria-pressed={picked} onClick={() => setSelectedName(preset.name)}>
                   <span className="xs-preset-item-top">
                     <span className="xs-dot" aria-hidden="true" />
-                    <span className="xs-preset-item-name">{preset.name}</span>
+                    <span className="xs-preset-item-name" title={preset.name}>{preset.name}</span>
                     {current && (
                       <span className={drifted ? 'xs-tag' : 'xs-tag xs-tag--plain'}>{drifted ? (zh ? '使用中，已修改' : 'In use, modified') : zh ? '使用中' : 'In use'}</span>
                     )}
@@ -642,8 +642,8 @@ export function PresetsView() {
                   {detail.extra.length > 0 && (
                     <p>
                       {zh
-                        ? `${someNames(extraNames, true, 4)}是在方案保存之后安装的，不在方案内，应用时保持当前状态。`
-                        : `${someNames(extraNames, false, 4)} ${extraNames.length > 1 ? 'were' : 'was'} installed after this preset was saved and ${extraNames.length > 1 ? 'keep their' : 'keeps its'} current state when applying.`}
+                        ? `${someNames(extraNames, true, 4)}是在方案保存之后新增的，不在方案内，应用时保持当前状态。`
+                        : `${someNames(extraNames, false, 4)} ${extraNames.length > 1 ? 'were' : 'was'} added after this preset was saved and ${extraNames.length > 1 ? 'keep their' : 'keeps its'} current state when applying.`}
                     </p>
                   )}
                 </section>
@@ -664,7 +664,7 @@ export function PresetsView() {
                         return (
                           <li key={item.key} className="xs-preset-mod" data-state={state}>
                             <i data-state={state} aria-hidden="true" />
-                            <span className="xs-preset-mod-name">{item.name}</span>
+                            <span className="xs-preset-mod-name" title={item.name}>{item.name}</span>
                             <span className="xs-sr">{state === 'on' ? (zh ? '，已启用' : ', enabled') : state === 'off' ? (zh ? '，未启用' : ', disabled') : ''}</span>
                             {state === 'untouched' && <span className="xs-preset-mod-now">{zh ? '不在方案内' : 'not in preset'}</span>}
                           </li>

@@ -123,7 +123,7 @@ export function FollowFailed({
             value={code}
             maxLength={64}
             onChange={(event) => setCode(event.target.value)}
-            placeholder={zh ? '或手动输入观战码（可在游戏的房间界面查看）' : 'Or type the watch code (shown on the room screen in game)'}
+            placeholder={zh ? '或手动输入观战码（可在对局内的设置中查看）' : 'Or type the watch code (shown in the in-match settings)'}
             aria-label={zh ? '观战码' : 'Watch code'}
           />
           <button type="submit" className="xs-btn xs-btn--outline" aria-disabled={!code.trim() || undefined}>

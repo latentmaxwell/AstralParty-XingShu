@@ -1730,6 +1730,10 @@
   white-space: nowrap;
 }
 
+.xs-preset-item .xs-tag {
+  white-space: nowrap;
+}
+
 .xs-preset-item > .xs-preset-cells,
 .xs-preset-item-meta {
   padding-left: 18px;
@@ -1909,14 +1913,15 @@
 }
 
 /* The result shows under the sheet only: at the end of the list beside it is the button that saves a new preset. */
-@media (min-width: 1101px) {
+@media (min-width: 1240px) {
   .xs-presetpage-cols + .xs-mm-foot {
     margin-left: 308px;
   }
 }
 
-/* Too narrow for a list beside the sheet: the presets go in one line above it. */
-@media (max-width: 1100px) {
+/* Too narrow for a list beside the sheet: the presets go in one line above it.
+   Below 1240px the four columns would have no room for a six-character name and the Chinese "not in this preset" tag. */
+@media (max-width: 1239px) {
   .xs-presetpage-cols {
     flex-direction: column;
     align-items: stretch;
@@ -1932,15 +1937,13 @@
     max-height: none;
   }
 
+  /* Keeps its own height when the form for saving a preset opens beside it. */
   .xs-preset-item {
     flex: 0 1 auto;
+    align-self: flex-start;
     min-width: 140px;
     max-width: 320px;
     padding: 10px 14px 10px 12px;
-  }
-
-  .xs-preset-item .xs-tag {
-    white-space: nowrap;
   }
 
   .xs-preset-item > .xs-preset-cells {
@@ -1963,13 +1966,18 @@
     min-height: 48px;
     margin-top: 0;
   }
+
+  /* In Chinese, the same six-character name also fits in the smallest window. */
+  .xs-preset-groups {
+    column-gap: 16px;
+  }
 }
 
 /* Read-only: the same square as the fingerprint, now with the mod's name beside it. */
 .xs-preset-mod {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   height: 30px;
   color: var(--xs-text-3);
   font-size: 14px;

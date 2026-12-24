@@ -22,7 +22,7 @@ const COPY: Record<string, { name?: string; brief: string }> = {
   'player-combat-hud': { name: '角色状态|头顶显示', brief: '在角色头顶显示血量、攻防和技能冷却' },
   'player-star-buffs': { name: '角色Buff|显示', brief: '在角色头像旁显示增益和减益状态' },
   // 战斗推演
-  'action-assist': { brief: '选择点数时，预览落点和路线' },
+  'action-assist': { brief: '预览落点和路线，确认后自动前往' },
   'landing-threat-count': { name: '落点受击|预警', brief: '标出每个落点会被几只怪物打到' },
   'defense-hint': { name: '防御闪避|提示助手', brief: '计算防御和闪避的存活率，给出建议' },
   'combat-card-points': { name: '战斗牌|点数提示', brief: '战斗中显示双方出牌的点数' },
@@ -38,7 +38,7 @@ const COPY: Record<string, { name?: string; brief: string }> = {
   'auto-praise': { name: '结算|自动点赞', brief: '结算时自动为选中的玩家点赞' },
   'color-nickname': { name: '彩色动态|名字', brief: '修复彩色昵称显示不全，支持动态配色' },
   'lazy-helper': { brief: '在大厅自动领取奖励、购买每日商品' },
-  'friend-watch': { name: '好友一键|观战', brief: '从好友列表和房间列表直接进入观战' },
+  'friend-watch': { name: '好友一键|观战', brief: '从好友和房间列表直接进入观战' },
   // 画面与控制
   'hand-organizer': { brief: '筛选、合并和排序自己的手牌' },
   'free-camera': { brief: '拖动和缩放棋盘视角' },
