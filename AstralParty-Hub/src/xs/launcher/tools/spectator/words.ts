@@ -22,19 +22,26 @@ export function matchKindText(kind: string | null | undefined, zh: boolean): str
   return zh ? '类型未知' : 'Kind unknown';
 }
 
-/** 自动跟随走到哪一步了，用一句话说。 */
-export function followText(state: AutoFollowState, altPlatform: string, zh: boolean): string {
+/** 自动跟随走到哪一步了，接下来会怎样。标题已经说了眼下的情况，这里不重复。 */
+export function followText(state: AutoFollowState, altPlatform: string, recognised: boolean, zh: boolean): string {
+  if (!recognised && (state === 'IDLE' || state === 'MAIN_MATCH_ENDED')) {
+    return zh
+      ? '让小号进入一次观战房间后，星枢即可识别，之后会自动跟随你的对局。'
+      : 'Let the alt enter a spectator room once. XingShu recognises it then, and follows your matches from there on.';
+  }
   switch (state) {
     case 'MAIN_IN_MATCH':
       return zh ? '检测到你已进入对局，正在准备让小号跟随。' : 'Saw you enter a match; getting the alt ready to follow.';
     case 'SPECTATOR_CLIENT_OFFLINE':
       return zh ? '你已在对局中，但小号的游戏尚未启动。' : 'You are in a match, but the alt’s game is not running.';
     case 'LAUNCHING_SPECTATOR_CLIENT':
-      return zh ? `正在启动小号的游戏（${altPlatform}）。` : `Starting the alt’s game (${altPlatform}).`;
+      return zh ? `${altPlatform} 上的游戏启动并登录后，小号会自动进入你的房间。` : `Once the game on ${altPlatform} is up and logged in, the alt joins your room by itself.`;
     case 'WAITING_SPECTATOR_RUNTIME':
-      return zh ? '小号的游戏已启动，正在等待它连接星枢。' : 'The alt’s game is up; waiting for it to connect to XingShu.';
+      return zh ? '连接并登录后，小号会自动进入你的房间。' : 'Once it is connected and logged in, the alt joins your room by itself.';
     case 'WAITING_SPECTATOR_LOGIN':
-      return zh ? '小号的游戏已连接，正在等待登录完成。' : 'The alt’s game is connected; waiting for it to finish logging in.';
+      return zh
+        ? '登录完成后，小号会自动进入你的房间。已登录仍未识别时，让它进入一次观战房间即可。'
+        : 'Once it is logged in, the alt joins your room by itself. If it is logged in and still not recognised, let it enter a spectator room once.';
     case 'SPECTATOR_READY':
       return zh ? '小号已就位，即将进房。' : 'The alt is ready and about to join.';
     case 'AUTO_JOINING':
@@ -44,16 +51,16 @@ export function followText(state: AutoFollowState, altPlatform: string, zh: bool
     case 'AUTO_JOIN_FAILED':
       return zh ? '小号未能进入你的对局。' : 'The alt could not join your match.';
     case 'MAIN_MATCH_ENDED':
-      return zh ? '本局已结束。你开始下一局时，小号会再次跟随。' : 'That match is over. The alt will follow again when you start the next one.';
+      return zh ? '你开始下一局时，小号会再次自动跟随。' : 'The alt will follow again when you start the next one.';
     case 'IDLE':
     default:
-      return zh ? '正在等待你进入对局。进入后，小号会自动跟随观战。' : 'Waiting for you to enter a match. The alt follows as soon as you do.';
+      return zh ? '你进入对局后，小号会自动跟随，四家手牌会显示在这里。' : 'The alt follows as soon as you enter a match, and all four hands show up here.';
   }
 }
 
 /** 手牌现在新不新。 */
 export function handsText(lifecycle: SpectatorLifecycleState, connected: boolean, zh: boolean): string {
-  if (!connected) return zh ? '小号已断开，这是断开前最后获取的手牌，可能已过时。' : 'The alt disconnected. This is the last thing it saw and may be out of date.';
+  if (!connected) return zh ? '断开后手牌不再更新，可能已过时。' : 'The hands stopped updating when it disconnected and may be out of date.';
   switch (lifecycle) {
     case 'STREAMING':
       return zh ? '实时更新中。' : 'Updating live.';

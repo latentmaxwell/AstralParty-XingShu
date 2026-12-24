@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { ResolvedRuntimeSession } from '../../../../types/runtimeSession';
 import { liveMatchContext, livePlayerId } from '../../../../services/runtimeTruth';
+import { counted } from '../../counted';
 import { matchKindText, platformText } from './words';
 
 export interface SessionFactsProps {
@@ -48,7 +49,7 @@ function Who({ side, session, zh }: { side: 'main' | 'alt'; session: ResolvedRun
 }
 
 /**
- * 主账号、这一局、小号，各一行。
+ * 主账号、小号、这一局，各一格。
  * 这里显示的账号、观战码、房间号全部来自当前连着的游戏，没有就说没有，不拿绑定时填的值顶上。
  */
 export function SessionFacts({ mainSession, spectatorSession, spectatorPlatformId, spectating = false, others = [], matchAction, spectatorAction, isZh = true }: SessionFactsProps) {
@@ -63,16 +64,19 @@ export function SessionFacts({ mainSession, spectatorSession, spectatorPlatformI
   const altPlatform = spectatorSession?.platformId ?? spectatorPlatformId ?? null;
   const altLive = altOn ? livePlayerId(spectatorSession.session) : null;
 
+  /** 平台写在名字后面的括号里。 */
+  const on = (platformId: string | null | undefined) => (platformId ? (zh ? `（${platformText(platformId, zh)}）` : ` (${platformText(platformId, zh)})`) : '');
+
   return (
     <ul className="xs-rows xs-spec-sides">
-      <li className="xs-row xs-set-row" data-side="main">
+      <li className="xs-row" data-side="main">
         <span className={`xs-tile xs-spec-tile${mainOn ? '' : ' is-off'}`} aria-hidden="true">
           {zh ? '主' : 'M'}
         </span>
         <div className="xs-row-main">
           <span className="xs-row-title">
             {zh ? '主账号' : 'Main account'}
-            {mainOn && <span className="xs-tag xs-tag--plain">{platformText(mainSession.platformId, zh)}</span>}
+            {mainOn && on(mainSession.platformId)}
           </span>
           <span className="xs-row-note">
             {mainOn ? (
@@ -89,47 +93,14 @@ export function SessionFacts({ mainSession, spectatorSession, spectatorPlatformI
         </div>
       </li>
 
-      {inMatch && (
-        <li className="xs-row xs-set-row" data-side="match">
-          <span className="xs-tile xs-spec-tile" aria-hidden="true">
-            {zh ? '局' : 'G'}
-          </span>
-          <div className="xs-row-main">
-            <span className="xs-row-title">{zh ? '本局' : 'This match'}</span>
-            <span className="xs-row-note">
-              <span data-fact="match-kind">{matchKindText(match?.matchKind, zh)}</span>
-              {players !== null && (zh ? `，${players} 人` : `, ${players} players`)}
-              {zh ? '，观战码 ' : ', watch code '}
-              {code ? (
-                <strong className="xs-spec-code" data-fact="watch-code">
-                  {code}
-                </strong>
-              ) : (
-                <span data-fact="watch-code" data-pending="true">
-                  {zh ? '尚未获取' : 'not received yet'}
-                </span>
-              )}
-              {roomId !== null && (
-                <>
-                  {zh ? '，房间 ' : ', room '}
-                  <span data-fact="room-id">#{roomId}</span>
-                </>
-              )}
-              {zh ? '。' : '.'}
-            </span>
-          </div>
-          {matchAction && <div className="xs-set-side">{matchAction}</div>}
-        </li>
-      )}
-
-      <li className="xs-row xs-set-row" data-side="alt">
+      <li className="xs-row" data-side="alt">
         <span className={`xs-tile xs-spec-tile${spectating ? ' xs-tile--on' : altOn ? '' : ' is-off'}`} aria-hidden="true">
           {zh ? '小' : 'A'}
         </span>
         <div className="xs-row-main">
           <span className="xs-row-title">
-            {zh ? '小号（观战用）' : 'Alt account (the spectator)'}
-            {altPlatform && <span className="xs-tag xs-tag--plain">{platformText(altPlatform, zh)}</span>}
+            {zh ? '小号' : 'Alt account'}
+            {on(altPlatform)}
           </span>
           <span className="xs-row-note">
             {altOn ? (
@@ -137,8 +108,8 @@ export function SessionFacts({ mainSession, spectatorSession, spectatorPlatformI
                 <Who side="alt" session={spectatorSession} zh={zh} />
                 {altLive === null
                   ? zh
-                    ? '。让它进入一次观战房间后，星枢即可识别。'
-                    : '. It will be recognised once it enters a spectator room.'
+                    ? '。'
+                    : '.'
                   : spectating
                     ? zh
                       ? '，正在观战。'
@@ -154,18 +125,53 @@ export function SessionFacts({ mainSession, spectatorSession, spectatorPlatformI
             )}
           </span>
         </div>
-        {spectatorAction && <div className="xs-set-side">{spectatorAction}</div>}
+        {spectatorAction}
       </li>
 
+      {inMatch && (
+        <li className="xs-row" data-side="match">
+          <span className="xs-tile xs-spec-tile" aria-hidden="true">
+            {zh ? '局' : 'G'}
+          </span>
+          <div className="xs-row-main">
+            <span className="xs-row-title">
+              {zh ? '观战码 ' : 'Watch code '}
+              {code ? (
+                <strong className="xs-spec-code" data-fact="watch-code">
+                  {code}
+                </strong>
+              ) : (
+                <span data-fact="watch-code" data-pending="true">
+                  {zh ? '尚未获取' : 'not received yet'}
+                </span>
+              )}
+            </span>
+            <span className="xs-row-note">
+              {zh ? '本局为' : 'This match: '}
+              <span data-fact="match-kind">{matchKindText(match?.matchKind, zh)}</span>
+              {players !== null && (zh ? `，${players} 人` : `, ${counted(players, 'player')}`)}
+              {roomId !== null && (
+                <>
+                  {zh ? '，房间 ' : ', room '}
+                  <span data-fact="room-id">#{roomId}</span>
+                </>
+              )}
+              {zh ? '。' : '.'}
+            </span>
+          </div>
+          {matchAction}
+        </li>
+      )}
+
       {others.map((client) => (
-        <li className="xs-row xs-set-row" data-side="other" key={client.connectionId}>
+        <li className="xs-row" data-side="other" key={client.connectionId}>
           <span className="xs-tile xs-spec-tile is-off" aria-hidden="true">
             {zh ? '另' : 'O'}
           </span>
           <div className="xs-row-main">
             <span className="xs-row-title">
               {zh ? '另一个运行中的游戏' : 'Another running game'}
-              <span className="xs-tag xs-tag--plain">{platformText(client.platformId, zh)}</span>
+              {on(client.platformId)}
             </span>
             <span className="xs-row-note">
               {client.playerId !== null ? `UID ${client.playerId}` : zh ? '尚未识别登录的账号' : 'account not recognised yet'}

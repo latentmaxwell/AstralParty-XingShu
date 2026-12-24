@@ -2,20 +2,30 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { usePlatformAccount } from '../../shared/platformAccountClient';
 import { openExternalUrl } from '../../shared/runtime';
-import { fetchWorkshopModDetail, formatModBytes, workshopAssetUrl, type WorkshopModItem } from '../../shared/workshopClient';
+import { fetchWorkshopModDetail, formatModBytes, formatWorkshopChannelName, readCachedWorkshopMods, workshopAssetUrl, type WorkshopModItem } from '../../shared/workshopClient';
+import { Halves } from './controls';
+import { ModGlyph } from './Glyph';
 import { useLaunch } from './launchController';
-import { ModActions, ModsNotices, useNoticeScope } from './ModActions';
+import { ModsNotices, useNoticeScope } from './ModActions';
+import { categoryName, modGroups } from './modCopy';
+import { ModNow, ModWork } from './ModDetail';
 import { useMods, type ModItem } from './modsController';
 import { WEB_BASE_URL } from './useHomeStats';
 import { otherVersionPicked, readWebOpenState } from './webOpen';
+import './mods.css';
 
 /**
- * 模组介绍页：左边一张卡说“这是什么、现在怎样、能做什么”，右边是截图、作者写的介绍、
- * 含代码时的文件清单和更新记录。评论、收藏和作者自己的管理工具在网页上。
- * 网页上点“用星枢启动器安装”以后也落在这一页（见 webOpen.ts）。
+ * 模组介绍页：左边是名字、图、作者写的介绍、含代码时的文件清单和更新记录；右边一张卡说“现在怎样、能做什么”，
+ * 开关和按钮跟模组页的说明卡是同一套，位置也一样，从那边点过来，手不用挪。
+ * 工坊清单里已经有的（名字、说明、封面）先画出来，完整介绍读到了再补上。
+ * 评论、收藏和作者自己的管理工具在网页上。网页上点“用星枢启动器安装”以后也落在这一页（见 webOpen.ts）。
  */
 
 const WEB_BASE = WEB_BASE_URL;
+const isOfficial = (id: string) => id.startsWith('xingshu.launcher.');
+
+/** 更新记录先列这么多个版本，其余的点一下再展开。 */
+const RECENT = 3;
 
 function inline(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
@@ -54,7 +64,7 @@ function Prose({ text }: { text: string }) {
       flush();
     } else if (line.startsWith('### ') || line.startsWith('## ') || line.startsWith('# ')) {
       flush();
-      nodes.push(<h3 className="xs-h-section" key={key++}>{line.replace(/^#+\s+/, '')}</h3>);
+      nodes.push(<h2 className="xs-h-section" key={key++}>{inline(line.replace(/^#+\s+/, ''))}</h2>);
     } else if (line.startsWith('- ') || line.startsWith('* ')) {
       if (steps.length) flush();
       bullets.push(line.slice(2));
@@ -70,6 +80,18 @@ function Prose({ text }: { text: string }) {
   return <div className="xs-prose">{nodes}</div>;
 }
 
+/**
+ * 官方模组的介绍在服务器上套的是同一个模板：“模块简介”重复了一遍说明，“核心特性”每个模组都一样，
+ * “安装方式”教人去旧启动器里的入口。这几段不显示；以后作者另写了别的内容，照常显示。
+ */
+function withoutTemplate(text: string): string {
+  return text
+    .split(/^(?=#{1,3}\s)/m)
+    .filter((section) => !/^#{1,3}\s+(模块简介|安装方式|使用方式)\s*$/m.test(section) && !section.includes('独立模块化封装'))
+    .join('')
+    .trim();
+}
+
 function day(iso: string | null | undefined, zh: boolean): string {
   if (!iso) return '';
   const date = new Date(iso);
@@ -83,9 +105,14 @@ function webHint(item: ModItem, zh: boolean): string {
     return zh ? '从网页打开的模组不会自动安装，请核对信息后点击“安装此模组”。' : 'Nothing has been installed yet. Check the details, then choose “Install this mod”.';
   }
   if (item.source === 'official' && !item.enabled && item.canSwitch) {
-    return zh ? '官方模组无需单独安装，点击“启用此模组”即可启用。' : 'Official mods need no separate install. Just choose “Turn this mod on”.';
+    return zh ? '官方模组无需单独安装，点击开关即可启用。' : 'Official mods need no separate install. Just turn the switch on.';
   }
   return '';
+}
+
+/** 工坊清单里的那一份。没有完整介绍、截图和更新记录，但名字、说明和封面都有。 */
+function listed(modId: string): WorkshopModItem | null {
+  return readCachedWorkshopMods()?.items.find((entry) => entry.id === modId || entry.slug === modId) ?? null;
 }
 
 /** 一个模组一份：从一个模组直接换到另一个（比如接连从网页打开两个，再按鼠标侧键返回）时整块重来，不会还留着上一个的内容。 */
@@ -103,10 +130,13 @@ function ModPageBody({ modId }: { modId: string }) {
   noteDetail.current = mods.noteDetail;
   useNoticeScope();
   const platform = usePlatformAccount();
-  const [detail, setDetail] = useState<WorkshopModItem | null>(null);
+  const [detail, setDetail] = useState<WorkshopModItem | null>(() => listed(modId));
+  /** 完整的那份读到了。没读到时，detail 是清单里的，没有截图、介绍和更新记录。 */
+  const [whole, setWhole] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [shot, setShot] = useState(0);
+  const [allVersions, setAllVersions] = useState(false);
 
   const load = useCallback(() => {
     let alive = true;
@@ -116,6 +146,7 @@ function ModPageBody({ modId }: { modId: string }) {
       .then((next) => {
         if (alive) {
           setDetail(next);
+          setWhole(true);
           setShot(0);
           noteDetail.current(next);
         }
@@ -147,7 +178,7 @@ function ModPageBody({ modId }: { modId: string }) {
         <div className="xs-page-main">
           <header className="xs-look-head">
             <h1 className="xs-h-page">
-              {loading ? (zh ? '正在读取这个模组的介绍…' : 'Loading this mod…') : zh ? '没能读取这个模组的介绍。' : 'This mod could not be loaded.'}
+              {loading ? (zh ? '正在读取这个模组的介绍…' : 'Loading this mod…') : zh ? '未能读取这个模组的介绍。' : 'This mod could not be loaded.'}
             </h1>
             {error && <p className="xs-muted">{error}</p>}
             {!loading && (
@@ -156,7 +187,7 @@ function ModPageBody({ modId }: { modId: string }) {
                   {zh ? '重试' : 'Try again'}
                 </button>
                 <Link className="xs-btn xs-btn--outline" to="/extensions/launcher?view=workshop">
-                  {zh ? '返回工坊' : 'Back to the workshop'}
+                  {zh ? '浏览工坊' : 'Open the workshop'}
                 </Link>
               </div>
             )}
@@ -166,168 +197,145 @@ function ModPageBody({ modId }: { modId: string }) {
     );
   }
 
-  const shots = [
-    ...(detail.gallery ?? []).map((image) => ({ url: workshopAssetUrl(image.url), caption: image.caption })),
-  ];
-  const cover = workshopAssetUrl(detail.featuredImageUrl || detail.previewUrl);
-  if (cover && !shots.some((entry) => entry.url === cover)) shots.unshift({ url: cover, caption: '' });
-  const current = shots[Math.min(shot, shots.length - 1)];
+  const official = isOfficial(detail.id);
 
-  const platforms = detail.platformLabels?.length ? detail.platformLabels.join(zh ? '、' : ', ') : detail.platforms.join(zh ? '、' : ', ');
-  const facts: Array<[string, string]> = [
-    [zh ? '版本' : 'Version', item?.installedVersion && item.installedVersion !== detail.version ? (zh ? `${detail.version ?? '—'}（已安装 ${item.installedVersion}）` : `${detail.version ?? '—'} (installed ${item.installedVersion})`) : detail.version ?? ''],
-    [zh ? '适配游戏' : 'Game version', detail.gameVersion],
-    [zh ? '平台' : 'Platforms', platforms],
-    [zh ? '大小' : 'Size', detail.sizeBytes > 0 ? formatModBytes(detail.sizeBytes) : ''],
-    [zh ? '下载' : 'Downloads', typeof detail.downloads === 'number' ? (zh ? `${detail.downloads.toLocaleString('zh-CN')} 次` : detail.downloads.toLocaleString('en-US')) : ''],
-    [zh ? '许可' : 'License', detail.license ?? ''],
-  ].filter((fact): fact is [string, string] => Boolean(fact[1]));
+  // 官方模组的封面是一张放大的徽标，左上角已经有它的图形了，不再放一遍。
+  const shots = (detail.gallery ?? []).map((image) => ({ url: workshopAssetUrl(image.url), caption: image.caption }));
+  const cover = official ? '' : workshopAssetUrl(detail.featuredImageUrl || detail.previewUrl);
+  if (cover && !shots.some((entry) => entry.url === cover)) shots.unshift({ url: cover, caption: '' });
+  const at = Math.min(shot, shots.length - 1);
+  const current = shots[at];
+  // 只有一张封面的都是方图：放在左边，说明排在它右边。
+  const beside = Boolean(current) && !detail.gallery?.length && !detail.galleryCount;
+
+  // 作者写的平台说明只有中文，英文界面按渠道的编号写。手机端的叫法后面带一长串括号，这里只写 Android。
+  const platforms = zh
+    ? (detail.platformLabels?.length ? detail.platformLabels : detail.platforms).join('、').replace(/\s*·\s*/g, '、')
+    : [...new Set(detail.platforms.map((code) => formatWorkshopChannelName(code, false).replace(/^Mobile .*/, 'Android')))].join(', ');
+  const installed = item?.installedVersion && detail.version && item.installedVersion !== detail.version ? item.installedVersion : '';
+  const facts = (
+    [
+      [zh ? '版本' : 'Version', detail.version ?? ''],
+      [zh ? '已安装' : 'Installed', installed],
+      [zh ? '适配游戏' : 'Game version', official ? '' : detail.gameVersion],
+      [zh ? '平台' : 'Platforms', platforms],
+      [zh ? '大小' : 'Size', !official && detail.sizeBytes > 0 ? formatModBytes(detail.sizeBytes) : ''],
+      [zh ? '下载' : 'Downloads', typeof detail.downloads === 'number' ? (zh ? `${detail.downloads.toLocaleString('zh-CN')} 次` : detail.downloads.toLocaleString('en-US')) : ''],
+      [zh ? '许可' : 'License', official ? '' : detail.license ?? ''],
+    ] satisfies Array<[string, string]>
+  ).filter(([, value]) => Boolean(value));
 
   const codeFiles = detail.archiveFiles?.length
     ? detail.archiveFiles.map((file) => ({ name: file.name, size: file.sizeBytes, sha256: file.sha256 }))
     : (detail.dllFiles ?? []).map((file) => ({ name: file.name, size: file.sizeBytes, sha256: file.sha256 }));
 
   const history = detail.changelog?.length
-    ? detail.changelog.map((entry) => ({ version: entry.version, date: entry.date, text: [entry.title, entry.notes].filter(Boolean).join('\n') }))
-    : (detail.versions ?? []).map((entry) => ({ version: entry.version, date: entry.publishedAt, text: [entry.title, entry.notes].filter(Boolean).join('\n') }));
+    ? detail.changelog.map((entry) => ({ version: entry.version, date: entry.date, title: entry.title, notes: entry.notes }))
+    : (detail.versions ?? []).map((entry) => ({ version: entry.version, date: entry.publishedAt, title: entry.title, notes: entry.notes }));
 
   const fromWeb = readWebOpenState(state);
   // 还没选游戏位置，或者这个模组启动器装不了的时候，先不提版本的事，下面有更要紧的话。
   const otherVersion =
-    fromWeb && item && mods.ready && (item.mine || item.canInstall) ? otherVersionPicked(fromWeb.version, detail.version, item.installedVersion) : '';
+    fromWeb && whole && item && mods.ready && (item.mine || item.canInstall) ? otherVersionPicked(fromWeb.version, detail.version, item.installedVersion) : '';
   // 和进度、结果用同一块地方（按钮下面），它们出来时让位，按钮不会上下跳。
-  const hint = fromWeb && item && !mods.pendingKey && !mods.notice && mods.codeConfirm?.key !== item.key ? webHint(item, zh) : '';
+  const hint = fromWeb && item && !mods.pendingKey && !mods.notice && !mods.codeConfirm ? webHint(item, zh) : '';
   // 官方模组和原版立绘在网页上没有可下载的文件。
   const webHasFiles = detail.installKind !== 'xspkg' && detail.installKind !== 'native_config';
 
   const webUrl = `${WEB_BASE}/mod/${encodeURIComponent(detail.slug || detail.id)}`;
-  const about = (detail.longDescription || '').trim();
+  const written = (detail.longDescription || '').trim();
+  const about = official ? withoutTemplate(written) : written;
+  const kind = (official && item && modGroups(zh).find((group) => group.id === item.group)?.label) || categoryName(detail.category, zh) || detail.categoryLabel;
 
   return (
-    <div className="xs-mods xs-modpage">
-      <aside className="xs-card xs-mod-detail xs-modpage-card" aria-label={zh ? '模组概况' : 'Mod summary'}>
-        <div className="xs-mod-banner">
-          <span className="xs-serif" aria-hidden="true">
-            {Array.from(detail.name)[0]}
+    <div className="xs-mm xs-mdoc">
+      <article className="xs-mm-main">
+        <header className="xs-mdoc-head">
+          <span className="xs-mdoc-mark" data-on={(item?.mine && item.enabled) || undefined} aria-hidden="true">
+            <ModGlyph id={detail.id} name={detail.name} />
           </span>
-          <span className="xs-mod-badge">
-            {detail.containsCode ? (zh ? '含代码' : 'Has code') : detail.id.startsWith('xingshu.launcher.') ? (zh ? '官方' : 'Official') : detail.categoryLabel}
-          </span>
-        </div>
-        <div className="xs-mod-body">
-          <div className="xs-mod-heading">
-            <h1>{detail.name}</h1>
-            <span className="xs-muted xs-small">
-              {detail.authorKey ? (
-                <Link className="xs-inline-link" to={`/author/${encodeURIComponent(detail.authorKey)}`}>
-                  {detail.author}
-                </Link>
-              ) : (
-                detail.author
-              )}
-              {` · ${detail.categoryLabel}`}
-            </span>
-          </div>
-          <p className="xs-mod-desc">{detail.description}</p>
-
-          <div className="xs-mods-status">
-            {otherVersion && (
-              <p className="xs-note">
-                <span>
-                  {zh
-                    ? `你在网页上选择的版本是 ${otherVersion}，启动器只能安装当前版本 ${detail.version}。${webHasFiles ? `如需 ${otherVersion}，请在网页的版本列表中下载。` : ''}`
-                    : `You picked version ${otherVersion} on the web. The launcher installs the current version, ${detail.version}.${webHasFiles ? ` To get ${otherVersion}, download it from the version list on the web.` : ''}`}
-                </span>
-              </p>
-            )}
-            {item?.adaptation && !checking && (
-              <p className="xs-note">
-                <span>{zh ? `需重新适配：${item.adaptation}` : `Needs re-adapting: ${item.adaptation}`}</span>
-              </p>
-            )}
-            {item?.viaPlugin && launch.waitsForPlugin && !checking && !noGame && (
-              <p className="xs-note">
-                <span>
-                  {launch.pluginIssue
-                    ? zh
-                      ? `${launch.pluginIssue.title}，此模组${launch.pluginIssue.effect}。`
-                      : `${launch.pluginIssue.title}. This mod ${launch.pluginIssue.effect}.`
-                    : zh
-                      ? '此模组需要星枢插件。游戏文件夹中存在与星枢冲突的文件，请前往模组页处理后再安装插件。'
-                      : 'This mod needs the XingShu plugin. Files in the game folder conflict with it. Sort them out on the Mods page first.'}
-                </span>
-              </p>
-            )}
-            {noGame && !(item?.canSwitch || item?.canInstall) && (
-              <p className="xs-note">
-                <span>{zh ? '尚未选择游戏位置，目前只能查看，无法安装或启用模组。' : 'No game folder yet, so mods cannot be installed or turned on.'}</span>
-                <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={() => launch.setLocationOpen(true)}>
-                  {zh ? '选择游戏位置' : 'Pick the folder'}
-                </button>
-              </p>
-            )}
-          </div>
-
-          {item && !checking ? (
-            <ModActions item={item} onPage />
-          ) : (
-            <p className="xs-muted xs-small">
-              {checking || mods.workshopLoading
-                ? zh ? '正在检测是否已安装…' : 'Checking whether you have it…'
-                : zh ? '此模组不在工坊清单中，暂时无法在启动器中安装。' : 'This mod is not in the workshop list, so it cannot be installed from the launcher right now.'}
+          <div>
+            <h1 data-long={detail.name.length > 12 || undefined}>{detail.name}</h1>
+            <p className="xs-mcard-facts">
+              <span>
+                {zh ? '作者 ' : 'by '}
+                {detail.authorKey ? (
+                  <Link className="xs-inline-link" to={`/author/${encodeURIComponent(detail.authorKey)}`}>
+                    {detail.author}
+                  </Link>
+                ) : (
+                  detail.author
+                )}
+              </span>
+              {kind && <span>{kind}</span>}
+              {detail.containsCode && <span className="xs-tag">{zh ? '含代码' : 'Has code'}</span>}
             </p>
-          )}
-          {hint && !checking && <p className="xs-muted xs-small">{hint}</p>}
-          <div className="xs-mods-status" aria-live="polite">
-            <ModsNotices about={item} />
           </div>
+        </header>
 
-          <dl className="xs-facts">
-            {facts.map(([name, value]) => (
-              <div key={name}>
-                <dt>{name}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
+        <div className="xs-mdoc-lead" data-beside={beside || undefined}>
+          {current && (
+            <figure className="xs-mdoc-shots">
+              {shots.length > 1 ? (
+                <button
+                  type="button"
+                  className="xs-mdoc-shot"
+                  title={zh ? '点击查看下一张' : 'Click for the next one'}
+                  onClick={() => setShot((at + 1) % shots.length)}
+                >
+                  <img src={current.url} alt={current.caption || (zh ? `${detail.name} 的第 ${at + 1} 张截图` : `Screenshot ${at + 1} of ${detail.name}`)} />
+                </button>
+              ) : (
+                <span className="xs-mdoc-shot">
+                  <img src={current.url} alt={current.caption || (zh ? `${detail.name} 的封面` : `Cover of ${detail.name}`)} />
+                </span>
+              )}
+              {shots.length > 1 && (
+                <div className="xs-mdoc-thumbs">
+                  {shots.map((entry, index) => (
+                    <button
+                      key={entry.url}
+                      type="button"
+                      aria-pressed={index === at}
+                      aria-label={zh ? `第 ${index + 1} 张截图` : `Screenshot ${index + 1}`}
+                      onClick={() => setShot(index)}
+                    >
+                      <img src={entry.url} alt="" loading="lazy" />
+                    </button>
+                  ))}
+                  {current.caption && <figcaption>{current.caption}</figcaption>}
+                </div>
+              )}
+            </figure>
+          )}
+          <p className="xs-mdoc-desc">
+            <Halves text={(official && item?.brief) || detail.description} />
+          </p>
         </div>
-      </aside>
 
-      <div className="xs-mods-main xs-modpage-main">
-        {current && (
-          <figure className="xs-modpage-shots">
-            <img className="xs-modpage-shot" src={current.url} alt={current.caption || (zh ? `${detail.name} 的截图` : `Screenshot of ${detail.name}`)} />
-            {current.caption && <figcaption className="xs-muted xs-small">{current.caption}</figcaption>}
-            {shots.length > 1 && (
-              <div className="xs-modpage-thumbs">
-                {shots.map((entry, index) => (
-                  <button
-                    key={entry.url}
-                    type="button"
-                    aria-pressed={index === shot}
-                    aria-label={zh ? `第 ${index + 1} 张截图` : `Screenshot ${index + 1}`}
-                    onClick={() => setShot(index)}
-                  >
-                    <img src={entry.url} alt="" loading="lazy" />
-                  </button>
-                ))}
-              </div>
+        {!whole &&
+          (error ? (
+            <p className="xs-note xs-mdoc-miss">
+              <span>{zh ? `未能读取完整介绍：${error}` : `The full description could not be loaded: ${error}`}</span>
+              <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={() => load()}>
+                {zh ? '重试' : 'Try again'}
+              </button>
+            </p>
+          ) : (
+            <p className="xs-muted">{zh ? '正在读取完整介绍…' : 'Loading the full description…'}</p>
+          ))}
+
+        {about && (
+          <section>
+            <Prose text={about} />
+            {detail.targetInfo && !official && (
+              <p className="xs-muted xs-small xs-mdoc-target">{zh ? `会修改：${detail.targetInfo}` : `It changes: ${detail.targetInfo}`}</p>
             )}
-          </figure>
+          </section>
         )}
 
-        <section>
-          <h2 className="xs-h-section xs-page-section">{zh ? '模组介绍' : 'What this mod does'}</h2>
-          {about ? <Prose text={about} /> : <p className="xs-prose">{detail.description}</p>}
-          {detail.targetInfo && (
-            <p className="xs-muted xs-small xs-modpage-target">
-              {zh ? `会修改：${detail.targetInfo}` : `It changes: ${detail.targetInfo}`}
-            </p>
-          )}
-        </section>
-
         {detail.containsCode && (
-          <section className="xs-note xs-modpage-code">
+          <section className="xs-note xs-mdoc-code">
             <h2 className="xs-h-section">{zh ? '此模组包含代码' : 'This mod contains code'}</h2>
             <p>
               {zh
@@ -335,7 +343,7 @@ function ModPageBody({ modId }: { modId: string }) {
                 : 'Mods with code can do more than pictures and sound, so every version is reviewed by an admin before listing. Only install code from authors you trust.'}
             </p>
             {codeFiles.length > 0 && (
-              <ul className="xs-modpage-files">
+              <ul>
                 {codeFiles.map((file) => (
                   <li key={file.name} title={`SHA-256 ${file.sha256}`}>
                     <span>{file.name}</span>
@@ -351,27 +359,98 @@ function ModPageBody({ modId }: { modId: string }) {
           <section>
             <h2 className="xs-h-section xs-page-section">{zh ? '更新记录' : 'Changelog'}</h2>
             <ul className="xs-rows">
-              {history.map((entry, index) => (
-                <li className="xs-row xs-modpage-history" key={`${entry.version}-${index}`}>
-                  <span className="xs-serif xs-modpage-version">{entry.version}</span>
+              {history.slice(0, allVersions ? undefined : RECENT).map((entry, index) => (
+                <li className="xs-row xs-mdoc-version" key={`${entry.version}-${index}`}>
+                  <span className="xs-serif">{entry.version}</span>
                   <div className="xs-row-main">
-                    {entry.text ? <span className="xs-modpage-notes">{entry.text}</span> : <span className="xs-muted">{zh ? '作者未填写此版本的更新内容。' : 'No notes for this version.'}</span>}
+                    {entry.title && <strong>{entry.title}</strong>}
+                    {entry.notes && (
+                      <span>
+                        <Halves text={entry.notes} />
+                      </span>
+                    )}
+                    {!entry.title && !entry.notes && <span className="xs-muted">{zh ? '作者未填写此版本的更新内容。' : 'No notes for this version.'}</span>}
                     {entry.date && <span className="xs-row-note">{day(entry.date, zh)}</span>}
                   </div>
                 </li>
               ))}
             </ul>
+            {history.length > RECENT && (
+              <button type="button" className="xs-btn xs-btn--outline xs-mdoc-all" aria-expanded={allVersions} onClick={() => setAllVersions((all) => !all)}>
+                {allVersions ? (zh ? '收起' : 'Show fewer') : zh ? `查看全部 ${history.length} 个版本` : `Show all ${history.length} versions`}
+              </button>
+            )}
           </section>
         )}
+      </article>
 
-        <p className="xs-muted">
-          {zh ? '评论、收藏和作者的管理工具在网页上：' : 'Comments, bookmarks and the author’s own tools are on the web: '}
-          <button type="button" className="xs-link xs-inline-link" onClick={() => void openExternalUrl(webUrl)}>
-            {zh ? '在浏览器中打开此模组' : 'open this mod in the browser'}
+      <aside className="xs-card xs-mcard xs-mdoc-card" aria-label={zh ? '安装和启用' : 'Install and turn on'}>
+        {item?.mine && <ModNow item={item} onFlip={(target) => void mods.toggle(target)} />}
+
+        <div className="xs-mdoc-acts">
+          {otherVersion && (
+            <p className="xs-mcard-alert">
+              {zh
+                ? `你在网页上选择的版本是 ${otherVersion}，启动器只能安装当前版本 ${detail.version}。${webHasFiles ? `如需 ${otherVersion}，请在网页的版本列表中下载。` : ''}`
+                : `You picked version ${otherVersion} on the web. The launcher installs the current version, ${detail.version}.${webHasFiles ? ` To get ${otherVersion}, download it from the version list on the web.` : ''}`}
+            </p>
+          )}
+          {item?.adaptation && !checking && (
+            <p className="xs-mcard-alert">{zh ? `需重新适配：${item.adaptation}` : `Needs re-adapting: ${item.adaptation}`}</p>
+          )}
+          {item?.viaPlugin && launch.waitsForPlugin && !checking && !noGame && (
+            <p className="xs-mcard-alert">
+              {launch.pluginIssue
+                ? zh
+                  ? `${launch.pluginIssue.title}，此模组${launch.pluginIssue.effect}。`
+                  : `${launch.pluginIssue.title}. This mod ${launch.pluginIssue.effect}.`
+                : zh
+                  ? '此模组需要星枢插件。游戏文件夹中存在与星枢冲突的文件，请前往模组页处理后再安装插件。'
+                  : 'This mod needs the XingShu plugin. Files in the game folder conflict with it. Sort them out on the Mods page first.'}
+            </p>
+          )}
+          {noGame && !(item?.canSwitch || item?.canInstall) && (
+            <>
+              <p className="xs-mcard-alert">{zh ? '尚未选择游戏位置，目前只能查看，无法安装或启用模组。' : 'No game folder yet, so mods cannot be installed or turned on.'}</p>
+              <button type="button" className="xs-btn xs-btn--primary" onClick={() => launch.setLocationOpen(true)}>
+                {zh ? '选择游戏位置' : 'Pick the game folder'}
+              </button>
+            </>
+          )}
+
+          {item && !checking ? (
+            !noGame && <ModWork item={item} onPage />
+          ) : (
+            !item?.mine && (
+              <p className="xs-muted xs-small">
+                {checking || mods.workshopLoading || loading
+                  ? zh ? '正在检测是否已安装…' : 'Checking whether you have it…'
+                  : zh ? '此模组不在工坊清单中，暂时无法在启动器中安装。' : 'This mod is not in the workshop list, so it cannot be installed from the launcher right now.'}
+              </p>
+            )
+          )}
+          {hint && !checking && <p className="xs-muted xs-small">{hint}</p>}
+          <div className="xs-mods-status" aria-live="polite">
+            <ModsNotices about={item} />
+          </div>
+        </div>
+
+        <dl className="xs-facts">
+          {facts.map(([name, value]) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <div className="xs-mdoc-web">
+          <button type="button" className="xs-btn xs-btn--outline" onClick={() => void openExternalUrl(webUrl)}>
+            {zh ? '在浏览器中打开此模组' : 'Open in the browser'}
           </button>
-          {zh ? '。' : '.'}
-        </p>
-      </div>
+          <p className="xs-muted xs-small">{zh ? '评论、收藏和作者的管理工具在网页上。' : 'Comments, bookmarks and the author’s own tools are on the web.'}</p>
+        </div>
+      </aside>
     </div>
   );
 }

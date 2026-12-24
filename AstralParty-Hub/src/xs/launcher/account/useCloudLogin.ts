@@ -4,6 +4,7 @@ import { deriveQqAuthorizedBanner, type CloudAccount } from '../../../pages/acco
 import { readNativeIdentity } from '../../../shared/nativeCloudIdentity';
 import { profileRequests } from '../../../shared/profileRequests';
 import { isTauriRuntime } from '../../../shared/runtime';
+import { platformText } from '../tools/spectator/words';
 
 /**
  * 让星枢认得“你的游戏号是哪个”的那套登录。
@@ -24,6 +25,9 @@ type LoginState = { status: string; account?: CloudAccount; message?: string } &
 type CloudHandState = { enabled: boolean; status: string };
 
 const channelKey = (channel: Pick<CloudChannel, 'platform' | 'appId'>) => `${channel.platform}:${channel.appId}`;
+
+/** 本机渠道的叫法。后端只给了中文的，英文用别处同样的写法。 */
+export const channelText = (channel: CloudChannel, zh: boolean) => (zh ? channel.label : platformText(channel.platform, false));
 
 function releaseAttempt(attemptId: string) {
   if (attemptId) void invoke('cancel_cloud_login', { attemptId }).catch(() => {});
@@ -49,8 +53,11 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
   const [expired, setExpired] = useState(false);
   const [grant, setGrant] = useState<CloudGrant | null>(null);
   const [attemptId, setAttemptId] = useState('');
+  /** 这次登录用的是哪个本机渠道。扫码登录的不看它。 */
+  const [usedChannel, setUsedChannel] = useState('');
   const [stage, setStage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [notice, setNotice] = useState<CloudNotice | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -255,8 +262,9 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
   const startChannel = useCallback(
     async (channel: CloudChannel) => {
       const request = ++generation.current;
+      const name = channelText(channel, zh);
       setBusy(true);
-      setNotice({ text: zh ? `正在使用这台电脑上的 ${channel.label} 登录…` : `Signing in with ${channel.label} on this PC…`, tone: 'info' });
+      setNotice({ text: zh ? `正在使用这台电脑上的 ${name} 登录…` : `Signing in with ${name} on this PC…`, tone: 'info' });
       try {
         const result = await invoke<{ attemptId: string }>('start_channel_cloud_login', {
           platform: channel.platform,
@@ -270,6 +278,7 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
         pending.current = result.attemptId;
         setGrant(null);
         setAttemptId(result.attemptId);
+        setUsedChannel(channelKey(channel));
         setStage('opened');
       } catch (error) {
         setNotice({ text: readable(error), tone: 'error' });
@@ -293,8 +302,9 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
         });
         return false;
       }
+      const name = channelText(channel, zh);
       setBusy(true);
-      setNotice({ text: zh ? `正在使用这台电脑上的 ${channel.label} 为 QQ Bot 授权…` : `Authorizing the QQ Bot with ${channel.label}…`, tone: 'info' });
+      setNotice({ text: zh ? `正在使用这台电脑上的 ${name} 为 QQ Bot 授权…` : `Authorizing the QQ Bot with ${name}…`, tone: 'info' });
       try {
         const result = await invoke<{ status: string; account?: CloudAccount }>('complete_qq_channel_login', {
           loginUrl: link.trim(),
@@ -350,6 +360,8 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
     closeLogin();
     const revision = ++credentialRevision;
     setBusy(true);
+    // 下面马上就把账号清掉了，服务器却可能几秒后才答复。这段时间页面照这个写“正在退出”，不当成读不出账号。
+    setLeaving(Boolean(account));
     setNotice(null);
     try {
       const request = invoke<{ remoteRevoked: boolean } | null>('logout_cloud_account', { sessionId: preference?.sessionId });
@@ -359,10 +371,11 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
       setQqPairedAccount(null);
       const result = await request;
       if (revision !== credentialRevision) return;
+      if (profileRequests.cloudOwner) profileRequests.clearPrivate();
+      // 等登录设置也读到新的，再一起换成退出以后的样子，中间不会闪过“保存着一份登录”。
+      await readPreference();
       setRemember(true);
       setExpired(false);
-      void readPreference();
-      if (profileRequests.cloudOwner) profileRequests.clearPrivate();
       setLoaded(true);
       if (result?.remoteRevoked === false) {
         setNotice({
@@ -378,8 +391,9 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
       void readPreference();
     } finally {
       setBusy(false);
+      setLeaving(false);
     }
-  }, [closeLogin, preference?.sessionId, readPreference, readable, refresh, refreshCloudHands, zh]);
+  }, [account, closeLogin, preference?.sessionId, readPreference, readable, refresh, refreshCloudHands, zh]);
 
   const recheck = useCallback(() => {
     void readPreference();
@@ -391,16 +405,20 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
     loaded,
     busy,
     polling,
+    /** 正在等哪个本机渠道的登录结果（channelKey）；没在等，或者是扫码登录，就是空的。 */
+    waitingFor: polling && !grant ? usedChannel : '',
     account,
+    /** 正在退出登录着的那个账号，等服务器答复。 */
+    leaving,
     /** 本机存着一份登录（不一定还有效）。 */
     hasToken: !!preference?.hasToken,
     /** 存着的登录过期了，要重新登录。 */
     replaceLogin,
-    /** 可以发起新的登录：没存登录，或者存的过期了。 */
-    canStart: !preference?.hasToken || replaceLogin,
+    /** 可以发起新的登录：没存登录，或者存的过期了。正在退出的也算，页面先摆成退出以后的样子，按钮等答复了才能点。 */
+    canStart: leaving || !preference?.hasToken || replaceLogin,
     /** 读不到本机的登录设置时，登录相关的按钮都先停用。 */
     locked: busy || polling || !preference || unreadable,
-    unreadable,
+    unreadable: unreadable && !leaving,
     rememberLogin,
     channels,
     channelKey,

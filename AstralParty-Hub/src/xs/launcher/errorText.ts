@@ -10,6 +10,8 @@ export const isCoreConflict = (error: unknown) =>
 
 /** 选好的那处游戏不在了：被移动、卸载，或者装它的硬盘断开了。 */
 export const isGameGone = (error: unknown) => ['GAME_NOT_FOUND', 'GAME_MISSING'].includes(errorCode(error));
+/** 界面上写着的正是上面这件事。换过语言以后，写着的可能还是另一种语言。 */
+export const saysGameGone = (said: string) => [true, false].some((zh) => said === errorText({ code: 'GAME_NOT_FOUND' }, zh));
 
 /**
  * 选游戏位置时的报错。后端在中文原因前面拼了一句英文，去掉它；认不出游戏版本、路径不对的，换成能照着做的话。
@@ -32,6 +34,8 @@ export function errorText(error: unknown, zh: boolean): string {
   const message = errorMessage(error);
   switch (errorCode(error)) {
     case 'INSTALL_GAME_RUNNING':
+    // 切换“原版立绘”时后端用的是另一个代号。
+    case 'GAME_RUNNING':
       return zh ? '游戏正在运行，请先退出游戏，然后重试。' : 'The game is running. Quit it first, then try again.';
     case 'GAME_NOT_FOUND':
     case 'GAME_MISSING':

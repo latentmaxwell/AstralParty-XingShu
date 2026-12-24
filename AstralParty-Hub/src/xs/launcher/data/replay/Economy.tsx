@@ -11,9 +11,11 @@ import { economyTotals, opportunityStatus, recordedOpportunities, replayOverview
 import { analyzeReplayTransfers } from '../../../../pages/player/replay/replayTransfers';
 import { formatInt, formatRatio, formatSignedInt, replayActor } from '../../../../pages/player/replay/replayShared';
 import { Choice } from '../../controls';
+import { Mark } from '../../Glyph';
 import { EconomyChart } from './Charts';
 import { focusAround } from './focus';
-import { JumpButton, SeatDot, SortHead, Who, useSort, type Jump, type Report } from './parts';
+import { JumpRow, SeatDot, SortHead, Who, useSort, type Jump, type Report } from './parts';
+import { plain } from './stepText';
 
 type LedgerKey = 'slot' | 'totalDamage' | 'netEconomy' | 'totalGold' | 'starSpend' | 'conversionRatio' | 'movePoint' | 'pre6Willingness';
 
@@ -54,7 +56,7 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
   }, [report.players, report.meta.rounds, sort.key, sort.dir]);
 
   return (
-    <div className="xs-replay-view xs-replay-wide">
+    <div className="xs-replay-view xs-replay-wide xs-replay-economy">
       <section aria-labelledby="xs-replay-transfers">
         <h2 className="xs-h-section" id="xs-replay-transfers">
           {overview.transfers}
@@ -67,11 +69,15 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
           {transfers.omitted > 0 && `；另有 ${transfers.omitted} 条记录无法核实，未计入实际转账`}
           {transfers.duplicates ? `；已合并 ${transfers.duplicates} 条重复记录` : ''}。
         </p>
-        {summaryNotice && <p className="xs-note">{summaryNotice}</p>}
-        {opportunities.incomplete && <p className="xs-note">部分到店记录缺失或不一致，机会仅列出可核实的。</p>}
+        {(summaryNotice || opportunities.incomplete) && (
+          <p className="xs-muted xs-small">
+            {summaryNotice}
+            {opportunities.incomplete && '部分到店记录缺失或不一致，机会仅列出可核实的。'}
+          </p>
+        )}
 
         <div className="xs-replay-table-wrap">
-          <table className="xs-replay-table">
+          <table className="xs-replay-table xs-replay-paid">
             <thead>
               <tr>
                 <th>玩家</th>
@@ -100,7 +106,7 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
                     {roles.size > 0 && (
                       <td>
                         {role && (
-                          <details className="xs-replay-role">
+                          <details className="xs-fold xs-replay-role">
                             <summary>{role.label}</summary>
                             <span className="xs-muted xs-small">
                               {role.reason}
@@ -123,10 +129,10 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
         </p>
 
         {best?.funding && (
-          <div className="xs-note xs-replay-funding">
+          <div className="xs-replay-funding">
             <span>
               <b>本局升星支援：{replayActor(best.from, report.players)}</b>
-              <span>{best.funding.detail}</span>
+              <span className="xs-muted">{plain(best.funding.detail)}。</span>
             </span>
             <span className="xs-chip-row">
               {Array.from(best.funding.items, ([transfer, { play, stars, round: starRound }]) => (
@@ -148,7 +154,7 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
                     )
                   }
                 >
-                  第 {transfer.round} 轮，第 {play.target.position + 1} 步
+                  回看第 {transfer.round} 轮第 {play.target.position + 1} 步
                 </button>
               ))}
             </span>
@@ -160,8 +166,8 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
             label="查看内容"
             value={view}
             options={[
-              ['actual', `实际转账 ${transfers.rows.length}`],
-              ['opportunities', `转账机会 ${opportunities.total}`],
+              ['actual', '实际转账', String(transfers.rows.length)],
+              ['opportunities', '转账机会', String(opportunities.rows.length)],
             ]}
             onChange={setView}
           />
@@ -182,7 +188,8 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
             ))}
           </select>
         </div>
-        {view === 'actual' && incompletePayments && <p className="xs-note">部分转账记录缺失，或与回放不一致。</p>}
+        {view === 'actual' && incompletePayments && <p className="xs-muted xs-small">部分转账记录缺失，或与回放不一致。</p>}
+        {view === 'opportunities' && <p className="xs-muted xs-small">共 {opportunities.total}。</p>}
 
         {view === 'actual' ? (
           shownTransfers.length === 0 ? (
@@ -195,46 +202,48 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
                 const target = targets.get(transfer);
                 const review = reviews.get(transfer);
                 const featured = best?.funding ? best.funding.items.has(transfer) : best?.event === transfer;
+                const [fromName, toName] = [from?.name ?? '未列出的玩家', to?.name ?? '未列出的玩家'];
                 return (
-                  <li key={`${transfer.index}-${transfer.stepIndex}-${index}`} className="xs-row xs-replay-transfer">
-                    <span className={`xs-tile${featured ? ' xs-tile--on' : ''}`} aria-hidden="true">
-                      {transfer.round}
-                    </span>
-                    <span className="xs-row-main">
-                      <span className="xs-row-title">
+                  <JumpRow
+                    key={`${transfer.index}-${transfer.stepIndex}-${index}`}
+                    round={transfer.round}
+                    precise={target?.precision === 'step'}
+                    title={
+                      <>
                         {from && <SeatDot color={from.color} />}
-                        {from?.name ?? '未列出的玩家'} → {to && <SeatDot color={to.color} />}
-                        {to?.name ?? '未列出的玩家'}
-                        {featured && <span className="xs-tag xs-replay-inline-tag">{best?.funding ? '支援片段' : '本局最值得看'}</span>}
-                      </span>
-                      <span className="xs-row-note">
-                        第 {transfer.round} 轮，{transfer.source}
-                        {review && (
-                          <>
-                            。<b>{review.title}</b> {review.reason}
-                          </>
-                        )}
-                      </span>
-                    </span>
-                    <span className="xs-replay-amount">{transfer.amount} 星币</span>
-                    {target && (
-                      <JumpButton
-                        precise={target.precision === 'step'}
-                        onClick={() =>
-                          onJump(
+                        {fromName}
+                        <Mark name="arrow" />
+                        <span className="xs-sr">转给</span>
+                        {to && <SeatDot color={to.color} />}
+                        {toName}
+                      </>
+                    }
+                    aside={<span className="xs-replay-amount">{transfer.amount} 星币</span>}
+                    onJump={
+                      target &&
+                      (() =>
+                        onJump(
+                          target.position,
+                          focusAround(
+                            report.steps,
                             target.position,
-                            focusAround(
-                              report.steps,
-                              target.position,
-                              target.precision === 'step',
-                              `${from?.name ?? '未列出的玩家'} 向 ${to?.name ?? '未列出的玩家'} 转账 ${transfer.amount} 星币`,
-                              `第 ${transfer.round} 轮，${transfer.source}`,
-                            ),
-                          )
-                        }
-                      />
-                    )}
-                  </li>
+                            target.precision === 'step',
+                            `${fromName} 向 ${toName} 转账 ${transfer.amount} 星币`,
+                            `第 ${transfer.round} 轮，${transfer.source}`,
+                          ),
+                        ))
+                    }
+                  >
+                    <span className="xs-row-note">
+                      第 {transfer.round} 轮，{transfer.source}
+                      {featured && `，${best?.funding ? '升星支援的一笔' : '本局最值得看的一笔'}`}
+                      {review && (
+                        <>
+                          。<b>{review.title}</b>：{plain(review.reason)}
+                        </>
+                      )}
+                    </span>
+                  </JumpRow>
                 );
               })}
             </ul>
@@ -245,41 +254,34 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
           <ul className="xs-rows">
             {shownOpportunities.map((opportunity, index) => {
               const target = targets.get(opportunity);
-              const took = opportunity.paid && !opportunity.missedShop;
+              const name = participants.get(opportunity.pid)?.name ?? '未列出的玩家';
               return (
-                <li key={`${opportunity.round}-${opportunity.pid}-${index}`} className="xs-row xs-replay-transfer">
-                  <span className="xs-tile" aria-hidden="true">
-                    {opportunity.round}
-                  </span>
-                  <span className="xs-row-main">
-                    <span className="xs-row-title">
-                      {participants.get(opportunity.pid)?.name ?? '未列出的玩家'}
-                      <span className={`xs-tag xs-replay-inline-tag${took ? '' : ' xs-tag--plain'}`}>{opportunityStatus(opportunity)}</span>
-                    </span>
-                    <span className="xs-row-note">
-                      第 {opportunity.round} 轮，{opportunity.isRemote ? '远程商店' : `掷出 ${formatInt(opportunity.roll)}`}，持有 {formatInt(opportunity.gold)}{' '}
-                      星币；可到达的商店格：
-                      {opportunity.reachableShops.length > 0 ? opportunity.reachableShops.join('、') : opportunity.isRemote ? '远程' : '无'}
-                    </span>
-                  </span>
-                  {target && (
-                    <JumpButton
-                      precise={target.precision === 'step'}
-                      onClick={() =>
-                        onJump(
+                <JumpRow
+                  key={`${opportunity.round}-${opportunity.pid}-${index}`}
+                  round={opportunity.round}
+                  precise={target?.precision === 'step'}
+                  title={`${name}，${opportunityStatus(opportunity)}`}
+                  onJump={
+                    target &&
+                    (() =>
+                      onJump(
+                        target.position,
+                        focusAround(
+                          report.steps,
                           target.position,
-                          focusAround(
-                            report.steps,
-                            target.position,
-                            target.precision === 'step',
-                            `${participants.get(opportunity.pid)?.name ?? '未列出的玩家'} 的转账机会`,
-                            `第 ${opportunity.round} 轮，${opportunityStatus(opportunity)}`,
-                          ),
-                        )
-                      }
-                    />
-                  )}
-                </li>
+                          target.precision === 'step',
+                          `${name} 的转账机会`,
+                          `第 ${opportunity.round} 轮，${opportunityStatus(opportunity)}`,
+                        ),
+                      ))
+                  }
+                >
+                  <span className="xs-row-note">
+                    第 {opportunity.round} 轮，{opportunity.isRemote ? '远程商店' : `掷出 ${formatInt(opportunity.roll)}`}，持有 {formatInt(opportunity.gold)}{' '}
+                    星币；可到达的商店格：
+                    {opportunity.reachableShops.length > 0 ? opportunity.reachableShops.join('、') : opportunity.isRemote ? '远程' : '无'}
+                  </span>
+                </JumpRow>
               );
             })}
           </ul>
@@ -313,7 +315,7 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
                   玩家
                 </SortHead>
                 <SortHead id="totalDamage" sort={sort}>
-                  总伤害 / 有效
+                  输出伤害 / 有效
                 </SortHead>
                 <SortHead id="netEconomy" sort={sort}>
                   净经济
@@ -329,7 +331,7 @@ export function Economy({ report, onJump }: { report: Report; onJump: Jump }) {
                   转化比
                 </SortHead>
                 <SortHead id="movePoint" sort={sort}>
-                  行动点
+                  移动点数
                 </SortHead>
                 <SortHead id="pre6Willingness" sort={sort}>
                   前 6 轮代付率

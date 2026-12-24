@@ -9,8 +9,15 @@
   flex-direction: column;
   width: 100vw;
   height: 100dvh;
-  overflow: hidden;
+  /* clip, not hidden: the background picture is a little larger than the window, and a hidden overflow can still be
+     scrolled by code, which pushes the top bar out of the window. */
+  overflow: clip;
   user-select: none;
+}
+
+/* Press a link or a picture while the mouse is still moving and the browser starts dragging it, and the click is lost. */
+:is(.xs-shell, .xs-portal) :is(a, img) {
+  -webkit-user-drag: none;
 }
 
 .xs-shell-bg {
@@ -39,6 +46,11 @@
   pointer-events: none;
 }
 
+/* Hangs outside the stage, so it has to wait for the splash by itself. */
+.xs-shell.xs-stage-splash > [data-update-dialog] {
+  visibility: hidden;
+}
+
 .xs-shell.xs-stage-entering .xs-shell-stage {
   animation: xs-shell-enter 260ms ease-out both;
 }
@@ -50,12 +62,16 @@
   }
 }
 
+/* Positioned, so the hidden words for screen readers (.xs-sr) stay inside it. Otherwise a long page makes the
+   shell itself scrollable, and moving the focus down the page carries the top bar out of the window. */
 .xs-shell-content {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 /* Changing page: the new one settles in, once. Old pages that are not rebuilt are left alone. */
@@ -119,22 +135,23 @@
   font-weight: 900;
 }
 
-/* A sub page: a hairline, then the page's name. Brand and nav stay where they are. */
+/* A sub page: a hairline, then the page's name. Brand and nav stay where they are.
+   The name is shown whole or not at all: when it does not fit beside the empty strut, it wraps to a second row, which is cut off. */
 .xs-topbar-sub {
   display: flex;
   flex: 1 1 0;
+  flex-wrap: wrap;
+  align-content: flex-start;
   align-items: center;
-  gap: 24px;
+  height: 44px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .xs-topbar-sub::before {
   content: '';
-  flex: 0 0 auto;
-  width: 1px;
-  height: 20px;
-  background: var(--xs-outline);
-  opacity: 0.45;
+  width: 0;
+  height: 44px;
 }
 
 /* The back key hangs in the window's top-left margin, where people look for "back";
@@ -148,6 +165,8 @@
   justify-content: center;
   width: 36px;
   height: 36px;
+  padding: 0;
+  border: 0;
   border-radius: var(--xs-r-tile);
   background: var(--xs-tile);
   color: var(--xs-tile-fg);
@@ -171,7 +190,7 @@
   inset: -4px;
 }
 
-.xs-back > span {
+.xs-back > .xs-sign {
   transition: transform 160ms var(--xs-ease);
 }
 
@@ -180,21 +199,31 @@
   color: var(--xs-primary-fg);
 }
 
-.xs-back:hover > span {
+.xs-back:hover > .xs-sign {
   transform: translateX(-2px);
 }
 
-.xs-back:active > span {
+.xs-back:active > .xs-sign {
   transform: translateX(-4px);
 }
 
 .xs-topbar-title {
-  overflow: hidden;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 24px;
   font-family: var(--xs-font-serif);
   font-size: 18px;
   font-weight: 700;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.xs-topbar-title::before {
+  content: '';
+  width: 1px;
+  height: 20px;
+  background: var(--xs-outline);
+  opacity: 0.45;
 }
 
 .xs-nav {
@@ -245,10 +274,10 @@
 /* 窗口缩到最窄（900）时把顶栏收紧一点，不然二级页面的名字只剩一个字。 */
 @media (max-width: 1000px) {
   .xs-topbar {
-    column-gap: 16px;
+    column-gap: 12px;
   }
 
-  .xs-topbar-sub {
+  .xs-topbar-title {
     gap: 12px;
   }
 
@@ -259,14 +288,68 @@
   .xs-nav-item > .xs-dot {
     left: 6px;
   }
+
+  .xs-topbar-right .xs-account-name {
+    max-width: 60px;
+  }
+
+  /* 英文的导航长，留给名字的地方不够一个字，只放头像。名字在点开的菜单里。 */
+  .xs-topbar:lang(en) .xs-account-name {
+    display: none;
+  }
 }
 
+/* 英文的导航长，刚打开时那么大的窗口里就要收紧，不然放不下页名；再窄一些，右上角也放不下“Sign in”和“Sign-in failed”。 */
+@media (max-width: 1340px) {
+  .xs-topbar:lang(en) {
+    column-gap: 12px;
+  }
+
+  .xs-topbar:lang(en) .xs-topbar-title {
+    gap: 12px;
+  }
+
+  .xs-topbar:lang(en) .xs-nav-item {
+    padding: 0 8px 0 20px;
+  }
+
+  .xs-topbar:lang(en) .xs-nav-item > .xs-dot {
+    left: 6px;
+  }
+}
+
+/* 没有恢复登录时那句话前面的图标，平时不出现。英文在最窄的窗口里放不下那句话，就照名字的做法只留它，话在提示里。 */
+.xs-account > .xs-account-mark {
+  display: none;
+}
+
+@media (max-width: 950px) {
+  .xs-topbar:lang(en) .xs-account-mark {
+    display: inline-flex;
+  }
+
+  .xs-topbar:lang(en) .xs-account-words {
+    display: none;
+  }
+}
+
+/* When the bar is tight only the account's name gives way: the window buttons must never be pushed out. */
 .xs-topbar-right {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   margin-left: auto;
+}
+
+.xs-topbar-right > .xs-pop-host {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.xs-topbar-right > :not(.xs-pop-host) {
+  flex: 0 0 auto;
 }
 
 .xs-pop-host {
@@ -279,6 +362,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
   height: 44px;
   padding: 0 8px;
   border: 0;
@@ -286,10 +370,24 @@
   background: none;
   font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .xs-account {
   transition: background-color var(--xs-fast) ease;
+}
+
+/* Nobody signed in: the same weight as "Settings" beside it, bold only while its page is open. */
+.xs-account.is-guest:not(.is-current) {
+  color: var(--xs-text-3);
+  font-weight: 400;
+}
+
+.xs-account-dot {
+  position: absolute;
+  top: 50%;
+  left: -4px;
+  margin-top: -4px;
 }
 
 .xs-account:hover {
@@ -301,6 +399,7 @@
 }
 
 .xs-account-name {
+  min-width: 0;
   max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -349,6 +448,7 @@
 }
 
 .xs-window-controls > button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -360,6 +460,17 @@
   background: none;
   color: var(--xs-text-3);
   transition: background-color var(--xs-fast) ease, color var(--xs-fast) ease;
+}
+
+/* Maximised, people throw the pointer at the corner of the screen and click: the keys reach the edge of the window. */
+.xs-window-controls > button::after {
+  content: '';
+  position: absolute;
+  inset: calc((36px - var(--xs-topbar-h)) / 2) 0;
+}
+
+.xs-window-controls > button.is-close::after {
+  right: -8px;
 }
 
 .xs-window-controls > button:hover {
@@ -385,14 +496,15 @@
   position: relative;
   display: flex;
   flex: 0 0 auto;
-  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   margin: 0 24px 24px;
   padding: 16px 16px 16px 32px;
   border-radius: var(--xs-r-card);
-  background: var(--xs-raised);
+  background: var(--xs-dock);
   color: var(--xs-on-raised);
+  /* Dark in both schemes: the pink of the light one, focus ring included, is too dim here. */
+  --xs-pink-text: var(--xs-pink-on-raised);
 }
 
 .xs-dock-status {
@@ -404,18 +516,126 @@
   margin-right: 12px;
 }
 
+.xs-dock-game {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+
 .xs-dock-name {
+  flex: 0 0 auto;
   font-family: var(--xs-font-serif);
   font-size: 19px;
   font-weight: 900;
+  white-space: nowrap;
+}
+
+/* Which edition and version is about to start, and the way to change it. Taller than it looks, so it is easy to hit. */
+.xs-dock-where {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: -10px 0;
+  padding: 12px 10px;
+  border: 0;
+  background: none;
+  color: var(--xs-on-raised-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* The ring hugs the words: the button reaches well into the line below. */
+.xs-dock-where:focus-visible {
+  outline-offset: -8px;
+}
+
+.xs-dock-where > u {
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+  transition: color var(--xs-fast) ease;
+}
+
+.xs-dock-where:hover:not(:disabled) > u {
+  color: var(--xs-on-raised);
+  text-decoration-color: currentColor;
+}
+
+.xs-dock-where:disabled > u {
+  display: none;
 }
 
 .xs-dock-note {
+  contain: inline-size;
   overflow: hidden;
   color: var(--xs-on-raised-2);
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The launch, step by step: twenty squares that light up as it goes. They take the empty middle of the bar,
+   so nothing else in it moves; in a narrow window they shrink before the version number does. */
+.xs-dock-status:has(+ .xs-dock-steps) {
+  min-width: min-content;
+}
+
+.xs-dock-steps {
+  display: flex;
+  flex: 0 1 455px;
+  gap: 5px;
+  margin: 0 28px 0 12px;
+}
+
+.xs-dock-steps > i {
+  flex: 1 1 0;
+  min-width: 8px;
+  aspect-ratio: 1 / 1;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--xs-on-raised-2) 42%, transparent);
+  transition:
+    background-color var(--xs-slow) var(--xs-ease),
+    box-shadow var(--xs-slow) var(--xs-ease);
+}
+
+.xs-dock-steps > i[data-on] {
+  background: var(--xs-yellow);
+  box-shadow: none;
+}
+
+/* One button, one size, whatever it currently says. */
+.xs-dock-go {
+  flex: 0 0 auto;
+  min-width: 188px;
+}
+
+.xs-dock-go > svg {
+  transition: transform 160ms var(--xs-ease);
+}
+
+.xs-dock-go:hover:not([aria-disabled='true']) > svg {
+  transform: translateX(3px);
+}
+
+/* While the game runs there is nothing to launch: the light goes out and the button puts the window away. */
+.xs-dock-go.xs-btn--outline {
+  height: 58px;
+  border-color: color-mix(in srgb, var(--xs-on-raised-2) 60%, transparent);
+  border-radius: var(--xs-r-launch);
+  color: var(--xs-on-raised);
+  font-size: 16px;
+}
+
+.xs-dock-go.xs-btn--outline:hover {
+  border-color: var(--xs-on-raised-2);
+  background: color-mix(in srgb, var(--xs-on-raised) 8%, transparent);
+}
+
+.xs-dock-go.xs-btn--outline:active {
+  background: color-mix(in srgb, var(--xs-on-raised) 16%, transparent);
 }
 
 /* What went wrong, or which mods will not load: long, and worth reading in full. */
@@ -447,83 +667,481 @@
 }
 
 /* -- Home --------------------------------------------------------------------------- */
+/* What is going on (left), and the mods this launch brings along (right). */
 .xs-home {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-content: center;
-  align-items: flex-start;
-  gap: 40px 72px;
+  gap: 32px clamp(32px, 5vw, 72px);
   min-height: 100%;
-  padding: 24px var(--xs-page-x) 40px;
+  padding: 20px var(--xs-page-r) 28px var(--xs-page-x);
   user-select: text;
 }
 
+/* From the first press on, the top stays where it was (see useSteadyTop): a line more or less on the left moves nothing. */
+.xs-home[data-held] {
+  align-content: start;
+  padding-top: var(--home-top);
+}
+
+/* The sentence sits level with the top of the board and the record with its bottom edge;
+   whatever needs doing goes in between, so the board never moves. */
 .xs-home-main {
+  container-type: inline-size;
   display: flex;
-  flex: 999 1 520px;
   flex-direction: column;
-  gap: 32px;
+  gap: 24px;
   min-width: 0;
 }
 
-.xs-home-hero {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+/* Sized by the column rather than the window: the longest sentence keeps to two lines. */
+.xs-home-main > .xs-h1 {
+  font-size: clamp(28px, 9.6cqi, 72px);
 }
 
 .xs-home-section-title {
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 
-.xs-home-side {
-  display: flex;
-  flex: 1 1 340px;
-  flex-direction: column;
-  gap: 36px;
-  max-width: 420px;
+/* The buttons share the line only while the words keep a readable width; otherwise they go underneath. */
+.xs-home-todo {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 12px 0;
 }
 
-.xs-home-block {
+.xs-home-todo > .xs-row-main {
+  flex-basis: 160px;
+}
+
+.xs-home-todo-acts {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  gap: 8px;
+  margin-left: auto;
 }
 
 /* Plugin updates and conflict checks start from the list above, so their progress and result show right under it. */
-.xs-home-result {
-  margin-top: 12px;
-}
-
 .xs-home-result:empty {
   display: none;
 }
 
-/* What the last preset switch did, with a way to switch back. Empty most of the time. */
-.xs-home-preset-result:empty {
-  display: none;
-}
-
-.xs-home-preset-result > p {
-  flex-wrap: wrap;
-  padding: 0;
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.xs-home-block-head {
+/* The whole block leads to the data page; the last match on its own line leads to that match. */
+.xs-home-record {
+  position: relative;
+  isolation: isolate;
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 420px;
+  margin-top: auto;
+}
+
+.xs-home-record::before {
+  content: '';
+  position: absolute;
+  inset: -6px -16px -10px;
+  z-index: -1;
+  border-radius: 16px;
+  transition: background-color var(--xs-fast) ease;
+}
+
+.xs-home-record:has(.xs-home-record-link:hover)::before {
+  background: var(--xs-hover);
+}
+
+.xs-home-record:has(.xs-home-record-link:active)::before {
+  background: var(--xs-press);
+}
+
+.xs-home-record-link::after {
+  content: '';
+  position: absolute;
+  inset: -6px -16px -10px;
+}
+
+.xs-home-record .xs-btn,
+.xs-home-last {
+  position: relative;
+  z-index: 1;
+}
+
+.xs-career-rate {
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: 2px 16px;
 }
 
-.xs-home-facts {
-  font-size: 15px;
+.xs-home-last {
+  display: flex;
+  align-items: center;
+  gap: 6px 14px;
+  height: 44px;
+  margin: 2px -8px -8px;
+  padding: 0 8px;
+  border-radius: 10px;
+  font-size: 14px;
+  white-space: nowrap;
+  transition: background-color var(--xs-fast) ease;
+}
+
+.xs-home-last:hover {
+  background: var(--xs-tile);
+}
+
+.xs-home-last:active {
+  background: var(--xs-press);
+}
+
+.xs-home-last > strong {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.xs-home-last > time {
+  margin-left: auto;
+  color: var(--xs-text-3);
+  font-size: 13px;
+}
+
+.xs-home-last > .xs-sign {
+  color: var(--xs-text-3);
+}
+
+.xs-home-record > .xs-figure-line {
+  font-size: clamp(18px, 8cqi, 26px);
 }
 
 .xs-home-side-btn {
   align-self: flex-start;
+}
+
+/* -- The mod board ------------------------------------------------------------------- */
+/* One square per mod, lit when it is enabled. Squares stay square, so the board takes the smaller
+   of what the window's width and its height allow. */
+.xs-board {
+  --gap: 6px;
+  --cell: clamp(
+    52px,
+    min(
+      (44.7vw - (var(--cols) - 1) * var(--gap)) / var(--cols),
+      (100dvh - 354px - (var(--rows) - 1) * var(--gap)) / var(--rows)
+    ),
+    108px
+  );
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--cols) * var(--cell) + (var(--cols) - 1) * var(--gap));
+}
+
+.xs-board-head {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 44px;
+  margin-bottom: 12px;
+}
+
+.xs-board-head > .xs-h-section {
+  flex: 0 0 auto;
+}
+
+.xs-board-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  transition: color var(--xs-fast) ease;
+}
+
+.xs-board-title > .xs-sign {
+  transition: transform 160ms var(--xs-ease);
+}
+
+.xs-board-title:hover {
+  color: var(--xs-pink-text);
+}
+
+.xs-board-title:hover > .xs-sign {
+  transform: translateX(3px);
+}
+
+.xs-board-presets {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.xs-board-lead {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.xs-board-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), var(--cell));
+  grid-auto-rows: var(--cell);
+  gap: var(--gap);
+}
+
+.xs-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--cell) * 0.04);
+  min-width: 0;
+  padding: 2px 0; /* the smallest cells are just wide enough for four characters */
+  border: 0;
+  border-radius: 10px;
+  background: var(--xs-cell-off);
+  color: var(--xs-cell-off-fg);
+  font-size: clamp(12px, calc(var(--cell) * 0.186), 15px);
+  line-height: 1.25;
+  text-align: center;
+  user-select: none;
+  transition:
+    background-color 160ms var(--xs-ease),
+    color 160ms var(--xs-ease),
+    transform 80ms ease;
+}
+
+.xs-cell .xs-glyph,
+.xs-cell .xs-glyph-char {
+  flex: 0 0 auto;
+  width: calc(var(--cell) * 0.34);
+  height: calc(var(--cell) * 0.34);
+}
+
+.xs-cell .xs-glyph,
+.xs-cell .xs-glyph-char {
+  color: var(--xs-cell-off-glyph);
+  transition: color 160ms var(--xs-ease);
+}
+
+.xs-cell .xs-glyph-char {
+  font-size: calc(var(--cell) * 0.32);
+}
+
+/* Two lines are always set aside for the name, so every glyph in a row sits on the same line. */
+.xs-cell-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 2.5em;
+}
+
+.xs-cell-name > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.xs-cell-name[data-parts] > span {
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+
+/* Community names can be any length and fill both lines, so they need a little air at the sides. */
+.xs-cell > .xs-glyph-char ~ .xs-cell-name {
+  padding: 0 4px;
+}
+
+.xs-cell[aria-checked='true'] {
+  background: var(--xs-cell-on);
+  color: var(--xs-cell-on-fg);
+}
+
+.xs-cell[aria-checked='true'] .xs-glyph,
+.xs-cell[aria-checked='true'] .xs-glyph-char {
+  color: var(--xs-yellow);
+}
+
+/* Enabled, but it will not load until the plugin can be installed: the square is taken, the light stays off. */
+.xs-cell[aria-checked='true'][data-waits] .xs-glyph,
+.xs-cell[aria-checked='true'][data-waits] .xs-glyph-char {
+  color: var(--xs-on-raised-2);
+}
+
+.xs-cell:not([aria-disabled]):hover {
+  background: var(--xs-cell-off-hover);
+}
+
+.xs-cell[aria-checked='true']:not([aria-disabled]):hover {
+  background: var(--xs-cell-on-hover);
+}
+
+.xs-cell:not([aria-disabled]):active {
+  transform: scale(0.95);
+}
+
+.xs-cell[aria-disabled] {
+  cursor: default;
+}
+
+/* A newer version, or one that has to be set up again: the corner of the square is folded over. */
+.xs-cell > .xs-preset-mark {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 0 10px 0 6px;
+  box-shadow: -1.5px 1.5px 0 var(--xs-on-yellow);
+}
+
+/* The square after the last mod: where the next one comes from. */
+.xs-cell--add {
+  border: 1.5px dashed var(--xs-outline);
+  background: none;
+  color: var(--xs-text-2);
+  transition:
+    background-color var(--xs-fast) ease,
+    border-color var(--xs-fast) ease;
+}
+
+.xs-cell--add:hover {
+  border-color: var(--xs-outline-strong);
+  border-style: solid;
+  background: none;
+}
+
+.xs-cell--add .xs-glyph {
+  color: inherit;
+}
+
+.xs-cell.is-blank {
+  background: var(--xs-cell-blank);
+}
+
+/* Fixed height, two layers on the same spot: pointing at a square never moves the board. */
+.xs-board-line {
+  position: relative;
+  height: 44px;
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.xs-board-about {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.xs-board-about > strong {
+  margin-right: 10px;
+  font-weight: 700;
+}
+
+.xs-board-state {
+  color: var(--xs-text-2);
+}
+
+.xs-board-brief {
+  display: block;
+  overflow: hidden;
+  color: var(--xs-text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Kept in the page while a square is pointed at, so the keyboard can still step on to its buttons. */
+.xs-board-rest[data-under] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.xs-board-rest > p,
+.xs-board-rest > div > p {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px 12px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+/* The board's line has one row to say it in, buttons included. */
+.xs-board-rest > .xs-preset-drift {
+  flex-wrap: nowrap;
+}
+
+.xs-board-rest .xs-preset-drift-text {
+  flex: 1 1 auto;
+}
+
+.xs-board-rest .xs-btn--sm,
+.xs-board-rest .xs-link {
+  flex: 0 0 auto;
+  margin: -7px 0;
+}
+
+.xs-board-rest > p > span:first-child:not(.xs-preset-mark) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.xs-board-rest .xs-preset-mark {
+  margin-top: 7px;
+}
+
+.xs-board-rest > .xs-note {
+  padding: 10px 14px;
+  border-radius: var(--xs-r-btn);
+}
+
+/* Short windows give the height to the board. */
+@media (max-height: 700px) {
+  .xs-home {
+    padding: 8px var(--xs-page-r) 12px var(--xs-page-x);
+  }
+
+  .xs-home-main {
+    gap: 16px;
+  }
+
+  .xs-home-todo {
+    padding: 6px 0;
+  }
+
+  .xs-home-record {
+    gap: 6px;
+  }
+
+  /* The last match gives way only when there is something to deal with above it. */
+  .xs-home-main:has(.xs-home-todo) .xs-home-last {
+    display: none;
+  }
+
+  .xs-board {
+    --cell: clamp(
+      52px,
+      min(
+        (44.7vw - (var(--cols) - 1) * var(--gap)) / var(--cols),
+        (100dvh - 322px - (var(--rows) - 1) * var(--gap)) / var(--rows)
+      ),
+      96px
+    );
+  }
+
+  .xs-board-head {
+    margin-bottom: 8px;
+  }
+
+  .xs-board-line {
+    margin-top: 10px;
+  }
 }
 
 /* -- Dialog ---------------------------------------------------------------------------- */
@@ -541,6 +1159,11 @@
 
 .xs-dialog-backdrop > .xs-dialog {
   animation: xs-rise-in var(--xs-slow) var(--xs-ease);
+}
+
+/* Focus may rest on the dialog itself when it opens. That is for the keyboard and screen readers; no ring around it. */
+.xs-dialog-backdrop > .xs-dialog:focus-visible {
+  outline: none;
 }
 
 .xs-dialog {
@@ -587,39 +1210,6 @@
 }
 
 /* -- Mods ------------------------------------------------------------------------------ */
-.xs-mods {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 32px 56px;
-  padding: 20px var(--xs-page-x) 24px;
-}
-
-.xs-mods-main {
-  display: flex;
-  flex: 999 1 460px;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-
-.xs-mods-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-.xs-mods-title {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.xs-mods-menus {
-  gap: 0;
-}
 
 .xs-search {
   display: flex;
@@ -635,6 +1225,31 @@
 
 .xs-search:focus-within {
   border-color: var(--xs-outline-strong);
+}
+
+/* 焦点圈画在整个搜索框外面，不套在里面那截输入的地方。 */
+.xs-search:has(> input:focus-visible) {
+  outline: 2px solid var(--xs-pink-text);
+  outline-offset: 2px;
+}
+
+:is(.xs-root, .xs-portal) .xs-search > input:focus-visible {
+  outline: none;
+}
+
+/* 浏览器自带的清除记号是蓝色的，画成和别处一样的叉。 */
+.xs-search > input::-webkit-search-cancel-button {
+  width: 28px;
+  height: 28px;
+  margin-right: -8px;
+  appearance: none;
+  background: var(--xs-text-2);
+  cursor: pointer;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 4l8 8M12 4l-8 8'/%3E%3C/svg%3E") center / 14px no-repeat;
+}
+
+.xs-search > input::placeholder {
+  color: var(--xs-text-3);
 }
 
 .xs-search > input {
@@ -687,24 +1302,6 @@
   transform: none;
 }
 
-.xs-mods-pop {
-  top: calc(100% + 8px);
-  right: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 400px;
-  max-height: min(70vh, 520px);
-  padding: 24px;
-  overflow-y: auto;
-}
-
-.xs-mods-pop--menu {
-  gap: 0;
-  width: 300px;
-  padding: 8px;
-}
-
 /* -- Mod presets ------------------------------------------------------------------------- */
 /* A preset is drawn as a run of the small squares: one square per mod, in the same order as
    the mod list, solid when the mod is enabled. That is the only thing a square says. */
@@ -722,6 +1319,12 @@
   max-width: 100%;
 }
 
+/* In the list of presets each category is a line of its own, lined up with the columns beside it. */
+.xs-preset-item > .xs-preset-cells {
+  flex-direction: column;
+  gap: 4px;
+}
+
 .xs-preset-cells i,
 .xs-preset-will i,
 .xs-preset-mod > i {
@@ -729,7 +1332,7 @@
   width: 9px;
   height: 9px;
   border-radius: var(--xs-r-dot);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xs-outline) 60%, transparent);
+  box-shadow: inset 0 0 0 1px var(--xs-outline);
   transition: background-color var(--xs-slow) var(--xs-ease), box-shadow var(--xs-slow) var(--xs-ease);
 }
 
@@ -747,25 +1350,82 @@
 }
 
 /* The band under the Mods heading: which set is in use, one click to swap, and a way back
-   when switches have drifted. One quiet tinted band so it reads as a single control. */
+   when switches have drifted. One quiet tinted band so it reads as a single control.
+   Its height does not change when a switch is thrown: the room for “save changes” is always there. */
 .xs-presets {
   display: flex;
-  flex-direction: column;
-  margin: 8px 0 4px;
+  align-items: center;
+  gap: 8px 20px;
+  min-height: 56px;
+  margin-bottom: 10px;
+  padding: 8px 12px 8px 20px;
   border-radius: 16px;
   background: color-mix(in srgb, var(--xs-tile) 58%, var(--xs-bg));
 }
 
-.xs-presets-row {
-  display: flex;
-  align-items: center;
-  gap: 8px 20px;
-  min-height: 60px;
-  padding: 10px 12px 10px 20px;
+.xs-presets > .xs-h-section {
+  flex: 0 0 auto;
 }
 
-.xs-presets-row > .xs-h-section {
+.xs-presets-side {
+  display: flex;
   flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* The widest it gets: “13 项修改未保存”, discard and save. Taken from the start, with or without a preset in use. */
+.xs-presets-side[data-hold] {
+  min-width: 324px;
+}
+
+.xs-presets-side[data-hold]:lang(en) {
+  min-width: 276px;
+}
+
+/* In the smallest window, three presets with four-character names still share one line with that room. */
+@media (max-width: 950px) {
+  .xs-presets {
+    column-gap: 12px;
+    padding-right: 8px;
+    padding-left: 16px;
+  }
+}
+
+.xs-presets-side > .xs-btn {
+  height: 40px;
+  padding: 0 14px;
+}
+
+.xs-presets-drift {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 40px;
+  padding: 0 6px;
+  color: var(--xs-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.xs-presets-drift:hover {
+  color: var(--xs-pink-text);
+}
+
+.xs-presets-held {
+  max-width: 204px;
+  margin: 0;
+  color: var(--xs-text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.xs-presets-held > span {
+  display: block;
 }
 
 .xs-presets-chips {
@@ -780,6 +1440,12 @@
 .xs-presets-lead {
   flex: 1 1 260px;
   font-size: 14px;
+  line-height: 1.4;
+}
+
+/* The list has been read: what is left to say is why the switches are on hold. */
+.xs-presets:has(.xs-presets-held):has(.xs-preset-add) .xs-presets-lead {
+  display: none;
 }
 
 .xs-preset-chip {
@@ -788,17 +1454,38 @@
   padding: 0 16px;
 }
 
+/* 40px to look at, 44px to hit. */
+:is(.xs-preset-chip, .xs-preset-add, .xs-presets-manage, .xs-presets-drift)::after,
+:is(.xs-presets-side, .xs-preset-form) > .xs-btn::after {
+  content: '';
+  position: absolute;
+  inset: -3.5px 0;
+}
+
 /* A preset whose switches were changed since it was applied: still the one in use, but
-   marked with the "look here" yellow so it does not read as an exact match. */
+   marked with the "look here" yellow so it does not read as an exact match. On its button the mark sits
+   in the corner, as on a square of the board: the button keeps its width, so the row never wraps because of it. */
 .xs-preset-mark {
   flex: 0 0 auto;
   width: 8px;
   height: 8px;
   border-radius: var(--xs-r-dot);
   background: var(--xs-yellow);
+  /* Yellow alone is too faint on paper. */
+  box-shadow: 0 0 0 1.5px var(--xs-on-yellow);
 }
 
 /* An empty slot: the dashed edge says "a preset could go here". */
+.xs-preset-chip > .xs-preset-mark {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 13px;
+  height: 13px;
+  border-radius: 0 calc(var(--xs-r-btn) - 1.5px) 0 6px;
+  box-shadow: -1.5px 1.5px 0 var(--xs-on-yellow);
+}
+
 .xs-preset-add {
   gap: 6px;
   height: 40px;
@@ -827,7 +1514,13 @@
   margin-top: 8px;
 }
 
+.xs-preset-add[data-short] {
+  width: 40px;
+  padding: 0;
+}
+
 .xs-presets-manage {
+  position: relative;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -842,7 +1535,8 @@
   transition: color var(--xs-fast) ease;
 }
 
-.xs-presets-manage > span {
+.xs-presets-manage > .xs-sign {
+  font-size: 13px;
   transition: transform 160ms var(--xs-ease);
 }
 
@@ -850,7 +1544,7 @@
   color: var(--xs-pink-text);
 }
 
-.xs-presets-manage:hover > span {
+.xs-presets-manage:hover > .xs-sign {
   transform: translateX(3px);
 }
 
@@ -874,17 +1568,6 @@
 /* Inside the page status block the first span of a line normally stretches; the mark must not. */
 .xs-preset-drift > .xs-preset-mark:first-child {
   flex: 0 0 auto;
-}
-
-.xs-presets > .xs-preset-drift {
-  padding: 10px 12px 10px 20px;
-  border-top: 1px solid color-mix(in srgb, var(--xs-outline) 28%, transparent);
-}
-
-.xs-mods-status > .xs-preset-drift {
-  padding: 10px 12px 10px 20px;
-  border-radius: var(--xs-r-btn-lg);
-  background: color-mix(in srgb, var(--xs-tile) 58%, var(--xs-bg));
 }
 
 .xs-preset-form {
@@ -914,11 +1597,13 @@
 }
 
 /* The presets page: saved sets on the left, the chosen set's switch list on the right. */
+/* The strip with the result (.xs-mm-foot) floats at the bottom, as on the mods page. */
 .xs-presetpage {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px var(--xs-page-x) 24px;
+  min-height: 100%;
+  padding: 20px var(--xs-page-r) 0 var(--xs-page-x);
 }
 
 .xs-presets-head {
@@ -930,10 +1615,6 @@
 .xs-presets-head > p {
   max-width: 720px;
   margin: 0;
-}
-
-.xs-presetpage > .xs-mods-status:empty {
-  display: none;
 }
 
 .xs-preset-first {
@@ -976,14 +1657,16 @@
   margin-top: 4px;
 }
 
+/* 4px on every side is room for the focus ring, taken back by the margin: a list that scrolls cuts off what sticks out. */
 .xs-preset-rail {
   position: sticky;
-  top: 8px;
+  top: 4px;
   display: flex;
-  flex: 1 1 280px;
+  flex: 0 0 288px;
   flex-direction: column;
   gap: 4px;
-  max-width: 340px;
+  margin: -4px;
+  padding: 4px;
   max-height: calc(100vh - 72px - 136px);
   overflow-y: auto;
 }
@@ -1074,24 +1757,24 @@
   display: flex;
   flex: 999 1 460px;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
   min-width: 0;
-  padding: 26px 32px 22px;
+  padding: 22px 28px 20px;
 }
 
 .xs-preset-sheet-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 24px;
+  gap: 8px 16px;
   min-height: 56px;
 }
 
 .xs-preset-sheet-title {
   display: flex;
-  flex: 1 1 240px;
+  flex: 0 1 auto;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 
@@ -1125,20 +1808,9 @@
 }
 
 .xs-preset-sheet-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
   color: var(--xs-text-2);
   font-size: 14px;
   font-weight: 600;
-}
-
-.xs-preset-sheet-state::before {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--xs-r-dot);
-  background: var(--xs-yellow);
-  content: '';
 }
 
 /* What applying would change (or what is unsaved), said once in words. */
@@ -1154,8 +1826,7 @@
   line-height: 1.6;
 }
 
-.xs-preset-will > h3,
-.xs-preset-groups-head > h3 {
+.xs-preset-will > h3 {
   margin: 0;
   color: var(--xs-text);
   font-size: 15px;
@@ -1186,51 +1857,112 @@
   margin: 0;
 }
 
+/* The same four columns as the Mods page, so a mod is found in the same place. */
 .xs-preset-groups {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: 18px 24px;
 }
 
-.xs-preset-groups-head {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 12px;
+.xs-preset-group[data-wide] {
+  grid-column: 1 / -1;
 }
 
-.xs-preset-groups-head > p {
-  margin: 0;
+.xs-preset-group[data-wide] > .xs-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
 }
 
-.xs-preset-group {
-  padding: 14px 0 10px;
-  border-top: 1px solid var(--xs-line);
-}
-
-.xs-preset-group > h4 {
+.xs-preset-group > h3 {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 8px;
   margin: 0 0 4px;
-  color: var(--xs-text-2);
-  font-size: 13px;
-  font-weight: 600;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid var(--xs-text);
+  font-family: var(--xs-font-serif);
+  font-size: 15px;
+  font-weight: 900;
 }
 
-.xs-preset-group > h4 > span {
+.xs-preset-group > h3 > span {
+  flex: none;
+  white-space: nowrap;
   color: var(--xs-text-3);
-  font-size: 12px;
+  font-family: var(--xs-font-sans);
+  font-size: 13px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
 .xs-preset-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  column-gap: 24px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.xs-preset-how {
+  margin: 0;
+}
+
+/* The result shows under the sheet only: at the end of the list beside it is the button that saves a new preset. */
+@media (min-width: 1101px) {
+  .xs-presetpage-cols + .xs-mm-foot {
+    margin-left: 308px;
+  }
+}
+
+/* Too narrow for a list beside the sheet: the presets go in one line above it. */
+@media (max-width: 1100px) {
+  .xs-presetpage-cols {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .xs-preset-rail {
+    position: static;
+    flex: 0 0 auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-width: none;
+    max-height: none;
+  }
+
+  .xs-preset-item {
+    flex: 0 1 auto;
+    min-width: 140px;
+    max-width: 320px;
+    padding: 10px 14px 10px 12px;
+  }
+
+  .xs-preset-item .xs-tag {
+    white-space: nowrap;
+  }
+
+  .xs-preset-item > .xs-preset-cells {
+    display: none;
+  }
+
+  .xs-preset-item-top {
+    gap: 8px;
+  }
+
+  .xs-preset-item-meta {
+    padding-left: 16px;
+  }
+
+  .xs-preset-rail > .xs-preset-add--row,
+  .xs-preset-rail > .xs-preset-new {
+    flex: 1 1 180px;
+    width: auto;
+    height: auto;
+    min-height: 48px;
+    margin-top: 0;
+  }
 }
 
 /* Read-only: the same square as the fingerprint, now with the mod's name beside it. */
@@ -1238,7 +1970,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 34px;
+  height: 30px;
   color: var(--xs-text-3);
   font-size: 14px;
 }
@@ -1264,19 +1996,10 @@
 
 .xs-preset-tools {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding-top: 16px;
-  border-top: 1px solid var(--xs-line);
-}
-
-.xs-preset-tools-gap {
-  flex: 1 1 auto;
-}
-
-.xs-preset-tools > .xs-mods-error {
-  flex: 1 0 100%;
+  gap: 0 4px;
 }
 
 .xs-mods-error {
@@ -1321,229 +2044,13 @@
   overflow: hidden;
 }
 
+/* Pink means "chosen"; work in progress is drawn in ink. */
 .xs-mods-progress-bar > i {
   display: block;
   height: 100%;
   border-radius: 3px;
-  background: var(--xs-pink);
+  background: var(--xs-text);
   transition: width 200ms ease;
-}
-
-.xs-mods-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.xs-mod-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-top: 1px solid var(--xs-line);
-}
-
-.xs-mod-pick {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-  padding: 10px 0;
-  border: 0;
-  background: none;
-  color: var(--xs-text);
-  text-align: left;
-}
-
-.xs-mod-pick:hover .xs-row-title {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.xs-mod-pick:hover .xs-tile:not(.xs-tile--on) {
-  background: color-mix(in srgb, var(--xs-tile) 78%, var(--xs-outline));
-}
-
-.xs-mod-text {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-/* Only on the selected row: says that clicking it again opens the full page. */
-.xs-mod-go {
-  flex: 0 0 auto;
-  padding: 0 8px 0 4px;
-  color: var(--xs-text-3);
-  font-size: 13px;
-  white-space: nowrap;
-  animation: xs-fade-in var(--xs-fast) ease;
-  transition: color var(--xs-fast) ease;
-}
-
-.xs-mod-go::after {
-  display: inline-block;
-  margin-left: 6px;
-  content: '›';
-  transition: transform 160ms var(--xs-ease);
-}
-
-.xs-mod-pick:hover .xs-mod-go {
-  color: var(--xs-pink-text);
-}
-
-.xs-mod-pick:hover .xs-mod-go::after {
-  transform: translateX(3px);
-}
-
-.xs-mod-more {
-  width: 100%;
-  height: 44px;
-  text-align: center;
-}
-
-.xs-mod-name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-}
-
-.xs-mod-brief {
-  overflow: hidden;
-  color: var(--xs-text-3);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.xs-mods-empty {
-  padding: 24px 0;
-  border-top: 1px solid var(--xs-line);
-}
-
-/* 这里搜不到、别处有时的那一行：一句话加一个过去的按钮 */
-.xs-mods-elsewhere {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  color: var(--xs-text-2);
-  font-size: 14px;
-}
-
-.xs-switch:disabled {
-  opacity: 0.45;
-}
-
-.xs-mod-detail {
-  position: sticky;
-  top: 8px;
-  display: flex;
-  flex: 1 1 300px;
-  flex-direction: column;
-  max-width: 340px;
-  padding: 0;
-  overflow: hidden;
-  user-select: text;
-}
-
-.xs-mod-banner {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  min-height: 96px;
-  padding: 20px 24px;
-  background: var(--xs-raised);
-}
-
-.xs-mod-banner > .xs-serif {
-  color: var(--xs-yellow);
-  font-size: 56px;
-  font-weight: 900;
-  line-height: 1;
-}
-
-.xs-mod-badge {
-  padding: 4px 10px;
-  border-radius: 7px;
-  background: var(--xs-yellow);
-  color: var(--xs-on-yellow);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.xs-mod-body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 22px 24px 24px;
-}
-
-.xs-mod-heading {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.xs-mod-heading > h2 {
-  font-family: var(--xs-font-serif);
-  font-size: 24px;
-  font-weight: 900;
-  line-height: 1.3;
-}
-
-.xs-mod-desc {
-  color: var(--xs-text-2);
-  font-size: 14px;
-  line-height: 1.75;
-}
-
-.xs-mod-hint {
-  padding-top: 14px;
-  border-top: 1px solid var(--xs-line);
-}
-
-.xs-mod-state {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  font-size: 14px;
-}
-
-.xs-mod-state > span {
-  flex: none;
-}
-
-/* 说得长时（“启动游戏时会自动安装星枢插件”）分成差不多长的两行，不把最后一个字单独甩下来 */
-.xs-mod-state > strong {
-  font-weight: 600;
-  text-align: right;
-  text-wrap: balance;
-}
-
-.xs-mod-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.xs-mod-actions > .xs-btn--primary {
-  flex: 1 1 auto;
-  height: 46px;
-  font-size: 15px;
-}
-
-.xs-mod-actions > .xs-btn--outline {
-  height: 46px;
-}
-
-.xs-mod-confirm {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
 }
 
 /* -- Index pages (data, tools) ----------------------------------------------------------- */
@@ -1552,7 +2059,7 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 32px 72px;
-  padding: 20px var(--xs-page-x) 40px;
+  padding: 20px var(--xs-page-r) 40px var(--xs-page-x);
   user-select: text;
 }
 
@@ -1563,6 +2070,29 @@
   gap: 28px;
   min-width: 0;
   max-width: 860px;
+}
+
+/* The right column shows whatever is picked on the left, so it never drops below the list. */
+.xs-page--pick {
+  flex-wrap: nowrap;
+  gap: 40px;
+}
+
+.xs-page--pick > .xs-page-main {
+  flex: 1 1 0;
+  max-width: none;
+}
+
+.xs-page--pick > .xs-page-side {
+  position: sticky;
+  top: 20px;
+  flex: 0 0 clamp(264px, 26vw, 400px);
+}
+
+@media (max-width: 1100px) {
+  .xs-page--pick {
+    gap: 28px;
+  }
 }
 
 .xs-page-section {
@@ -1576,35 +2106,6 @@
   gap: 14px;
   max-width: 400px;
   padding-top: 64px;
-}
-
-.xs-entry {
-  width: 100%;
-  border-right: 0;
-  border-bottom: 0;
-  border-left: 0;
-  background: none;
-  color: var(--xs-text);
-  text-align: left;
-  text-decoration: none;
-}
-
-.xs-entry:hover .xs-row-title {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.xs-entry-go {
-  flex: 0 0 auto;
-  color: var(--xs-text-3);
-  font-size: 14px;
-  transition: transform 160ms var(--xs-ease), color var(--xs-fast) ease;
-}
-
-/* The arrow leans the way you are about to go. */
-.xs-entry:hover .xs-entry-go {
-  color: var(--xs-pink-text);
-  transform: translateX(4px);
 }
 
 .xs-mods-status > .xs-note {
@@ -1643,10 +2144,6 @@
   overflow-wrap: anywhere;
 }
 
-.xs-home-change {
-  margin-left: 16px;
-}
-
 /* -- Settings-style rows (settings, game look) ---------------------------------------------- */
 .xs-set-row {
   flex-wrap: wrap;
@@ -1674,23 +2171,6 @@
   justify-content: flex-start;
 }
 
-.xs-set-line {
-  padding: 12px 0;
-  color: var(--xs-text-2);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-
-.xs-set-line.is-bad {
-  color: var(--xs-pink-text);
-}
-
-.xs-set-parts {
-  display: block;
-  margin-top: 4px;
-  font-size: 13px;
-}
-
 .xs-inline-link {
   padding: 0;
   font-size: inherit;
@@ -1706,17 +2186,20 @@
 }
 
 /* A square knob on a thin line; the part already covered is drawn as a hard stop, not a fade. */
-.xs-range > input {
-  width: 200px;
-  max-width: 46vw;
-  height: 44px;
+.xs-slider {
   margin: 0;
   background: none;
   appearance: none;
   cursor: pointer;
 }
 
-.xs-range > input::-webkit-slider-runnable-track {
+.xs-range > input {
+  width: 200px;
+  max-width: 46vw;
+  height: 44px;
+}
+
+.xs-slider::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: var(--xs-r-dot);
   background: linear-gradient(
@@ -1726,46 +2209,46 @@
   );
 }
 
-.xs-range > input::-moz-range-track {
+.xs-slider::-moz-range-track {
   height: 4px;
   border-radius: var(--xs-r-dot);
   background: var(--xs-outline);
 }
 
-.xs-range > input::-moz-range-progress {
+.xs-slider::-moz-range-progress {
   height: 4px;
   border-radius: var(--xs-r-dot);
   background: var(--xs-primary-bg);
 }
 
-.xs-range > input::-webkit-slider-thumb {
+.xs-slider::-webkit-slider-thumb {
   width: 18px;
   height: 18px;
   margin-top: -7px;
   border: 0;
   border-radius: 5px;
-  background: var(--xs-primary-bg);
+  background: var(--xs-knob, var(--xs-primary-bg));
   appearance: none;
   transition: transform 120ms var(--xs-ease);
 }
 
-.xs-range > input::-moz-range-thumb {
+.xs-slider::-moz-range-thumb {
   width: 18px;
   height: 18px;
   border: 0;
   border-radius: 5px;
-  background: var(--xs-primary-bg);
+  background: var(--xs-knob, var(--xs-primary-bg));
 }
 
-.xs-range > input:hover:not(:disabled)::-webkit-slider-thumb {
+.xs-slider:hover:not(:disabled)::-webkit-slider-thumb {
   transform: scale(1.12);
 }
 
-.xs-range > input:active:not(:disabled)::-webkit-slider-thumb {
+.xs-slider:active:not(:disabled)::-webkit-slider-thumb {
   transform: scale(0.94);
 }
 
-.xs-range > input:disabled {
+.xs-slider:disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -1777,79 +2260,19 @@
   text-align: right;
 }
 
-.xs-set-release {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin: 4px 0 16px;
-  border-top: 0;
-}
-
-.xs-set-release-notes {
-  max-height: 200px;
-  overflow-y: auto;
-  font-size: 14px;
-  line-height: 1.75;
-  white-space: pre-wrap;
-}
-
-.xs-set-release .xs-btn--outline {
-  border-color: currentColor;
-  color: inherit;
-}
-
-.xs-set-progress {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  font-size: 14px;
-}
-
-.xs-set-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 24px;
-  padding: 12px 0;
-}
-
-.xs-set-foot > p {
-  flex: 1 1 360px;
-}
-
-.xs-set-history {
-  padding: 4px 0 8px;
-}
-
-.xs-set-history > summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--xs-text-3);
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.xs-set-history > summary:hover {
-  color: var(--xs-pink-text);
-}
-
-.xs-set-history-row {
-  align-items: flex-start;
-  padding: 12px 0;
-  font-size: 14px;
-}
-
 /* -- Game look ------------------------------------------------------------------------------- */
-.xs-look {
-  user-select: text;
-}
-
 .xs-look-main {
   gap: 32px;
   max-width: 860px;
+}
+
+/* The buttons under a page's heading: the one thing to do first, then at most a quiet one. */
+.xs-look-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-top: 8px;
 }
 
 .xs-look-head {
@@ -1898,44 +2321,6 @@
   overflow-wrap: anywhere;
 }
 
-.xs-look-using {
-  display: inline-flex;
-  align-items: center;
-  height: 36px;
-  padding: 0 14px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.xs-look-side {
-  flex-basis: 340px;
-  max-width: 400px;
-}
-
-.xs-look-preview {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 16 / 9;
-  background: var(--xs-raised);
-  overflow: hidden;
-}
-
-.xs-look-preview > img,
-.xs-look-preview > video {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.xs-look-preview-word {
-  color: var(--xs-yellow);
-  font-size: 56px;
-  line-height: 1;
-}
-
 /* -- Dialogs: close question, update ----------------------------------------------------- */
 /* 关闭询问要盖在开屏动画上面，所以不跟着外壳的层级走。 */
 .xs-dialog-backdrop--top {
@@ -1947,6 +2332,11 @@
   width: 500px;
 }
 
+/* 五个渠道排成一行要这么宽。 */
+.xs-dialog--wide {
+  width: 600px;
+}
+
 .xs-dialog-text {
   display: flex;
   flex-direction: column;
@@ -1955,6 +2345,11 @@
 
 .xs-dialog-foot > .xs-chip-row {
   justify-content: flex-end;
+}
+
+/* 左边的文字按钮没有边框，让字和标题的左边对齐，不是让看不见的按钮边对齐。 */
+.xs-dialog-foot > .xs-btn--quiet {
+  margin-left: -13.5px;
 }
 
 .xs-check {
@@ -2241,100 +2636,7 @@
   color: var(--xs-pink-text);
 }
 
-/* -- Check list (diagnostics) and records -------------------------------------------------- */
-.xs-tile--warn {
-  background: var(--xs-yellow);
-  color: var(--xs-on-yellow);
-}
-
-.xs-tag--plain {
-  background: var(--xs-tile);
-  color: var(--xs-tile-fg);
-}
-
-.xs-record-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-}
-
-/* -- Install from a file ------------------------------------------------------------------- */
-.xs-import-notes {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 16px 20px 16px 38px;
-  list-style: square;
-  font-size: 14px;
-}
-
-.xs-file-rows > li {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 0;
-  font-size: 13px;
-}
-
-.xs-file-path {
-  color: var(--xs-text);
-  font-family: var(--xs-font-mono);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.xs-import-library-head {
-  margin-top: 28px;
-}
-
-.xs-import-search {
-  flex: 0 1 240px;
-  height: 36px;
-}
-
-/* -- Mod page -------------------------------------------------------------------------------- */
-.xs-modpage {
-  user-select: text;
-}
-
-.xs-modpage-card {
-  flex: 0 1 340px;
-}
-
-.xs-modpage-card .xs-mods-status:empty {
-  display: none;
-}
-
-.xs-modpage-card .xs-mod-heading > h1 {
-  font-family: var(--xs-font-serif);
-  font-size: 28px;
-  font-weight: 900;
-  line-height: 1.3;
-}
-
-.xs-modpage-main {
-  flex-basis: 360px;
-  gap: 32px;
-  max-width: 760px;
-}
-
-/* 窗口很矮时先把装饰收小，安装按钮不用滚动就看得到。 */
-@media (max-height: 700px) {
-  .xs-modpage-card .xs-mod-banner {
-    min-height: 56px;
-    padding: 12px 24px;
-  }
-
-  .xs-modpage-card .xs-mod-banner > .xs-serif {
-    font-size: 36px;
-  }
-
-  .xs-modpage-card .xs-mod-heading > h1 {
-    font-size: 24px;
-  }
-}
-
+/* -- Name and value pairs ------------------------------------------------------------------- */
 .xs-facts {
   display: flex;
   flex-direction: column;
@@ -2365,48 +2667,6 @@
   font-weight: 600;
   text-align: right;
   overflow-wrap: anywhere;
-}
-
-.xs-modpage-shots {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.xs-modpage-shot {
-  display: block;
-  width: 100%;
-  max-height: 420px;
-  border-radius: var(--xs-r-card);
-  background: var(--xs-tile);
-  object-fit: contain;
-}
-
-.xs-modpage-thumbs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.xs-modpage-thumbs > button {
-  width: 88px;
-  height: 56px;
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: var(--xs-r-btn);
-  background: var(--xs-tile);
-  overflow: hidden;
-}
-
-.xs-modpage-thumbs > button[aria-pressed='true'] {
-  border-color: var(--xs-pink);
-}
-
-.xs-modpage-thumbs img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
 .xs-prose {
@@ -2448,55 +2708,13 @@
   font-size: 13px;
 }
 
-.xs-modpage-target {
-  margin-top: 12px;
-}
-
-.xs-modpage-code {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  font-size: 14px;
-  line-height: 1.75;
-}
-
-.xs-modpage-files > li {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 8px 0;
-  border-top: 1px solid var(--xs-note-line);
-  font-family: var(--xs-font-mono);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.xs-modpage-history {
-  align-items: flex-start;
-  gap: 24px;
-}
-
-.xs-modpage-version {
-  flex: 0 0 88px;
-  font-size: 18px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.xs-modpage-notes {
-  color: var(--xs-text-2);
-  font-size: 14px;
-  line-height: 1.75;
-  white-space: pre-wrap;
-}
-
 /* -- 数据页右栏：大家最近在玩谁 ------------------------------------------------------ */
 .xs-hot {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-top: 26px;
-  padding-top: 26px;
+  margin-top: 22px;
+  padding-top: 22px;
   border-top: 1px solid var(--xs-line);
 }
 

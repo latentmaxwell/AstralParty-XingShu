@@ -129,7 +129,8 @@ const shared: Record<string, string> = {
   'ModsPage.tsx': 'useLaunchNotes()',
   'ModPresets.tsx': 'useLaunchNotes()',
   'ModPage.tsx': 'launch.pluginIssue',
-  'ModActions.tsx': 'launch.waitsForPlugin',
+  // 模组“现在怎样”那句话：清单、说明卡和介绍页都用这里的。
+  'ModRows.tsx': 'launch.waitsForPlugin',
   'modsController.tsx': 'launch.waitsForPlugin',
   'GameLookPage.tsx': 'launch.pluginIssue',
   'DiagnosticsPage.tsx': 'launch.blocker',

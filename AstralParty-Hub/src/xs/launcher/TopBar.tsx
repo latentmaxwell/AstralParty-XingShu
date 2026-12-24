@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Copy, Minus, Square, X } from 'lucide-react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -7,10 +7,16 @@ import {
   logoutPlatformAccount,
   openCreateProjectModal,
   openPlatformAuthModal,
+  platformAvatarUrl,
   usePlatformAccount,
 } from '../../shared/platformAccountClient';
 import { isTauriRuntime } from '../../shared/runtime';
+import { CodeConfirm } from './CodeConfirm';
+import { counted } from './counted';
+import { Mark } from './Glyph';
+import { useMenu } from './menu';
 import { resolveRouteMeta, type TabKey } from './routeMeta';
+import { forwardWheel, useMouseBack, useOpenLayer, useTrail } from './trail';
 
 /** 标志：深色方块里一颗黄色四角星。 */
 export function XsMark({ size = 30 }: { size?: number }) {
@@ -23,8 +29,11 @@ export function XsMark({ size = 30 }: { size?: number }) {
   );
 }
 
+/** 头像读不出来时写名字的第一个字，不留一个破图。 */
 function AccountAvatar({ name, avatarUrl }: { name: string; avatarUrl?: string | null }) {
-  if (avatarUrl) return <img className="xs-avatar" src={avatarUrl} alt="" />;
+  const url = platformAvatarUrl(avatarUrl);
+  const [broken, setBroken] = useState('');
+  if (url && url !== broken) return <img className="xs-avatar" src={url} alt="" onError={() => setBroken(url)} />;
   return (
     <span className="xs-avatar" aria-hidden="true">
       {Array.from(name.trim())[0] ?? '星'}
@@ -39,30 +48,53 @@ const NAV: Array<{ key: TabKey; to: string; zh: string; en: string }> = [
   { key: 'tools', to: '/tools', zh: '工具与记录', en: 'Tools & records' },
 ];
 
+/** 上次关掉启动器时，窗口是不是最大化的。大小和位置记不了：前端没有改它们的权限。 */
+const MAXIMIZED_KEY = 'xingshu.window.maximized';
+let windowRestored = false;
+
+function wasMaximized(): boolean {
+  try {
+    return localStorage.getItem(MAXIMIZED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function keepMaximized(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(MAXIMIZED_KEY, '1');
+    else localStorage.removeItem(MAXIMIZED_KEY);
+  } catch {
+    // 存不了时，下次照默认大小打开。
+  }
+}
+
 /**
  * 顶栏：标志、四个去处、设置、账号。窗口没有系统标题栏，所以拖动窗口和最小化、关闭也在这里。
- * 进到某个具体工具时，左边的标志换成“返回”和这一页的名字。
+ * 二级页面在左上角的留白里多一个返回键，页面名字跟在导航后面，标志和导航都不挪位置。
  */
 export function TopBar() {
   const zh = useTranslation().locale === 'zh-CN';
-  const { pathname, search, state } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const { user, gameBindings, loaded, recoveryPending } = usePlatformAccount();
   const recovering = !user && (!loaded || recoveryPending);
+  const recoverWords = recoveryPending ? (zh ? '登录未恢复' : 'Sign-in failed') : zh ? '正在恢复登录…' : 'Signing in…';
   const { tab, subPage } = resolveRouteMeta(pathname, search);
-  // 从工坊点进模组介绍时，返回键回工坊，不回“我的模组”。来路由进来的那个链接带着。
-  const from = (state as { xsBack?: { to?: unknown; zh?: unknown; en?: unknown } } | null)?.xsBack;
-  const cameFrom = from && typeof from.to === 'string' && from.to.startsWith('/') ? from : null;
-  const back = subPage
-    ? {
-        to: cameFrom ? String(cameFrom.to) : subPage.backTo,
-        label: zh ? (cameFrom && typeof cameFrom.zh === 'string' ? cameFrom.zh : subPage.backZh) : cameFrom && typeof cameFrom.en === 'string' ? cameFrom.en : subPage.backEn,
-      }
-    : null;
+  // 返回键回到进来的那一页；直接打开、没有来路的，回固定的上一级。
+  const trail = useTrail();
+  // 页面里又打开了一层时，返回键先关掉它。
+  const layer = useOpenLayer();
+  useMouseBack();
+  const back = !subPage
+    ? null
+    : trail
+      ? { to: trail.to, label: zh ? trail.zh : trail.en, state: trail.state }
+      : { to: subPage.backTo, label: zh ? subPage.backZh : subPage.backEn, state: null };
 
   const [maximized, setMaximized] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const accountRef = useRef<HTMLDivElement>(null);
+  const menu = useMenu();
+  const { setOpen: setMenuOpen } = menu;
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -70,21 +102,28 @@ export function TopBar() {
     let unlisten: undefined | (() => void);
     try {
       const appWindow = getCurrentWindow();
-      const sync = () => {
-        Promise.resolve(appWindow?.isMaximized?.())
-          .then((value) => {
-            if (!disposed && typeof value === 'boolean') setMaximized(value);
-          })
-          .catch(() => {});
+      const sync = async () => {
+        const [value, minimized] = await Promise.all([appWindow.isMaximized(), appWindow.isMinimized()]);
+        // 最小化的时候系统也说“没有最大化”，那不是玩家选的，不记。
+        if (disposed || minimized || typeof value !== 'boolean') return;
+        setMaximized(value);
+        keepMaximized(value);
       };
-      sync();
-      Promise.resolve(appWindow?.onResized?.(sync))
+      // 上次是最大化着用的，这次打开也最大化。开屏时主窗口还没显示，这时设好，显示出来直接就是大的。
+      const restore = async () => {
+        if (windowRestored) return;
+        windowRestored = true;
+        if (wasMaximized() && (await appWindow.isMaximized()) === false) await appWindow.toggleMaximize();
+      };
+      const quietly = () => {};
+      void restore().catch(quietly).then(sync).catch(quietly);
+      void appWindow
+        .onResized(() => void sync().catch(quietly))
         .then((stop) => {
-          if (!stop) return;
           if (disposed) stop();
           else unlisten = stop;
         })
-        .catch(() => {});
+        .catch(quietly);
     } catch {
       // 浏览器预览里没有窗口接口。
     }
@@ -96,23 +135,18 @@ export function TopBar() {
 
   useEffect(() => {
     setMenuOpen(false);
-  }, [pathname, user?.id]);
+  }, [setMenuOpen, pathname, user?.id]);
 
+  // 读屏软件照这个选发音，样式里的 :lang(en) 也照它。
   useEffect(() => {
-    if (!menuOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (accountRef.current && !accountRef.current.contains(event.target as Node)) setMenuOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [menuOpen]);
+    document.documentElement.lang = zh ? 'zh-CN' : 'en';
+  }, [zh]);
+
+  /** 点了账号菜单里的一项：先收起菜单，再去做。 */
+  const choose = (act: () => void) => () => {
+    menu.close();
+    act();
+  };
 
   const runWindowAction = (action: 'minimize' | 'toggleMaximize' | 'close') => {
     if (!isTauriRuntime()) return;
@@ -148,11 +182,17 @@ export function TopBar() {
   };
 
   return (
-    <header className="xs-topbar" data-tauri-drag-region onMouseDown={handleHeaderMouseDown}>
+    <>
+    <header className="xs-topbar" data-tauri-drag-region onMouseDown={handleHeaderMouseDown} onWheel={forwardWheel}>
       {/* 返回键放在窗口最左上角的留白里：大家都在这儿找“返回”，而且标志和导航不用给它让位置。 */}
-      {back && (
-        <Link className="xs-back" to={back.to} aria-label={back.label} title={back.label}>
-          <span aria-hidden="true">←</span>
+      {layer && (
+        <button type="button" className="xs-back" aria-label={zh ? layer.zh : layer.en} title={zh ? layer.zh : layer.en} onClick={layer.close}>
+          <Mark name="back" />
+        </button>
+      )}
+      {back && !layer && (
+        <Link className="xs-back" to={back.to} state={{ ...(back.state as object | null), xsReturn: true }} aria-label={back.label} title={back.label}>
+          <Mark name="back" />
         </Link>
       )}
 
@@ -194,61 +234,60 @@ export function TopBar() {
           </span>
         </NavLink>
 
-        <div className="xs-pop-host" ref={accountRef}>
+        <div className="xs-pop-host" ref={menu.host}>
+          {tab === 'account' && <span className="xs-dot xs-account-dot" aria-hidden="true" />}
           {recovering ? (
-            <button type="button" className="xs-account" onClick={() => navigate('/platform-account')}>
-              {recoveryPending ? (zh ? '登录未恢复，点击重试' : 'Sign-in not restored, retry') : zh ? '正在恢复登录…' : 'Restoring sign-in…'}
+            <button
+              type="button"
+              className="xs-account"
+              aria-label={recoverWords}
+              // 英文窄窗口里只剩图标，提示里要先写出那句话。
+              title={recoveryPending ? (zh ? '前往星枢账号页查看原因并重试' : `${recoverWords}. See why and try again on the account page`) : zh ? undefined : recoverWords}
+              onClick={() => navigate('/platform-account')}
+            >
+              <span className="xs-avatar xs-account-mark" aria-hidden="true">
+                {recoveryPending ? '!' : '…'}
+              </span>
+              <span className="xs-account-words">{recoverWords}</span>
             </button>
           ) : !user ? (
-            <button type="button" className="xs-account" onClick={() => openPlatformAuthModal('login')}>
-              {zh ? '登录' : 'Sign in'}
+            <button type="button" className={`xs-account is-guest${tab === 'account' ? ' is-current' : ''}`} onClick={() => openPlatformAuthModal('login')}>
+              <span className="xs-hold" data-label={zh ? '登录' : 'Sign in'}>
+                {zh ? '登录' : 'Sign in'}
+              </span>
             </button>
           ) : (
             <>
               <button
                 type="button"
                 className="xs-account"
+                title={user.displayName}
+                aria-label={zh ? `星枢账号：${user.displayName}` : `XingShu account: ${user.displayName}`}
                 aria-haspopup="menu"
-                aria-expanded={menuOpen}
-                onClick={() => setMenuOpen((open) => !open)}
+                aria-expanded={menu.open}
+                onClick={() => menu.setOpen((open) => !open)}
               >
                 <AccountAvatar name={user.displayName || user.username} avatarUrl={user.avatarUrl} />
                 <span className="xs-account-name">{user.displayName}</span>
               </button>
-              {menuOpen && (
+              {menu.open && (
                 <div className="xs-pop xs-account-pop" role="menu">
                   <div className="xs-account-head">
                     <strong>{user.displayName}</strong>
                     <span className="xs-muted xs-small">
-                      {zh ? `已绑定 ${gameBindings.length} 个游戏账号` : `${gameBindings.length} linked game accounts`}
+                      {zh ? `已绑定 ${gameBindings.length} 个游戏账号` : counted(gameBindings.length, 'linked game account')}
                     </span>
                   </div>
-                  <button type="button" role="menuitem" className="xs-menu-item" onClick={() => navigate('/platform-account?tab=profile')}>
+                  <button type="button" role="menuitem" className="xs-menu-item" onClick={choose(() => navigate('/platform-account?tab=profile'))}>
                     {zh ? '我的星枢账号' : 'My XingShu account'}
                   </button>
-                  <button type="button" role="menuitem" className="xs-menu-item" onClick={() => navigate('/platform-account?tab=game-bindings')}>
+                  <button type="button" role="menuitem" className="xs-menu-item" onClick={choose(() => navigate('/platform-account?tab=game-bindings'))}>
                     {zh ? '绑定游戏账号' : 'Link game accounts'}
                   </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="xs-menu-item"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      openCreateProjectModal();
-                    }}
-                  >
+                  <button type="button" role="menuitem" className="xs-menu-item" onClick={choose(openCreateProjectModal)}>
                     {zh ? '发布新模组' : 'Publish a mod I made'}
                   </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="xs-menu-item"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void logoutPlatformAccount();
-                    }}
-                  >
+                  <button type="button" role="menuitem" className="xs-menu-item" onClick={choose(() => void logoutPlatformAccount())}>
                     {zh ? '退出登录' : 'Sign out'}
                   </button>
                 </div>
@@ -274,5 +313,8 @@ export function TopBar() {
         </div>
       </div>
     </header>
+    {/* 对话框要盖住整个窗口，放在顶栏旁边，不放在里面。 */}
+    <CodeConfirm />
+    </>
   );
 }

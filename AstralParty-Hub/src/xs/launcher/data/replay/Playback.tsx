@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Pause, Play, SkipBack } from 'lucide-react';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import type { ReplayStep } from '../../../../shared/webCloudClient';
 import { ReplayBoardCanvas } from '../../../../pages/player/replay/ReplayBoardCanvas';
 import { boardSeats, emptyEventText, monsterPortrait } from '../../../../pages/player/replay/replayBoard';
@@ -52,7 +52,7 @@ const StepRow = memo(function StepRow({
         <KindIcon kind={text.kind} size={14} />
       </span>
       <span className="xs-replay-step-title">{text.title}</span>
-      {isKey && <span className="xs-tag xs-replay-inline-tag">关键</span>}
+      {isKey && <span className="xs-tag xs-tag--plain xs-replay-inline-tag">关键</span>}
       <span className="xs-replay-step-no">{position + 1}</span>
     </button>
   );
@@ -264,7 +264,8 @@ export function Playback({
   const replayClip = !!clip && (!inClip || safeIndex >= clip.end);
   const currentMoment = moments.find((moment) => moment.stepIndex === safeIndex && moment.precision === 'step');
   const share = canShare ? buildReplayShare(report, safeIndex, false, currentMoment?.kind) : null;
-  const percent = (position: number) => (last > 0 ? (position / last) * 100 : 0);
+  /** 这一步在进度条上的位置，0 到 1。滑块方块宽 18px，两头各要让出一半。 */
+  const along = (position: number) => (last > 0 ? position / last : 0);
   const actor = seats.get(current.actorPid);
   const text = stepText(current);
   // “回到开头”：正在看一段时回到这一段的第一步，否则回到整局第一步。
@@ -290,6 +291,7 @@ export function Playback({
       <div className="xs-replay-left">
         {focus ? (
           <div className="xs-replay-clip" role="status">
+            <span className="xs-dot" aria-hidden="true" />
             <span className="xs-row-main">
               <span>
                 <span className="xs-muted">{inClip ? '正在查看这一段：' : '已离开这一段：'}</span>
@@ -357,17 +359,18 @@ export function Playback({
               {focus && (
                 <span
                   className="xs-replay-scrub-clip"
-                  style={{ left: `${percent(focus.start)}%`, width: `${Math.max(0.6, percent(focus.end) - percent(focus.start))}%` }}
+                  style={{ left: `calc(9px + (100% - 18px) * ${along(focus.start)})`, width: `calc((100% - 18px) * ${along(focus.end) - along(focus.start)})` }}
                   aria-hidden="true"
                 />
               )}
               <input
-              className="xs-replay-slider"
-              type="range"
-              min={0}
-              max={last}
-              value={safeIndex}
-              disabled={!canPlay}
+                className="xs-slider xs-replay-slider"
+                type="range"
+                style={{ '--xs-range-fill': `calc(9px + (100% - 18px) * ${along(safeIndex)})` } as CSSProperties}
+                min={0}
+                max={last}
+                value={safeIndex}
+                disabled={!canPlay}
                 onChange={(event) => select(Number(event.target.value))}
                 aria-label="拖动到指定步骤"
               />
@@ -387,39 +390,39 @@ export function Playback({
             <button
               type="button"
               className="xs-btn xs-btn--outline xs-btn--sm"
-              disabled={safeIndex === head}
+              aria-disabled={safeIndex === head || undefined}
               title={clip && inClip ? '回到这一段的第一步' : '回到整局的第一步'}
               onClick={() => select(head)}
             >
               <SkipBack size={14} aria-hidden="true" />
               回到开头
             </button>
-            <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={previousRound == null} onClick={() => select(previousRound)}>
+            <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" aria-disabled={previousRound == null || undefined} onClick={() => select(previousRound)}>
               <ChevronsLeft size={15} aria-hidden="true" />
               上一轮
             </button>
-            <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={previousStep == null} onClick={() => select(previousStep)}>
+            <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" aria-disabled={previousStep == null || undefined} onClick={() => select(previousStep)}>
               <ChevronLeft size={15} aria-hidden="true" />
               上一步
             </button>
-            <button type="button" className="xs-btn xs-btn--primary xs-btn--sm xs-replay-play" disabled={!canPlay} onClick={togglePlay}>
+            <button type="button" className="xs-btn xs-btn--primary xs-btn--sm xs-replay-play" aria-disabled={!canPlay || undefined} onClick={() => canPlay && togglePlay()}>
               {playing ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
               {playing ? '暂停' : clip ? (replayClip ? '重放这一段' : '播放这一段') : atEnd ? '从头播放' : '播放'}
             </button>
-            <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={nextStep == null} onClick={() => select(nextStep)}>
+            <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" aria-disabled={nextStep == null || undefined} onClick={() => select(nextStep)}>
               下一步
               <ChevronRight size={15} aria-hidden="true" />
             </button>
-            <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={nextRound == null} onClick={() => select(nextRound)}>
+            <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" aria-disabled={nextRound == null || undefined} onClick={() => select(nextRound)}>
               下一轮
               <ChevronsRight size={15} aria-hidden="true" />
             </button>
             <button
               type="button"
               className="xs-btn xs-btn--outline xs-btn--sm xs-replay-speed"
-              disabled={!canPlay}
+              aria-disabled={!canPlay || undefined}
               title="点击切换播放速度"
-              onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])}
+              onClick={() => canPlay && setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])}
             >
               {speed} 倍速
             </button>
@@ -435,7 +438,7 @@ export function Playback({
           <span className="xs-row-main">
             <span className="xs-muted xs-small">
               {stepWhere(text.kind, current.round, safeIndex)}
-              {focus?.keys.includes(safeIndex) && <span className="xs-tag xs-replay-inline-tag">这一段的关键步骤</span>}
+              {focus?.keys.includes(safeIndex) && <span className="xs-tag xs-tag--plain xs-replay-inline-tag">这一段的关键步骤</span>}
             </span>
             <h2 className="xs-h-section">{text.title}</h2>
             {current.detail && <span className="xs-muted xs-small">{current.detail}</span>}

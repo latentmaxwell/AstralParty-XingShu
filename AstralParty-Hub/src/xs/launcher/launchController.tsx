@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from '../../i18n';
@@ -6,7 +6,7 @@ import { readNativeIdentity } from '../../shared/nativeCloudIdentity';
 import { nativeLoginIssue } from '../../shared/profileLibrary';
 import { profileRequests } from '../../shared/profileRequests';
 import { isTauriRuntime } from '../../shared/runtime';
-import { errorText, isCoreConflict, isGameGone, locationError } from './errorText';
+import { errorText, isCoreConflict, isGameGone, locationError, saysGameGone } from './errorText';
 import { conflictIssue, pluginIssue as explainPluginIssue } from './pluginIssue';
 import { warmHotHeroes } from './useHomeStats';
 import { useWindowReturn } from './useWindowReturn';
@@ -261,7 +261,12 @@ function useLaunchState(active: boolean) {
   }, 10_000);
 
   // 只在要说“游戏在不在运行”的页面（或正在启动）才轮询，别的页面不打扰后端。
-  const polling = active || busy;
+  const [watchers, setWatchers] = useState(0);
+  const watch = useCallback(() => {
+    setWatchers((count) => count + 1);
+    return () => setWatchers((count) => count - 1);
+  }, []);
+  const polling = active || busy || watchers > 0;
   useEffect(() => {
     if (!installationId || !polling) return;
     const cachedSess = cachedSessionByInstallId.get(installationId);
@@ -269,7 +274,8 @@ function useLaunchState(active: boolean) {
       setSessionRead({ id: installationId, value: cachedSess });
     }
     let alive = true;
-    let gone = false;
+    // 在别的页面看到过游戏不见了，回到这里时已经接回来了，也要再看一遍。
+    let gone = saysGameGone(checkProblem);
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function poll() {
       if (!alive) return;
@@ -286,6 +292,8 @@ function useLaunchState(active: boolean) {
       // 开着星枢时游戏被移走或卸载了，要说出来，不能一直写“正在检查”；又回来了（比如重新接上硬盘）就再看一遍。
       if (missing) setCheckProblem(missing);
       else if (gone && result) void recheck();
+      // 游戏不在时点过启动，留下的也是这一句，找得到了就不作数。别的没启动成的原因照旧留着。
+      if (result) setLaunchProblem((said) => (saysGameGone(said) ? '' : said));
       gone = Boolean(missing) || (gone && !result);
       if (result) {
         cachedSessionByInstallId.set(installationId, result);
@@ -457,7 +465,7 @@ function useLaunchState(active: boolean) {
         : zh
           ? '正在备份并安装星枢插件'
           : 'Backing up and installing',
-    starting: zh ? '正在启动官方游戏' : 'Starting game',
+    starting: zh ? '正在启动游戏' : 'Starting game',
     connecting: zh ? '等待游戏连接星枢' : 'Waiting for XingShu',
     connected: zh ? '星枢插件已连接' : 'XingShu plugin connected',
     waiting: zh ? '游戏已启动，进入大厅后会自动更新状态' : 'Game launched; status updates in the lobby',
@@ -608,6 +616,7 @@ function useLaunchState(active: boolean) {
     tip: tips[tipIndex % tips.length],
     nextTip: () => setTipIndex((index) => (index + 1) % tips.length),
     launch,
+    watch,
     refresh,
     /** 点了“重新检查”、还没出结果。 */
     rechecking,
@@ -656,4 +665,13 @@ export function useLaunch(): LaunchController {
   const value = useContext(LaunchContext);
   if (!value) throw new Error('useLaunch must be used inside <LaunchProvider>');
   return value;
+}
+
+/**
+ * 这一页放着“启动游戏”，或者要说游戏在不在运行：开着这一页时一直看着，
+ * 游戏一退出按钮就回来，一开起来按钮就让开。外壳已经替它看着的页面（Layout 的 LIVE_ROUTES）不用再写。
+ */
+export function useWatchGame() {
+  const { watch } = useLaunch();
+  useEffect(() => watch(), [watch]);
 }

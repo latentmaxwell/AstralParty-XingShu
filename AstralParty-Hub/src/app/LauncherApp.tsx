@@ -9,6 +9,7 @@ import { ModsPage } from '../xs/launcher/ModsPage';
 import { DataPage, ToolsPage } from '../xs/launcher/IndexPages';
 import { ImportModsPage } from '../xs/launcher/ImportPage';
 import { SettingsPage } from '../xs/launcher/SettingsPage';
+import { PageTrouble } from '../xs/launcher/PageTrouble';
 import { DesktopLayout } from './layout/Layout';
 import '../App.css';
 import '../pages/player/library.css';
@@ -66,39 +67,44 @@ function LauncherLayout() {
 const router = isModulePanel ? null : createBrowserRouter([{
   path: '/',
   element: <LauncherLayout />,
-  children: [
-    { index: true, element: <Navigate to="/dashboard" replace /> },
-    { path: 'dashboard', element: <HomePage /> },
-    { path: 'customize', lazy: async () => ({ Component: (await import('../xs/launcher/GameLookPage')).GameLookPage }) },
-    { path: 'extensions/launcher', element: <ModsPage /> },
-    { path: 'extensions/import', element: <ImportModsPage /> },
-    { path: 'extensions/mods', element: <Navigate to="/extensions/import" replace /> },
-    { path: 'extensions/android', lazy: async () => ({ Component: (await import('../xs/launcher/android/AndroidPage')).AndroidPage }) },
-    { path: 'data', element: <DataPage /> },
-    { path: 'player/accounts', lazy: async () => ({ Component: (await import('../xs/launcher/account/GameAccountsPage')).GameAccountsPage }) },
-    { path: 'account', element: <Navigate to="/player/accounts" replace /> },
-    { path: 'platform-account', lazy: async () => ({ Component: (await import('../xs/launcher/account/AccountPage')).AccountPage }) },
-    { path: 'author/:authorKey', lazy: async () => ({ Component: (await import('../xs/launcher/account/AuthorPage')).AuthorPage }) },
-    { path: 'mod/:modId', lazy: async () => ({ Component: (await import('../xs/launcher/ModPage')).ModPage }) },
-    { path: 'tools', element: <ToolsPage /> },
-    { path: 'tools/plugin-guide', lazy: async () => ({ Component: (await import('../pages/tools/PluginSdkGuidePage')).PluginSdkGuidePage }) },
-    { path: 'player/replay', lazy: async () => ({ Component: (await import('../xs/launcher/data/replay/ReplayPage')).default }) },
-    { path: 'player/profile', lazy: async () => ({ Component: (await import('../xs/launcher/data/ProfilePage')).ProfilePage }) },
-    { path: 'player/matches', lazy: async () => ({ Component: (await import('../xs/launcher/data/MatchesPage')).MatchesPage }) },
-    { path: 'player/characters', lazy: async () => ({ Component: (await import('../xs/launcher/data/codex/CharactersPage')).CharactersPage }) },
-    { path: 'player/cards', lazy: async () => ({ Component: (await import('../xs/launcher/data/codex/CardsPage')).CardsPage }) },
-    { path: 'player/chips', lazy: async () => ({ Component: (await import('../xs/launcher/data/codex/ChipsPage')).ChipsPage }) },
-    { path: 'player/maps', lazy: async () => ({ Component: (await import('../xs/launcher/data/codex/MapsPage')).MapsPage }) },
-    { path: 'spectator', lazy: async () => ({ Component: (await import('../xs/launcher/tools/spectator/SpectatorPage')).SpectatorPage }) },
-    { path: 'bridge', lazy: async () => ({ Component: (await import('../xs/launcher/tools/BridgePage')).BridgePage }) },
-    { path: 'room', lazy: async () => ({ Component: (await import('../xs/launcher/tools/RoomPage')).RoomPage }) },
-    { path: 'diagnostics', lazy: async () => ({ Component: (await import('../xs/launcher/DiagnosticsPage')).DiagnosticsPage }) },
-    { path: 'extensions/packages', element: <Navigate to="/extensions/android" replace /> },
-    { path: 'maintenance/transactions', lazy: async () => ({ Component: (await import('../xs/launcher/RecordsPages')).InstallHistoryPage }) },
-    { path: 'maintenance/backups', lazy: async () => ({ Component: (await import('../xs/launcher/RecordsPages')).BackupsPage }) },
-    { path: 'settings', element: <SettingsPage /> },
-    { path: '*', element: <Navigate to="/dashboard" replace /> },
-  ],
+  errorElement: <PageTrouble shell />,
+  // 中间这一层没有地址，只为了出错时留住外壳：哪一页出错就只换掉哪一页。
+  children: [{
+    errorElement: <PageTrouble />,
+    children: [
+      { index: true, element: <Navigate to="/dashboard" replace /> },
+      { path: 'dashboard', element: <HomePage /> },
+      { path: 'customize', lazy: async () => ({ Component: (await import('../xs/launcher/GameLookPage')).GameLookPage }) },
+      { path: 'extensions/launcher', element: <ModsPage /> },
+      { path: 'extensions/import', element: <ImportModsPage /> },
+      { path: 'extensions/mods', element: <Navigate to="/extensions/import" replace /> },
+      { path: 'extensions/android', lazy: async () => ({ Component: (await import('../xs/launcher/android/AndroidPage')).AndroidPage }) },
+      { path: 'data', element: <DataPage /> },
+      { path: 'player/accounts', lazy: async () => ({ Component: (await import('../xs/launcher/account/GameAccountsPage')).GameAccountsPage }) },
+      { path: 'account', element: <Navigate to="/player/accounts" replace /> },
+      { path: 'platform-account', lazy: async () => ({ Component: (await import('../xs/launcher/account/AccountPage')).AccountPage }) },
+      { path: 'author/:authorKey', lazy: async () => ({ Component: (await import('../xs/launcher/account/AuthorPage')).AuthorPage }) },
+      { path: 'mod/:modId', lazy: async () => ({ Component: (await import('../xs/launcher/ModPage')).ModPage }) },
+      { path: 'tools', element: <ToolsPage /> },
+      { path: 'tools/plugin-guide', lazy: async () => ({ Component: (await import('../pages/tools/PluginSdkGuidePage')).PluginSdkGuidePage }) },
+      { path: 'player/replay', lazy: async () => ({ Component: (await import('../xs/launcher/data/replay/ReplayPage')).default }) },
+      { path: 'player/profile', lazy: async () => ({ Component: (await import('../xs/launcher/data/ProfilePage')).ProfilePage }) },
+      { path: 'player/matches', lazy: async () => ({ Component: (await import('../xs/launcher/data/MatchesPage')).MatchesPage }) },
+      { path: 'player/characters', lazy: async () => ({ Component: (await import('../xs/launcher/data/codex/CharactersPage')).CharactersPage }) },
+      { path: 'player/cards', lazy: async () => ({ Component: (await import('../xs/launcher/data/codex/CardsPage')).CardsPage }) },
+      { path: 'player/chips', lazy: async () => ({ Component: (await import('../xs/launcher/data/codex/ChipsPage')).ChipsPage }) },
+      { path: 'player/maps', lazy: async () => ({ Component: (await import('../xs/launcher/data/codex/MapsPage')).MapsPage }) },
+      { path: 'spectator', lazy: async () => ({ Component: (await import('../xs/launcher/tools/spectator/SpectatorPage')).SpectatorPage }) },
+      { path: 'bridge', lazy: async () => ({ Component: (await import('../xs/launcher/tools/BridgePage')).BridgePage }) },
+      { path: 'room', lazy: async () => ({ Component: (await import('../xs/launcher/tools/RoomPage')).RoomPage }) },
+      { path: 'diagnostics', lazy: async () => ({ Component: (await import('../xs/launcher/DiagnosticsPage')).DiagnosticsPage }) },
+      { path: 'extensions/packages', element: <Navigate to="/extensions/android" replace /> },
+      { path: 'maintenance/transactions', lazy: async () => ({ Component: (await import('../xs/launcher/RecordsPages')).InstallHistoryPage }) },
+      { path: 'maintenance/backups', lazy: async () => ({ Component: (await import('../xs/launcher/RecordsPages')).BackupsPage }) },
+      { path: 'settings', element: <SettingsPage /> },
+      { path: '*', element: <Navigate to="/dashboard" replace /> },
+    ],
+  }],
 }]);
 
 export default function LauncherApp() {

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { platformName } from '../../../shared/gameLibrary';
 import type { LibraryState } from '../../../pages/player/LibraryUI';
+import { Swap } from '../controls';
 import { pluginBlocks, type PluginIssue } from '../pluginIssue';
 import { outOfReach } from './AccountBar';
+import { channelName } from './matchWords';
 
 type ReplayResult = { requestId: string; status: string; message: string };
 
@@ -74,10 +75,12 @@ export function ReplayCode({ state, zh, issue }: { state: LibraryState; zh: bool
     }
   };
 
+  const words = zh ? ['在游戏中播放', '正在加载…'] : ['Play in the game', 'Loading…'];
+
   return (
-    <details className="xs-set-history">
+    <details className="xs-fold xs-data-code">
       <summary>{zh ? '已有回放码？在游戏中播放' : 'Have a replay code? Play it in the game'}</summary>
-      <p className="xs-muted xs-small">
+      <p>
         {zh
           ? '游戏需正在运行并停在大厅。时间过久或版本不匹配的回放可能无法播放。'
           : 'The game must be running in the lobby. Very old or mismatched replays may not load.'}
@@ -86,17 +89,17 @@ export function ReplayCode({ state, zh, issue }: { state: LibraryState; zh: bool
         className="xs-chip-row"
         onSubmit={(event) => {
           event.preventDefault();
-          void play();
+          if (!busy) void play();
         }}
       >
         <input
-          className="xs-input xs-data-code"
+          className="xs-input"
           aria-label={zh ? '回放码' : 'Replay code'}
           placeholder={zh ? '输入或粘贴数字回放码' : 'Replay code (digits)'}
           inputMode="numeric"
           maxLength={30}
           value={code}
-          disabled={busy}
+          readOnly={busy}
           onChange={(event) => setCode(event.target.value)}
         />
         {available.length > 1 && (
@@ -109,20 +112,17 @@ export function ReplayCode({ state, zh, issue }: { state: LibraryState; zh: bool
           >
             {available.map((session) => (
               <option key={session.connectionId} value={session.connectionId}>
-                {platformName(session.platformId)} · UID {session.livePlayerId}
+                {channelName(session.platformId, zh)}
+                {zh ? '，' : ', '}UID {session.livePlayerId}
               </option>
             ))}
           </select>
         )}
-        <button type="submit" className="xs-btn xs-btn--outline" disabled={busy || !code.trim()}>
-          {busy ? (zh ? '正在加载…' : 'Loading…') : zh ? '在游戏中播放' : 'Play in the game'}
+        <button type="submit" className="xs-btn xs-btn--outline" aria-disabled={busy || undefined} aria-busy={busy || undefined}>
+          <Swap words={words} now={words[busy ? 1 : 0]} />
         </button>
       </form>
-      {notice && (
-        <p className="xs-muted xs-small" role="status">
-          {notice}
-        </p>
-      )}
+      {notice && <p role="status">{notice}</p>}
     </details>
   );
 }

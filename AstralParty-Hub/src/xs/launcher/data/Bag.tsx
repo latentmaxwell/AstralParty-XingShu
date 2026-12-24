@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { gameCatalog, plainGameText } from '../../../shared/gameLibrary';
 import { Choice } from '../controls';
+import { SearchBox } from '../SearchBox';
 import { GameArt } from './codex/art';
+import { Pager, useListTop } from './Pager';
 
 /**
  * 道具的说明、图标名和类型，外加游戏自己背包里的那几个分类。
@@ -14,10 +16,11 @@ type ItemData = {
 };
 type Tab = { id: string; name: string; has: (type: number) => boolean; order: number[] };
 
-const PAGE_SIZE = 10;
+/** 能被两列、三列、四列整除，一页排得满。 */
+const PAGE_SIZE = 12;
 const CURRENCY = 1;
 
-/** 背包：分类和游戏里一样，一页十种，每种带图标、说明和数量。 */
+/** 背包：分类和游戏里一样，一页十二种，每种带图标、说明和数量。 */
 export function Bag({ items, zh }: { items: Array<{ id: number; count: number }>; zh: boolean }) {
   const [data, setData] = useState<ItemData | null>(null);
   const [tabId, setTabId] = useState('0');
@@ -67,8 +70,6 @@ export function Bag({ items, zh }: { items: Array<{ id: number; count: number }>
       .filter((tab, index) => index === 0 || tab.count > 0);
   }, [data, rows, zh]);
 
-  if (!data) return <p className="xs-muted">{zh ? '正在读取道具资料…' : 'Loading item details…'}</p>;
-
   const tab = tabs.find((entry) => entry.id === tabId) ?? tabs[0];
   const needle = query.trim().toLowerCase();
   // 一类里的先后照游戏的来：按类型排，同一类型里按编号。
@@ -87,15 +88,18 @@ export function Bag({ items, zh }: { items: Array<{ id: number; count: number }>
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const safePage = Math.min(page, pages - 1);
   const mixed = new Set(visible.map((row) => row.type)).size > 1;
+  const top = useListTop<HTMLDivElement>([tab?.id, shownKind, safePage].join());
+
+  if (!data) return null;
 
   return (
-    <div className="xs-data-list">
+    <div className="xs-data-list xs-bag" ref={top}>
       <div className="xs-data-filters">
         {tabs.length > 1 && (
           <Choice
             label={zh ? '分类' : 'Category'}
             value={tab?.id ?? '0'}
-            options={tabs.map((entry): [string, string] => [entry.id, `${entry.name} ${entry.count}`])}
+            options={tabs.map((entry): [string, string, string] => [entry.id, entry.name, String(entry.count)])}
             onChange={(next) => {
               setTabId(next);
               setKind('all');
@@ -121,55 +125,45 @@ export function Bag({ items, zh }: { items: Array<{ id: number; count: number }>
             ))}
           </select>
         )}
-        <input
-          className="xs-input xs-codex-search"
-          type="search"
-          aria-label={zh ? '搜索道具' : 'Search items'}
-          placeholder={zh ? '在此分类中搜索名称或说明' : 'Search this category'}
+        <SearchBox
+          label={zh ? '搜索道具' : 'Search items'}
+          hint={zh ? '搜索名称或说明' : 'Search items'}
           value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
+          onChange={(next) => {
+            setQuery(next);
             setPage(0);
           }}
+          onInto={() => {}}
         />
       </div>
 
-      <ul className="xs-rows">
-        {visible.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE).map((row) => (
-          <li key={row.id} className="xs-row xs-data-bag-row">
-            <span className="xs-codex-icon">
-              <GameArt asset={row.icon || undefined} name={row.name} />
-            </span>
-            <span className="xs-row-main">
-              <span className="xs-row-title">
-                {row.name}
-                {mixed && row.typeName && <span className="xs-tag xs-tag--plain xs-data-bag-type">{row.typeName}</span>}
+      {visible.length > 0 ? (
+        <ul className="xs-bag-items">
+          {visible.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE).map((row) => (
+            <li key={row.id}>
+              <span className="xs-bag-icon" aria-hidden="true">
+                <GameArt asset={row.icon || undefined} name={row.name} />
               </span>
-              {row.description && <span className="xs-row-note">{row.description}</span>}
-            </span>
-            <span className="xs-data-bag-count">× {row.count.toLocaleString()}</span>
-          </li>
-        ))}
-      </ul>
-      {!visible.length && (
+              <span className="xs-bag-text">
+                <strong>
+                  {row.name}
+                  {mixed && row.typeName && <span className="xs-tag xs-tag--plain">{row.typeName}</span>}
+                </strong>
+                {row.description && <span>{row.description}</span>}
+              </span>
+              <span className="xs-bag-count" title={zh ? `拥有 ${row.count.toLocaleString()} 个` : `You have ${row.count.toLocaleString()}`}>
+                {row.count.toLocaleString()}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
         <p className="xs-look-empty xs-muted">
           {needle ? (zh ? '此分类中没有符合条件的道具。' : 'Nothing in this category fits the search.') : zh ? '此分类中暂无道具。' : 'Nothing in this category.'}
         </p>
       )}
 
-      {pages > 1 && (
-        <div className="xs-data-pager">
-          <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={!safePage} onClick={() => setPage(safePage - 1)}>
-            {zh ? '上一页' : 'Previous'}
-          </button>
-          <span className="xs-muted xs-small">
-            {safePage + 1} / {pages}
-          </span>
-          <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={safePage + 1 >= pages} onClick={() => setPage(safePage + 1)}>
-            {zh ? '下一页' : 'Next'}
-          </button>
-        </div>
-      )}
+      <Pager page={safePage} pages={pages} onTurn={setPage} zh={zh} />
       <p className="xs-muted xs-small">
         {zh
           ? '前几个分类与游戏内的背包一致。货币以及游戏不放入背包的物品（角色、皮肤、表情等）单独列在后面。'

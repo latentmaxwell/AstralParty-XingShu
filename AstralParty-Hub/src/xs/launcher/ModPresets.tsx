@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { OFFICIAL_SUB_GROUPS } from '../../pages/launcher/launcherModMeta';
 import {
@@ -9,11 +9,15 @@ import {
   type PresetChange,
   type StoredPreset,
 } from '../../pages/launcher/modPresets';
-import { ConfirmButton } from './account/parts';
+import { ConfirmButton, useReturnFocus } from './account/parts';
+import { Halves } from './controls';
+import { counted } from './counted';
+import { Mark } from './Glyph';
 import { useLaunch } from './launchController';
 import { useLaunchNotes } from './launchNotes';
-import { ModsNotices, NoteStrip, useNoticeScope } from './ModActions';
-import { CORE_KEY, useMods, type ModsController } from './modsController';
+import { Foot, NoteStrip, useNoticeScope } from './ModActions';
+import { useModsHold } from './ModRows';
+import { applyingText, useMods } from './modsController';
 
 /**
  * 模组方案：记录一组模组开关状态，之后一键切换。
@@ -43,7 +47,7 @@ function names(list: string[], zh: boolean): string {
 }
 
 /** 名字太多时只列前几个和总数。 */
-function someNames(list: string[], zh: boolean, max: number): string {
+export function someNames(list: string[], zh: boolean, max: number): string {
   if (list.length <= max) return names(list, zh);
   const head = names(list.slice(0, max - 1), zh);
   return zh ? `${head}等 ${list.length} 个模组` : `${head} and ${list.length - max + 1} more`;
@@ -59,16 +63,6 @@ function driftParts(drift: PresetChange[], zh: boolean): string {
   ]
     .filter(Boolean)
     .join(zh ? '，' : '; ');
-}
-
-/** 主页用的短句：当前方案的状态。 */
-export function presetSummary(mods: ModsController): string {
-  const { zh, currentPreset, presetDrift } = mods;
-  if (!currentPreset) return '';
-  if (!presetDrift.length) return zh ? `正在使用方案“${currentPreset.name}”。` : `Using “${currentPreset.name}”.`;
-  return zh
-    ? `方案“${currentPreset.name}”有 ${presetDrift.length} 项修改尚未保存。`
-    : `“${currentPreset.name}” has ${presetDrift.length} unsaved change${presetDrift.length === 1 ? '' : 's'}.`;
 }
 
 function changeTitle(changes: PresetChange[], zh: boolean): string {
@@ -121,12 +115,15 @@ export function PresetCells({ preset }: { preset: StoredPreset }) {
 /** 一排方案按钮。主页和模组页用的是同一排。 */
 export function PresetChips({ disabled }: { disabled?: boolean }) {
   const mods = useMods();
-  const { zh, currentPreset, presetDrift } = mods;
+  const { zh, currentPreset, presetDrift, applying } = mods;
+  // 用 aria-disabled，不用 disabled：那样点完以后键盘焦点会丢，下面几处也一样。
+  const off = disabled || Boolean(mods.pendingKey) || !mods.ready;
   return (
     <>
       {mods.presets.map((preset) => {
-        const current = preset.name === currentPreset?.name;
-        const modified = current && presetDrift.length > 0;
+        // 正在应用时，先把要换成的那个填满；开关只切了一半，不说“已修改”。
+        const current = preset.name === (applying?.name || currentPreset?.name);
+        const modified = !applying && current && presetDrift.length > 0;
         const changes = presetStatus(mods.presetItems, preset).changes;
         return (
           <button
@@ -135,7 +132,7 @@ export function PresetChips({ disabled }: { disabled?: boolean }) {
             className="xs-btn xs-btn--outline xs-preset-chip"
             aria-pressed={current}
             data-modified={modified || undefined}
-            disabled={disabled || Boolean(mods.pendingKey) || !mods.ready}
+            aria-disabled={off || undefined}
             title={
               modified
                 ? zh ? `已修改。点击可撤销修改，恢复为方案“${preset.name}”` : `Modified. Click to restore “${preset.name}”`
@@ -143,7 +140,9 @@ export function PresetChips({ disabled }: { disabled?: boolean }) {
                   ? zh ? '正在使用' : 'In use'
                   : zh ? `应用方案“${preset.name}”\n${changeTitle(changes, true)}` : `Apply “${preset.name}”\n${changeTitle(changes, false)}`
             }
-            onClick={() => void mods.applyPreset(preset)}
+            onClick={() => {
+              if (!off) void mods.applyPreset(preset);
+            }}
           >
             {modified && <span className="xs-preset-mark" aria-hidden="true" />}
             {preset.name}
@@ -219,68 +218,112 @@ function SaveForm({
   );
 }
 
-/** 当前方案“已修改”时的一句说明和两个选择。模组页的方案条用。 */
-function DriftLine() {
+/** 当前方案“已修改”时的一句说明和两个选择。主页棋盘下面用；指着这句话能看到具体改了哪些。 */
+export function DriftLine() {
   const mods = useMods();
+  const launch = useLaunch();
   const { zh, currentPreset, presetDrift } = mods;
-  const busy = Boolean(mods.pendingKey);
-  if (!currentPreset || !presetDrift.length) return null;
+  const busy = Boolean(mods.pendingKey) || launch.busy;
+  if (!currentPreset || !presetDrift.length || mods.applying) return null;
   const name = currentPreset.name;
   return (
-    <p className="xs-preset-drift">
+    <p className="xs-preset-drift" title={driftParts(presetDrift, zh)}>
       <span className="xs-preset-mark" aria-hidden="true" />
       <span className="xs-preset-drift-text">
-        {zh
-          ? `方案“${name}”有 ${presetDrift.length} 项修改尚未保存：${driftParts(presetDrift, true)}。`
-          : `“${name}” has unsaved changes: ${driftParts(presetDrift, false)}.`}
+        {zh ? `方案“${name}”有 ${presetDrift.length} 项修改尚未保存。` : `“${name}” has ${counted(presetDrift.length, 'unsaved change')}.`}
       </span>
-      <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={busy} onClick={() => mods.updatePreset(name)}>
-        {zh ? '保存修改' : 'Save changes'}
+      <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" aria-disabled={busy || undefined} onClick={() => !busy && mods.updatePreset(name)}>
+        {zh ? '保存修改' : 'Save'}
       </button>
-      <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" disabled={busy} onClick={() => void mods.applyPreset(currentPreset)}>
-        {zh ? '撤销修改' : 'Discard changes'}
+      <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" aria-disabled={busy || undefined} onClick={() => !busy && void mods.applyPreset(currentPreset)}>
+        {zh ? '撤销修改' : 'Discard'}
       </button>
     </p>
   );
 }
 
-/** 模组页标题下面的方案条：当前方案、一键切换、保存修改。 */
+/**
+ * 模组页标题下面的方案条：当前方案、一键切换、保存修改。
+ * 高度固定，右端给“保存修改”留好了位置：拨一下开关就会变成“已修改”，这时清单不能往下移，不然接着点就点错。
+ */
 export function PresetStrip() {
   const mods = useMods();
-  const { zh } = mods;
+  const launch = useLaunch();
+  const { zh, currentPreset, presetDrift } = mods;
+  const { why } = useModsHold();
   const [naming, setNaming] = useState(false);
-  if (!mods.ready || (!mods.presets.length && !mods.canSavePreset)) return null;
+  const adder = useReturnFocus(naming);
+  const noGame = !launch.installationId && !launch.target.busy;
+  if (noGame || (mods.ready && !mods.presets.length && !mods.canSavePreset)) return null;
   const empty = mods.presets.length === 0;
+  const busy = Boolean(mods.pendingKey) || launch.busy;
+  const modified = Boolean(currentPreset) && presetDrift.length > 0 && !mods.applying;
+  const saveNew = zh ? '保存为新方案' : 'Save as new';
+  // 方案多了以后，这个按钮收成一个加号，把位置让给方案。
+  const short = mods.presets.length > 2;
 
   return (
     <section className="xs-presets" aria-label={zh ? '模组方案' : 'Mod presets'}>
-      <div className="xs-presets-row">
-        <h2 className="xs-h-section">{zh ? '模组方案' : 'Mod presets'}</h2>
-        {naming ? (
-          <SaveForm autoFocus onDone={() => setNaming(false)} submitLabel={zh ? '保存' : 'Save'} />
-        ) : (
+      <h2 className="xs-h-section">{zh ? '模组方案' : 'Mod presets'}</h2>
+      {naming ? (
+        <SaveForm autoFocus onDone={() => setNaming(false)} submitLabel={zh ? '保存' : 'Save'} />
+      ) : (
+        <>
           <div className="xs-presets-chips">
             {empty ? (
               <span className="xs-muted xs-presets-lead">
-                {zh ? '将当前的模组开关保存为方案，之后可一键切换。' : 'Save the current switches as a preset and switch back to it in one click.'}
+                {mods.ready
+                  ? zh ? '将当前的模组开关保存为方案，之后可一键切换。' : 'Save the current switches as a preset and switch back to it in one click.'
+                  : zh ? '正在读取模组清单…' : 'Reading your mods…'}
               </span>
             ) : (
-              <PresetChips />
+              <PresetChips disabled={Boolean(why)} />
             )}
-            <button type="button" className="xs-btn xs-preset-add" disabled={!mods.canSavePreset} onClick={() => setNaming(true)}>
-              <span aria-hidden="true">＋</span>
-              {empty ? (zh ? '保存当前开关' : 'Save the current switches') : zh ? '保存为新方案' : 'Save as new'}
-            </button>
+            {(mods.ready || !empty) && (
+              <button
+                ref={adder}
+                type="button"
+                className="xs-btn xs-preset-add"
+                data-short={short || undefined}
+                disabled={!mods.canSavePreset}
+                aria-label={short ? saveNew : undefined}
+                title={short ? saveNew : undefined}
+                onClick={() => setNaming(true)}
+              >
+                <Mark name="plus" />
+                {empty ? (zh ? '保存当前开关' : 'Save the current switches') : short ? null : saveNew}
+              </button>
+            )}
           </div>
-        )}
-        {!empty && !naming && (
-          <Link className="xs-presets-manage" to={PRESETS_PATH}>
-            {zh ? '管理方案' : 'Manage'}
-            <span aria-hidden="true">›</span>
-          </Link>
-        )}
-      </div>
-      <DriftLine />
+          <div className="xs-presets-side" data-hold={!empty || undefined}>
+            {why ? (
+              <p className="xs-presets-held">
+                <Halves text={why} />
+              </p>
+            ) : modified && currentPreset ? (
+              <>
+                <Link className="xs-presets-drift" to={PRESETS_PATH} title={driftParts(presetDrift, zh)}>
+                  <span className="xs-preset-mark" aria-hidden="true" />
+                  {zh ? `${presetDrift.length} 项修改未保存` : `${presetDrift.length} unsaved`}
+                </Link>
+                <button type="button" className="xs-btn xs-btn--outline" aria-disabled={busy || undefined} onClick={() => !busy && void mods.applyPreset(currentPreset)}>
+                  {zh ? '撤销修改' : 'Discard'}
+                </button>
+                <button type="button" className="xs-btn xs-btn--primary" aria-disabled={busy || undefined} onClick={() => !busy && mods.updatePreset(currentPreset.name)}>
+                  {zh ? '保存修改' : 'Save'}
+                </button>
+              </>
+            ) : (
+              !empty && (
+                <Link className="xs-presets-manage" to={PRESETS_PATH}>
+                  {zh ? '管理方案' : 'Manage'}
+                  <Mark name="go" />
+                </Link>
+              )
+            )}
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -295,7 +338,7 @@ export function PresetsView() {
   const mods = useMods();
   const launch = useLaunch();
   const { zh, presets, currentPreset, presetDrift } = mods;
-  const busy = Boolean(mods.pendingKey);
+  const busy = Boolean(mods.pendingKey) || launch.busy;
   const [selectedName, setSelectedName] = useState('');
   const [naming, setNaming] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -303,6 +346,18 @@ export function PresetsView() {
   const [renameError, setRenameError] = useState('');
   const groups = usePresetGroups();
   useNoticeScope();
+  // 表单收起以后，键盘焦点回到打开它的按钮；存成了新方案，就落在那个新方案上。
+  const adder = useReturnFocus(naming);
+  const renamer = useReturnFocus(renaming);
+  const rail = useRef<HTMLElement>(null);
+  const [made, setMade] = useState('');
+  useEffect(() => {
+    if (made) rail.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+  }, [made]);
+  const added = (name: string) => {
+    setSelectedName(name);
+    setMade(name);
+  };
 
   const selected = presets.find((preset) => preset.name === selectedName) ?? currentPreset ?? presets[0];
   const selectedKey = selected?.name ?? '';
@@ -318,16 +373,18 @@ export function PresetsView() {
   const nowAsPreset = useMemo(() => capturePreset('', mods.presetItems), [mods.presetItems]);
 
   const headline = noGame
-    ? zh ? '尚未选择游戏位置，暂时无法使用方案。' : 'Select the game folder to use presets.'
+    ? zh ? '尚未选择游戏位置，暂时无法使用方案。' : 'Pick the game folder to use presets.'
     : !mods.ready
       ? zh ? '正在读取模组列表…' : 'Loading your mods…'
-      : !presets.length
-        ? zh ? '尚未保存任何方案。' : 'No presets saved yet.'
-        : !currentPreset
-          ? zh ? `已保存 ${presets.length} 个方案，当前未使用其中任何一个。` : `${presets.length} presets saved. None of them is in use.`
-          : presetDrift.length
-            ? zh ? `方案“${currentPreset.name}”有 ${presetDrift.length} 项修改尚未保存。` : `“${currentPreset.name}” has ${presetDrift.length} unsaved changes.`
-            : zh ? `正在使用方案“${currentPreset.name}”。` : `Using “${currentPreset.name}”.`;
+      : mods.applying
+        ? applyingText(mods.applying, zh, false)
+        : !presets.length
+          ? zh ? '尚未保存任何方案。' : 'No presets saved yet.'
+          : !currentPreset
+            ? zh ? `已保存 ${presets.length} 个方案，当前未使用其中任何一个。` : `${counted(presets.length, 'preset')} saved. None is in use.`
+            : presetDrift.length
+              ? zh ? `方案“${currentPreset.name}”有 ${presetDrift.length} 项修改尚未保存。` : `“${currentPreset.name}” has ${counted(presetDrift.length, 'unsaved change')}.`
+              : zh ? `正在使用方案“${currentPreset.name}”。` : `Using “${currentPreset.name}”.`;
 
   const rename = () => {
     if (!selected) return;
@@ -341,9 +398,10 @@ export function PresetsView() {
 
   // 启用了要靠星枢插件的模组，而插件装不上：上面说的“下次启动游戏时生效”不成立，要说明原因。
   const { conflict, plugin } = useLaunchNotes();
-  // 下面的提示正说着插件的事、带着按钮时，不重复。
-  const told = Boolean(mods.notice?.action) && mods.notice?.about?.key === CORE_KEY;
-  const pluginNote = mods.blockedCount > 0 && !told ? conflict ?? plugin : null;
+  const running = launch.action === 'running' && !launch.busy;
+  const hold = busy || !mods.ready || running;
+  const cannotSave = busy || !mods.canSavePreset;
+  const pluginNote = mods.blockedCount > 0 && !noGame ? conflict ?? plugin : null;
 
   const detail = selected ? presetStatus(mods.presetItems, selected) : null;
   const isCurrent = Boolean(selected && selected.name === currentPreset?.name);
@@ -370,15 +428,16 @@ export function PresetsView() {
         <p className="xs-note">
           <span>{zh ? '方案按游戏位置分别保存。' : 'Presets are stored per game folder.'}</span>
           <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={() => launch.setLocationOpen(true)}>
-            {zh ? '选择游戏位置' : 'Select the folder'}
+            {zh ? '选择游戏位置' : 'Pick the game folder'}
           </button>
         </p>
       )}
 
-      <div className="xs-mods-status" aria-live="polite">
-        {pluginNote && !noGame && <NoteStrip note={pluginNote} />}
-        <ModsNotices />
-      </div>
+      {pluginNote && (
+        <div className="xs-mods-status">
+          <NoteStrip note={pluginNote} />
+        </div>
+      )}
 
       {mods.ready && !presets.length && (
         <section className="xs-preset-first">
@@ -395,40 +454,44 @@ export function PresetsView() {
                 : `Current switches: ${enabledNow} of ${total} mods enabled. One square per mod; solid means enabled.`}
             </span>
           </div>
-          <SaveForm primary onSaved={setSelectedName} submitLabel={zh ? '保存为方案' : 'Save as preset'} />
+          <SaveForm primary onSaved={added} submitLabel={zh ? '保存为方案' : 'Save as preset'} />
         </section>
       )}
 
       {presets.length > 0 && (
         <div className="xs-presetpage-cols">
-          <nav className="xs-preset-rail" aria-label={zh ? '已保存的方案' : 'Saved presets'}>
+          <nav className="xs-preset-rail" ref={rail} aria-label={zh ? '已保存的方案' : 'Saved presets'}>
             {presets.map((preset) => {
               const status = presetStatus(mods.presetItems, preset);
               const current = preset.name === currentPreset?.name;
               const picked = preset.name === selected?.name;
+              // “使用中”只是说明，用平常的标签；改过没保存的才用黄的提醒。
+              const drifted = current && status.changes.length > 0 && !mods.applying;
               return (
                 <button key={preset.name} type="button" className="xs-preset-item" aria-pressed={picked} onClick={() => setSelectedName(preset.name)}>
                   <span className="xs-preset-item-top">
                     <span className="xs-dot" aria-hidden="true" />
                     <span className="xs-preset-item-name">{preset.name}</span>
-                    {current && <span className="xs-tag">{status.changes.length ? (zh ? '使用中，已修改' : 'In use, modified') : zh ? '使用中' : 'In use'}</span>}
+                    {current && (
+                      <span className={drifted ? 'xs-tag' : 'xs-tag xs-tag--plain'}>{drifted ? (zh ? '使用中，已修改' : 'In use, modified') : zh ? '使用中' : 'In use'}</span>
+                    )}
                   </span>
                   <PresetCells preset={preset} />
-                  <span className="xs-preset-item-meta">{zh ? `启用 ${status.enabledCount} 个模组` : `${status.enabledCount} mods enabled`}</span>
+                  <span className="xs-preset-item-meta">{zh ? `启用 ${status.enabledCount} 个模组` : `${counted(status.enabledCount, 'mod')} enabled`}</span>
                 </button>
               );
             })}
 
             {naming ? (
               <div className="xs-preset-new">
-                <SaveForm autoFocus onDone={() => setNaming(false)} onSaved={setSelectedName} submitLabel={zh ? '保存' : 'Save'} />
+                <SaveForm autoFocus onDone={() => setNaming(false)} onSaved={added} submitLabel={zh ? '保存' : 'Save'} />
                 <span className="xs-muted xs-small">
                   {zh ? `将按当前的模组开关保存（已启用 ${enabledNow} 个）。` : `Saves the current switches (${enabledNow} enabled).`}
                 </span>
               </div>
             ) : (
-              <button type="button" className="xs-btn xs-preset-add xs-preset-add--row" disabled={!mods.canSavePreset} onClick={() => setNaming(true)}>
-                <span aria-hidden="true">＋</span>
+              <button ref={adder} type="button" className="xs-btn xs-preset-add xs-preset-add--row" disabled={!mods.canSavePreset} onClick={() => setNaming(true)}>
+                <Mark name="plus" />
                 {zh ? '将当前开关保存为新方案' : 'Save the current switches as new'}
               </button>
             )}
@@ -476,7 +539,7 @@ export function PresetsView() {
                     <h2>{selected.name}</h2>
                     <span className="xs-muted xs-small">
                       {[
-                        zh ? `启用 ${detail.enabledCount} 个模组` : `${detail.enabledCount} mods enabled`,
+                        zh ? `启用 ${detail.enabledCount} 个模组` : `${counted(detail.enabledCount, 'mod')} enabled`,
                         selected.updatedAt ? (zh ? `更新于 ${day(selected.updatedAt, true)}` : `updated ${day(selected.updatedAt, false)}`) : '',
                       ]
                         .filter(Boolean)
@@ -484,23 +547,64 @@ export function PresetsView() {
                     </span>
                   </div>
                 )}
+                {!renaming && (
+                  <div className="xs-preset-tools">
+                    <button
+                      ref={renamer}
+                      type="button"
+                      className="xs-btn xs-btn--quiet xs-btn--sm"
+                      onClick={() => {
+                        setNextName(selected.name);
+                        setRenaming(true);
+                      }}
+                    >
+                      {zh ? '重命名' : 'Rename'}
+                    </button>
+                    {!modified && (detail.changes.length > 0 || detail.extra.length > 0) && (
+                      <ConfirmButton
+                        key={`overwrite-${selected.name}`}
+                        className="xs-btn xs-btn--quiet xs-btn--sm"
+                        label={zh ? '用当前开关覆盖' : 'Overwrite with the current switches'}
+                        confirmLabel={zh ? `再次点击，用当前开关覆盖“${selected.name}”` : `Click again to overwrite “${selected.name}”`}
+                        disabled={cannotSave}
+                        onConfirm={() => mods.updatePreset(selected.name)}
+                      />
+                    )}
+                    <ConfirmButton
+                      key={`delete-${selected.name}`}
+                      className="xs-btn xs-btn--quiet xs-btn--sm"
+                      label={zh ? '删除方案' : 'Delete preset'}
+                      confirmLabel={zh ? `再次点击，删除“${selected.name}”` : `Click again to delete “${selected.name}”`}
+                      disabled={busy}
+                      onConfirm={() => mods.deletePreset(selected.name)}
+                    />
+                  </div>
+                )}
                 {modified ? (
                   <div className="xs-preset-sheet-actions">
-                    <button type="button" className="xs-btn xs-btn--outline" disabled={busy || !mods.ready} onClick={() => void mods.applyPreset(selected)}>
-                      {zh ? '撤销修改' : 'Discard changes'}
+                    <button type="button" className="xs-btn xs-btn--outline" aria-disabled={hold || undefined} onClick={() => !hold && void mods.applyPreset(selected)}>
+                      {zh ? '撤销修改' : 'Discard'}
                     </button>
-                    <button type="button" className="xs-btn xs-btn--primary" disabled={busy || !mods.canSavePreset} onClick={() => mods.updatePreset(selected.name)}>
-                      {zh ? '保存修改' : 'Save changes'}
+                    <button type="button" className="xs-btn xs-btn--primary" aria-disabled={cannotSave || undefined} onClick={() => !cannotSave && mods.updatePreset(selected.name)}>
+                      {zh ? '保存修改' : 'Save'}
                     </button>
                   </div>
                 ) : isCurrent ? (
                   <span className="xs-preset-sheet-state">{zh ? '正在使用' : 'In use'}</span>
                 ) : (
-                  <button type="button" className="xs-btn xs-btn--primary xs-preset-sheet-go" disabled={busy || !mods.ready} onClick={() => void mods.applyPreset(selected)}>
+                  <button type="button" className="xs-btn xs-btn--primary xs-preset-sheet-go" aria-disabled={hold || undefined} onClick={() => !hold && void mods.applyPreset(selected)}>
                     {zh ? '应用此方案' : 'Apply this preset'}
                   </button>
                 )}
               </header>
+
+              {(running || launch.busy) && (
+                <p className="xs-muted xs-small">
+                  {running
+                    ? zh ? '游戏正在运行，退出游戏后才能应用方案。' : 'The game is running. Quit it to apply a preset.'
+                    : zh ? '正在启动游戏，暂时不能应用方案。' : 'The game is starting. Presets are on hold.'}
+                </p>
+              )}
 
               {hasNotes && (
                 <section className="xs-preset-will">
@@ -532,36 +636,28 @@ export function PresetsView() {
                     <p>
                       {zh
                         ? `方案中有 ${detail.missingKeys.length} 个模组当前未安装${missingNames.length ? `（${someNames(missingNames, true, 4)}）` : ''}，应用时会跳过。`
-                        : `${detail.missingKeys.length} mods in this preset are not installed${missingNames.length ? ` (${someNames(missingNames, false, 4)})` : ''} and will be skipped.`}
+                        : `${counted(detail.missingKeys.length, 'mod in this preset is', 'mods in this preset are')} not installed${missingNames.length ? ` (${someNames(missingNames, false, 4)})` : ''} and will be skipped.`}
                     </p>
                   )}
                   {detail.extra.length > 0 && (
                     <p>
                       {zh
                         ? `${someNames(extraNames, true, 4)}是在方案保存之后安装的，不在方案内，应用时保持当前状态。`
-                        : `${someNames(extraNames, false, 4)} was installed after this preset was saved and keeps its current state when applying.`}
+                        : `${someNames(extraNames, false, 4)} ${extraNames.length > 1 ? 'were' : 'was'} installed after this preset was saved and ${extraNames.length > 1 ? 'keep their' : 'keeps its'} current state when applying.`}
                     </p>
                   )}
                 </section>
               )}
 
-              <section className="xs-preset-groups">
-                <header className="xs-preset-groups-head">
-                  <h3>{zh ? '方案内容' : 'In this preset'}</h3>
-                  <p className="xs-muted xs-small">
-                    {zh
-                      ? '实心方格表示已启用。如需调整，请先应用此方案，在模组页更改开关后保存修改。'
-                      : 'Solid squares are enabled. To change a preset, apply it, adjust the switches on the Mods page, then save the changes.'}
-                  </p>
-                </header>
+              <section className="xs-preset-groups" aria-label={zh ? '方案内容' : 'In this preset'}>
                 {groups.map((group) => (
-                  <div key={group.id} className="xs-preset-group">
-                    <h4>
+                  <div key={group.id} className="xs-preset-group" data-wide={group.id === 'community' || undefined}>
+                    <h3>
                       {group.label}
                       <span>
                         {group.items.filter((item) => presetModState(selected, item.key) === 'on').length} / {group.items.length}
                       </span>
-                    </h4>
+                    </h3>
                     <ul className="xs-preset-grid">
                       {group.items.map((item) => {
                         const state = presetModState(selected, item.key);
@@ -579,39 +675,18 @@ export function PresetsView() {
                 ))}
               </section>
 
-              <footer className="xs-preset-tools">
-                {!renaming && (
-                  <button
-                    type="button"
-                    className="xs-btn xs-btn--outline xs-btn--sm"
-                    onClick={() => {
-                      setNextName(selected.name);
-                      setRenaming(true);
-                    }}
-                  >
-                    {zh ? '重命名' : 'Rename'}
-                  </button>
-                )}
-                {!modified && (detail.changes.length > 0 || detail.extra.length > 0) && (
-                  <ConfirmButton
-                    label={zh ? '用当前开关覆盖' : 'Overwrite with the current switches'}
-                    confirmLabel={zh ? `再次点击，用当前开关覆盖“${selected.name}”` : `Click again to overwrite “${selected.name}”`}
-                    disabled={busy || !mods.canSavePreset}
-                    onConfirm={() => mods.updatePreset(selected.name)}
-                  />
-                )}
-                <span className="xs-preset-tools-gap" />
-                <ConfirmButton
-                  label={zh ? '删除方案' : 'Delete preset'}
-                  confirmLabel={zh ? `再次点击，删除“${selected.name}”` : `Click again to delete “${selected.name}”`}
-                  disabled={busy}
-                  onConfirm={() => mods.deletePreset(selected.name)}
-                />
-              </footer>
+              <p className="xs-muted xs-small xs-preset-how">
+                {zh
+                  ? '实心方格表示已启用。如需调整，请先应用此方案，在模组页更改开关后保存修改。'
+                  : 'Solid squares are enabled. To change a preset, apply it, adjust the switches on the Mods page, then save the changes.'}
+              </p>
             </section>
           )}
         </div>
       )}
+
+      {/* 应用到哪里了，大标题和启动栏都写着，这里只说结果。 */}
+      <Foot quiet={Boolean(mods.applying)} />
     </div>
   );
 }

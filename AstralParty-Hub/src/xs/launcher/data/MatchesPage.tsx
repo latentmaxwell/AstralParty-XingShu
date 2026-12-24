@@ -1,132 +1,302 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { characterName, gameCatalog, matchDate } from '../../../shared/gameLibrary';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { accountKey, characterName, gameCatalog } from '../../../shared/gameLibrary';
 import type { PlayedMatch } from '../../../shared/gameLibrary';
 import { matchModeName } from '../../../shared/matchRating';
-import { matchHistorySummary, matchResult, matchReviewKey, replayLookupId, reviewedMatches } from '../../../shared/matchResults';
+import { matchHistorySummary, matchResult, matchReviewKey, reviewedMatches } from '../../../shared/matchResults';
 import { isTauriRuntime } from '../../../shared/runtime';
-import { useGameLibrary } from '../../../pages/player/LibraryUI';
+import { matchReplayPath } from '../../../pages/player/replay/replayLink';
+import type { OpenMatch } from '../CareerBlock';
 import { Choice } from '../controls';
+import { counted } from '../counted';
+import { Mark } from '../Glyph';
 import { useLaunch } from '../launchController';
 import { usePluginGate } from '../launchNotes';
-import { AccountBar, accountSentence } from './AccountBar';
+import { rowKeys } from '../ModRows';
+import { useCameBack } from '../trail';
+import { AccountBar } from './AccountBar';
+import { LibraryGate } from './LibraryGate';
 import { MatchDialog } from './MatchDialog';
-import { ResultTile, resultWords } from './matchWords';
+import { clockWords, dayWords, ResultTile, resultWords, type MatchOutcome } from './matchWords';
+import { Pager, useListTop } from './Pager';
 import { RecordSide } from './RecordSide';
 import { ReplayCode } from './ReplayCode';
+import { useLibrary } from './useLibrary';
 import './data.css';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 30;
+/** 本机和云端合起来，一个账号最多给这么多局，再早的不在里面。 */
+const MOST = 1000;
+
+type Filter = 'all' | 'win' | 'loss';
+/** 清单现在怎么筛的、翻到哪一页。跟着账号走，换了账号从头看。 */
+interface View {
+  owner: string;
+  filter: Filter;
+  mode: string;
+  hero: string;
+  page: number;
+}
+const FRESH = { filter: 'all', mode: 'all', hero: 'all', page: 0 } as const;
+
+/** 窗口宽到主栏能并排放下两列对局（最大化以后多半够）。和 data.css 里一行最少要的宽度对得上。 */
+const WIDE = window.matchMedia('(min-width: 1500px)');
+const onWide = (changed: () => void) => {
+  WIDE.addEventListener('change', changed);
+  return () => WIDE.removeEventListener('change', changed);
+};
+
+/** 按天分开，先后照旧。 */
+function byDay(matches: PlayedMatch[], zh: boolean): Map<string, PlayedMatch[]> {
+  const days = new Map<string, PlayedMatch[]>();
+  for (const match of matches) {
+    const day = dayWords(match.time, zh);
+    const list = days.get(day);
+    if (list) list.push(match);
+    else days.set(day, [match]);
+  }
+  return days;
+}
+
+/** 离开时看到哪里、核对过哪几局。看完回放返回时接着看，只在这次打开期间记着。 */
+let left: { view: View; reviews: Map<string, string> } | null = null;
+
+/** 一局一行：整行点开看详情，行尾单独一个按钮直接去回放。 */
+function Game({
+  match,
+  matchKey,
+  stop,
+  onStop,
+  result,
+  unsure,
+  replay,
+  onOpen,
+  zh,
+}: {
+  match: PlayedMatch;
+  matchKey: string;
+  /** 整张清单只占一个 Tab 位，现在轮到这一行；它的“回放”跟在后面。 */
+  stop: boolean;
+  onStop: (key: string) => void;
+  result: MatchOutcome;
+  /** 点开核对过，结算和记录对不上。 */
+  unsure: boolean;
+  replay?: string | null;
+  onOpen: (match: PlayedMatch) => void;
+  zh: boolean;
+}) {
+  const name = characterName(match.heroId);
+  return (
+    <li className="xs-game" onFocus={() => onStop(matchKey)}>
+      <button type="button" data-match={matchKey} data-mod={matchKey} tabIndex={stop ? 0 : -1} onClick={() => onOpen(match)}>
+        <ResultTile result={result} zh={zh} />
+        <strong>{name}</strong>
+        <span>
+          {matchModeName(match.mapId, gameCatalog.modes)}
+          {zh ? '，' : ', '}
+          {unsure ? (zh ? '结果待核实' : 'result unverified') : resultWords(result, zh)}
+        </span>
+        <time>{clockWords(match.time)}</time>
+      </button>
+      {replay && (
+        <Link to={replay} tabIndex={stop ? 0 : -1} aria-label={zh ? `查看${name}这一局的回放` : `Open the replay of this ${name} match`}>
+          {zh ? '回放' : 'Replay'}
+          <Mark name="go" />
+        </Link>
+      )}
+    </li>
+  );
+}
 
 /**
- * 对战记录：第一句话说存了多少局、赢了多少；左边一局一行，点开看每个人的数据；
- * 右边是胜率、最近走势、常用角色。
+ * 对战记录：第一句话说存了多少局、赢了多少；左边按天分段，一局一行，点开比四个人的数据，行尾能直接看回放；
+ * 右边是胜率、最近走势、常用角色，点角色或模式就筛左边。
  */
 export function MatchesPage() {
   const { zh } = useLaunch();
   const blocker = usePluginGate();
   const desktop = isTauriRuntime();
-  const state = useGameLibrary();
-  const account = state.account ?? null;
-  const [filter, setFilter] = useState<'all' | 'win' | 'loss'>('all');
-  const [mode, setMode] = useState('all');
-  const [page, setPage] = useState(0);
-  const [selection, setSelection] = useState<string | null>(null);
-  const [reviews, setReviews] = useState(() => new Map<string, string>());
+  /** 打开着哪一局。whole：它不在筛出来的里面（从右边的方块点开的），上一局、下一局就按全部对局走。 */
+  const [selection, setSelection] = useState<{ key: string; whole: boolean } | null>(null);
+  // 换了账号详情会关掉，所以开着的时候先不替玩家换。
+  const library = useLibrary(Boolean(selection));
+  const { phase, key: owner, sessions } = library;
+  const account = library.account ?? null;
+  const platform = account?.platform;
+  const uid = account?.snapshot.playerId;
 
+  const cameBack = useCameBack();
+  const [view, setView] = useState<View>(() => (cameBack && left?.view) || { ...FRESH, owner: '' });
+  const [reviews, setReviews] = useState(() => (cameBack && left?.reviews) || new Map<string, string>());
+  // 刚返回时账号还没读到，先不动记着的那份；读到了不是同一个账号，才从头看。
+  const here = view.owner === owner ? view : { ...FRESH, owner };
+  const change = (part: Partial<View>) => setView({ ...here, page: 0, ...part });
   useEffect(() => {
-    setSelection(null);
-    setPage(0);
-    setReviews(new Map());
-  }, [state.key, account?.platform, account?.snapshot.playerId]);
+    if (account) left = { view: here, reviews };
+  });
 
-  const records = account?.snapshot.matches;
-  const onReview = useCallback(
-    (issue?: string) => {
-      if (!selection) return;
-      setReviews((previous) => {
-        if (previous.get(selection) === issue) return previous;
-        const next = new Map(previous);
-        if (issue) next.set(selection, issue);
-        else next.delete(selection);
-        return next;
-      });
-    },
-    [selection],
-  );
+  /** 关掉详情以后，焦点该落在哪一局上。空着就回到点开它的地方，对话框自己会管。 */
+  const movedTo = useRef<string | null>(null);
+  useEffect(() => setSelection(null), [owner]);
+
+  const saved = account?.snapshot.matches;
+  const records = useMemo(() => saved && [...saved].sort((a, b) => b.time - a.time), [saved]);
   // 同步会换掉每一行的对象。只有同一个账号、同一局、同一个名次时才沿用之前的核对结果。
-  const selectionKey = useCallback(
-    (match: PlayedMatch) => matchReviewKey(account?.platform, account?.snapshot.playerId, match),
-    [account?.platform, account?.snapshot.playerId],
-  );
+  const matchKey = useCallback((match: PlayedMatch) => matchReviewKey(platform, uid, match), [platform, uid]);
+  const onReview = useCallback((match: string, issue?: string) => {
+    setReviews((previous) => {
+      if (previous.get(match) === issue) return previous;
+      const next = new Map(previous);
+      if (issue) next.set(match, issue);
+      else next.delete(match);
+      return next;
+    });
+  }, []);
+
+  // 从主页的“最近一局”过来：换到那个账号，打开那一局。只做一次，返回到这一页时不再弹出来。
+  const { state: arrival } = useLocation();
+  const wanted = useRef(cameBack ? undefined : (arrival as { xsMatch?: OpenMatch } | null)?.xsMatch);
+  useEffect(() => {
+    const want = wanted.current;
+    const wantedAccount = want && library.accounts.find((entry) => String(entry.snapshot.playerId) === want.uid);
+    if (!want || !wantedAccount) return;
+    if (accountKey(wantedAccount) !== owner) {
+      library.select(accountKey(wantedAccount));
+      return;
+    }
+    // 已经换到那个账号了，找没找到那一局都放下。一直记着的话，再换到别的账号，马上又会被换回来。
+    wanted.current = undefined;
+    const match = records?.find((entry) => entry.time === want.time && entry.heroId === want.heroId);
+    if (!match) return;
+    movedTo.current = matchKey(match);
+    setSelection({ key: matchKey(match), whole: false });
+  }, [records, matchKey, library, owner]);
+
   const issues = useMemo(() => {
     const result = new Map<PlayedMatch, string>();
     if (reviews.size) {
       for (const row of records ?? []) {
-        const issue = reviews.get(selectionKey(row));
+        const issue = reviews.get(matchKey(row));
         if (issue) result.set(row, issue);
       }
     }
     return result;
-  }, [records, selectionKey, reviews]);
-  const reviewed = useMemo(() => reviewedMatches(records || [], issues), [records, issues]);
-  const selected = selection ? records?.find((match) => selectionKey(match) === selection) : undefined;
-  const visible = (records || []).filter(
+  }, [records, matchKey, reviews]);
+  const reviewed = useMemo(() => reviewedMatches(records ?? [], issues), [records, issues]);
+  const summary = useMemo(() => matchHistorySummary(reviewed, gameCatalog.modes), [reviewed]);
+
+  // 结果对不上或看不出输赢的那几局，胜局、负局两边都不算。
+  const resultOf = (match: PlayedMatch) => matchResult(issues.has(match) ? 0 : match.rank, match.mapId, gameCatalog.modes);
+  const visible = (records ?? []).filter(
     (match) =>
-      // 结果对不上或看不出输赢的那几局，两边都不算。
-      (filter === 'all' || (!issues.has(match) && matchResult(match.rank, match.mapId, gameCatalog.modes).outcome === filter)) &&
-      (mode === 'all' || String(match.mapId) === mode),
+      (here.filter === 'all' || resultOf(match).outcome === here.filter) &&
+      (here.mode === 'all' || String(match.mapId) === here.mode) &&
+      (here.hero === 'all' || String(match.heroId) === here.hero),
   );
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
-  const safePage = Math.min(page, pages - 1);
-  const summary = matchHistorySummary(reviewed, gameCatalog.modes);
+  const page = Math.min(here.page, pages - 1);
+  const rows = visible.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  // 一页三十局，逐行按 Tab 太远。和模组清单一样只占一个 Tab 位，进去以后用方向键走；认行靠 data-mod。
+  const box = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState('');
+  const stop = rows.find((match) => matchKey(match) === at) ?? rows[0];
+  const tallyWords = (matches: PlayedMatch[] = []) => {
+    const outcomes = matches.map((match) => resultOf(match).outcome);
+    // 只看胜局、负局时，或者没有一局分出胜负时，赢了几局不用说。
+    if (here.filter !== 'all' || outcomes.every((outcome) => outcome === 'unknown')) return zh ? `${matches.length} 局` : counted(matches.length, 'match', 'matches');
+    const wins = outcomes.filter((outcome) => outcome === 'win').length.toLocaleString();
+    return zh ? `${matches.length} 局，胜 ${wins} 局` : `${matches.length} played, ${wins} won`;
+  };
+  // 每一天按整天算，不只算这一页上的。
+  const wholeDays = byDay(visible, zh);
+  // 排成两列时，先读完左边一列再读右边；只有几局就还是一列。
+  const wide = useSyncExternalStore(onWide, () => WIDE.matches);
+  const half = wide && rows.length > 6 ? Math.ceil(rows.length / 2) : rows.length;
+  const columns = [rows.slice(0, half), rows.slice(half)].map((part) => [...byDay(part, zh)]);
+  const lastOnLeft = columns[0][columns[0].length - 1]?.[0];
+  const list = useListTop<HTMLElement>([here.filter, here.mode, here.hero, page].join());
+
+  const selected = selection ? records?.find((match) => matchKey(match) === selection.key) : undefined;
+  // 按时间找前后两局，不按它排在第几个：核对出结果对不上以后，它会从“胜局”里消失。
+  const line = (selection?.whole ? records : visible) ?? [];
+  const older = selected && line.find((match) => match.time < selected.time);
+  const newer = selected && line.filter((match) => match.time > selected.time).pop();
+  const open = (match: PlayedMatch) => {
+    const key = matchKey(match);
+    setSelection({ key, whole: !visible.some((row) => matchKey(row) === key) });
+  };
+  // 在详情里换局时，清单跟着翻到那一页；关掉以后，焦点落在最后看的那一局上。
+  const move = (match: PlayedMatch) => {
+    movedTo.current = matchKey(match);
+    setSelection({ key: matchKey(match), whole: Boolean(selection?.whole) });
+    const index = visible.indexOf(match);
+    if (index >= 0) setView({ ...here, page: Math.floor(index / PAGE_SIZE) });
+  };
+  useEffect(() => {
+    if (selection) return;
+    const row = movedTo.current && list.current?.querySelector<HTMLElement>(`[data-match="${CSS.escape(movedTo.current)}"]`);
+    movedTo.current = null;
+    if (row) row.focus();
+  }, [selection, list]);
+
   const modeIds = [...new Set(records?.map((match) => match.mapId))];
+  const heroIds = [...new Set(records?.map((match) => match.heroId))];
+  const filtered = here.filter !== 'all' || here.mode !== 'all' || here.hero !== 'all';
+  const count = (records?.length ?? 0).toLocaleString();
+  const wins = summary.decidedMatches ? (zh ? `，赢了 ${summary.wins.toLocaleString()} 局` : `, ${summary.wins.toLocaleString()} won`) : '';
+  const filled = Boolean(records?.length);
 
   const headline = !desktop
     ? zh ? '对战记录要在电脑上的星枢里看。' : 'Match history is shown in the desktop app.'
-    : !records
-      ? zh ? '还没读到对战记录，先同步一次。' : 'No match history yet. Sync once first.'
-      : records.length === 0
-        ? zh ? '这个账号还没有对战记录。' : 'This account has no matches yet.'
-        : zh
-          ? `已保存 ${records.length} 局，赢了 ${summary.wins} 局。`
-          : `${records.length} matches saved, ${summary.wins} won.`;
+    : phase === 'reading'
+      ? zh ? '正在读取对战记录…' : 'Reading your match history…'
+      : phase === 'failed'
+        ? zh ? '未能读取对战记录。' : 'Your match history could not be read.'
+        : phase === 'pick'
+          ? zh ? '请选择要查看的账号。' : 'Which account do you want to see?'
+          : phase !== 'ready'
+            ? zh ? '还没有同步过对战记录。' : 'No match history has been synced yet.'
+            : !records
+              ? zh ? '还没有读到这个账号的对战记录。' : 'This account’s matches have not been read yet.'
+              : records.length === 0
+                ? zh ? '这个账号还没有对战记录。' : 'This account has no matches yet.'
+                : records.length >= MOST
+                  ? zh ? `最近 ${count} 局${wins}。` : `Last ${count} matches${wins}.`
+                  : zh ? `已保存 ${count} 局${wins}。` : `${counted(records.length, 'match', 'matches')} saved${wins}.`;
 
   return (
-    <div className="xs-page">
-      <div className="xs-page-main">
-        <header className="xs-look-head">
+    <div className="xs-page xs-page--pick">
+      <div className="xs-page-main xs-data-main">
+        <header className="xs-look-head" data-wait={phase === 'reading' || undefined}>
           <h1 className="xs-h-page">{headline}</h1>
-          {desktop && <p className="xs-muted">{accountSentence(state, zh, blocker)}</p>}
-          {desktop && <AccountBar state={state} zh={zh} issue={blocker} />}
+          {desktop && phase !== 'reading' && <LibraryGate library={library} zh={zh} issue={blocker} />}
+          {phase === 'ready' && <AccountBar state={library} zh={zh} issue={blocker} main={!records} />}
         </header>
 
-        {records && records.length > 0 && (
-          <section className="xs-data-list" aria-label={zh ? '对局列表' : 'Matches'}>
+        {phase === 'ready' && !filled && (
+          <p className="xs-look-empty xs-muted">
+            {records
+              ? zh ? '完成一局对战后再来查看。' : 'Come back after you finish a match.'
+              : zh ? '同步一次游戏数据，即可查看这个账号的对战记录。' : 'Sync once to see this account’s matches.'}
+          </p>
+        )}
+
+        {filled && (
+          <section className="xs-data-list xs-games" aria-label={zh ? '对局列表' : 'Matches'} ref={list}>
             <div className="xs-data-filters">
-              <Choice
+              <Choice<Filter>
                 label={zh ? '显示范围' : 'Show'}
-                value={filter}
+                value={here.filter}
                 options={[
                   ['all', zh ? '全部' : 'All'],
-                  ['win', zh ? '只看胜局' : 'Wins only'],
-                  ['loss', zh ? '只看负局' : 'Losses only'],
+                  ['win', zh ? '胜局' : 'Wins'],
+                  ['loss', zh ? '负局' : 'Losses'],
                 ]}
-                onChange={(next) => {
-                  setFilter(next);
-                  setPage(0);
-                }}
+                onChange={(filter) => change({ filter })}
               />
-              {modeIds.length > 1 && (
-                <select
-                  className="xs-select"
-                  aria-label={zh ? '模式' : 'Mode'}
-                  value={mode}
-                  onChange={(event) => {
-                    setMode(event.target.value);
-                    setPage(0);
-                  }}
-                >
-                  <option value="all">{zh ? '所有模式' : 'All modes'}</option>
+              {(modeIds.length > 1 || here.mode !== 'all') && (
+                <select className="xs-select" aria-label={zh ? '模式' : 'Mode'} value={here.mode} onChange={(event) => change({ mode: event.target.value })}>
+                  <option value="all">{zh ? '所有模式' : 'Mode'}</option>
                   {modeIds.map((id) => (
                     <option key={id} value={id}>
                       {matchModeName(id, gameCatalog.modes)}
@@ -134,74 +304,89 @@ export function MatchesPage() {
                   ))}
                 </select>
               )}
-              <span className="xs-muted xs-small">{zh ? `${visible.length} 局` : `${visible.length} matches`}</span>
+              {(heroIds.length > 1 || here.hero !== 'all') && (
+                <select className="xs-select" aria-label={zh ? '角色' : 'Character'} value={here.hero} onChange={(event) => change({ hero: event.target.value })}>
+                  <option value="all">{zh ? '所有角色' : 'Character'}</option>
+                  {heroIds.map((id) => (
+                    <option key={id} value={id}>
+                      {characterName(id)}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {/* 没有筛选时，一共多少局上面的大标题已经说了。 */}
+              <span className="xs-muted xs-small" role="status">
+                {filtered && tallyWords(visible)}
+              </span>
             </div>
 
-            <ul className="xs-rows">
-              {visible.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE).map((match) => {
-                const doubtful = issues.has(match);
-                const result = matchResult(doubtful ? 0 : match.rank, match.mapId, gameCatalog.modes);
-                return (
-                  <li key={`${match.time}:${match.heroId}:${match.mapId}:${match.replayId}`}>
-                    <button type="button" className="xs-row xs-match-row" onClick={() => setSelection(selectionKey(match))}>
-                      <ResultTile result={result} />
-                      <span className="xs-row-main">
-                        <span className="xs-row-title">{characterName(match.heroId)}</span>
-                        <span className="xs-row-note">
-                          {matchModeName(match.mapId, gameCatalog.modes)} ·{' '}
-                          {doubtful ? (zh ? '结果待核实' : 'Result unverified') : resultWords(result, zh)}
-                          {match.detailAvailable ? (zh ? ' · 详情已保存' : ' · details saved') : ''}
-                        </span>
-                      </span>
-                      <span className="xs-match-when xs-muted xs-small">
-                        <time>{matchDate(match.time)}</time>
-                        {replayLookupId(match.replayId) && <span>{zh ? '有回放' : 'Replay'}</span>}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="xs-days" data-wide={wide || undefined} ref={box} onKeyDown={rowKeys(box, setAt)}>
+              {columns.map((days, column) => (
+                <div key={column}>
+                  {days.map(([day, matches]) => (
+                    <section className="xs-data-group" key={day}>
+                      <h2>
+                        {day}
+                        <span>{column && day === lastOnLeft ? (zh ? '接左栏' : 'continued') : tallyWords(wholeDays.get(day))}</span>
+                      </h2>
+                      <ul>
+                        {matches.map((match) => (
+                          <Game
+                            key={matchKey(match)}
+                            match={match}
+                            matchKey={matchKey(match)}
+                            stop={match === stop}
+                            onStop={setAt}
+                            result={resultOf(match)}
+                            unsure={issues.has(match)}
+                            replay={platform && matchReplayPath(platform, match.replayId)}
+                            onOpen={open}
+                            zh={zh}
+                          />
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
+                </div>
+              ))}
+            </div>
 
-            {!visible.length && <p className="xs-look-empty xs-muted">{zh ? '没有符合条件的对局。' : 'No matches fit this filter.'}</p>}
-
-            {pages > 1 && (
-              <div className="xs-data-pager">
-                <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={!safePage} onClick={() => setPage(safePage - 1)}>
-                  {zh ? '上一页' : 'Previous'}
+            {!visible.length && (
+              <p className="xs-look-empty xs-muted">
+                {zh ? '没有符合条件的对局。' : 'No matches fit this filter.'}
+                <button type="button" className="xs-link xs-games-clear" onClick={() => change(FRESH)}>
+                  {zh ? '显示全部对局' : 'Show every match'}
                 </button>
-                <span className="xs-muted xs-small">
-                  {safePage + 1} / {pages}
-                </span>
-                <button
-                  type="button"
-                  className="xs-btn xs-btn--outline xs-btn--sm"
-                  disabled={safePage + 1 >= pages}
-                  onClick={() => setPage(safePage + 1)}
-                >
-                  {zh ? '下一页' : 'Next'}
-                </button>
-              </div>
+              </p>
             )}
 
-            <p className="xs-muted xs-small">
-              {zh
-                ? 'PVE 按是否通关计算胜负，个人 PVP 获得第一名才算胜利。组队竞技、新手、练习和单人对战不计入胜率和平均名次。'
-                : 'PvE counts clears; solo PvP counts first place as a win. Team, tutorial, practice and solo modes are left out of the win rate.'}
-            </p>
+            <Pager page={page} pages={pages} onTurn={(next) => change({ page: next })} zh={zh} />
           </section>
         )}
 
-        {desktop && <ReplayCode state={state} zh={zh} issue={blocker} />}
+        {desktop && (phase === 'ready' || sessions.some((session) => session.connectionState === 'CONNECTED')) && <ReplayCode state={library} zh={zh} issue={blocker} />}
       </div>
 
-      {desktop && records && records.length > 0 && <RecordSide records={reviewed} zh={zh} />}
+      {filled && (
+        <RecordSide
+          records={reviewed}
+          hero={here.hero}
+          mode={here.mode}
+          onHero={(hero) => change({ hero })}
+          onMode={(mode) => change({ mode })}
+          onOpen={open}
+          zh={zh}
+        />
+      )}
 
       {selected && account && (
         <MatchDialog
-          key={selection}
           record={selected}
-          state={state}
+          matchKey={matchKey(selected)}
+          older={older}
+          newer={newer}
+          onMove={move}
+          state={library}
           account={account}
           zh={zh}
           pluginIssue={blocker}

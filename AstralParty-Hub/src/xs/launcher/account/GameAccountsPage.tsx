@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { Link, useSearchParams } from 'react-router-dom';
 import { RichGameName } from '../../../components/common/RichGameName';
@@ -8,15 +8,28 @@ import type { GameAccountRole } from '../../../types/gameAccount';
 import { SettingRow, SwitchRow } from '../controls';
 import { useLaunch } from '../launchController';
 import { usePluginGate } from '../launchNotes';
+import { modalLayer, useModalKeys } from '../modal';
 import { platformText } from '../tools/spectator/words';
-import { useCloudLogin, type CloudLogin } from './useCloudLogin';
-import { readGamePath, saveGamePath, useLocalRoles, type RunningGame } from './useLocalRoles';
-import { ConfirmButton } from './parts';
+import { channelText, useCloudLogin, type CloudLogin } from './useCloudLogin';
+import { readGamePath, saveGamePath, useLocalRoles } from './useLocalRoles';
+import { BlankRows, ConfirmButton, Field, InlineForm, ItemRow, NoteLine, TaskButton, initialOf, useReturnFocus } from './parts';
 import './account.css';
 
 const PC_PLATFORMS = ['STEAM_CN', 'STEAM_GLOBAL', 'TAPTAP', 'BILIBILI', 'WEGAME'] as const;
 
 const roleText = (role: GameAccountRole, zh: boolean) => (role === 'MAIN' ? (zh ? '主账号' : 'main account') : zh ? '小号' : 'alt');
+
+/** 刚才点的是哪一处，结果就写在哪一处。 */
+type Spot = 'head' | 'rows' | 'qq';
+
+/** 正在忙的是刚才点的哪个按钮：只有它换成“正在……”，别处发起的忙，按钮只是不能点。 */
+function useAsked(busy: boolean): [asked: string, ask: (what: string) => void] {
+  const [asked, ask] = useState('');
+  useEffect(() => {
+    if (!busy) ask('');
+  }, [busy, asked]);
+  return [busy ? asked : '', ask];
+}
 
 function seenText(iso: string | null, zh: boolean): string {
   if (!iso) return '';
@@ -27,78 +40,80 @@ function seenText(iso: string | null, zh: boolean): string {
 }
 
 /** 扫码登录的弹框：二维码、在浏览器里打开、先收起来。 */
-function QrDialog({ cloud, zh }: { cloud: CloudLogin; zh: boolean }) {
+function QrDialog({ cloud, onCancel, zh }: { cloud: CloudLogin; onCancel: () => void; zh: boolean }) {
   const closeButton = useRef<HTMLButtonElement>(null);
   const [openFailed, setOpenFailed] = useState(false);
-  const { closeLogin, grant, stage } = cloud;
+  const [asked, setAsked] = useAsked(cloud.busy);
+  const { grant, stage } = cloud;
 
-  useEffect(() => {
-    closeButton.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeLogin();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [closeLogin]);
+  useEffect(() => closeButton.current?.focus(), []);
+
+  useModalKeys(true, (event) => {
+    if (event.key === 'Escape') onCancel();
+  });
 
   const scanning = !!grant && stage === 'pending';
 
   return (
     <div
       className="xs-dialog-backdrop xs-dialog-backdrop--top"
+      ref={modalLayer}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) closeLogin();
+        if (event.target === event.currentTarget) onCancel();
       }}
     >
-      <div className="xs-card xs-dialog xs-dialog--narrow xs-acct-qr" role="dialog" aria-modal="true" aria-labelledby="xs-acct-qr-title">
+      <div className="xs-card xs-dialog xs-dialog--narrow xs-acct-dialog" role="dialog" aria-modal="true" aria-labelledby="xs-acct-qr-title">
         <div className="xs-dialog-text">
           <h2 className="xs-h-page" id="xs-acct-qr-title">
             {scanning ? (zh ? '用手机扫这个码登录。' : 'Scan this code with your phone.') : grant ? (zh ? '在打开的页面里完成登录。' : 'Finish signing in on the page that opened.') : zh ? '这次登录没有成功。' : 'This sign-in did not finish.'}
           </h2>
-          {scanning && grant && (
-            <>
-              <img className="xs-acct-qr-code" src={`data:image/png;base64,${grant.qrPng}`} width={220} height={220} alt={zh ? '登录二维码' : 'Sign-in QR code'} />
-              <p className="xs-muted">
-                {zh
-                  ? '不方便扫码时，也可以在浏览器中使用手机号、Steam、B 站、TapTap、WeGame、小米或 4399 登录。'
-                  : 'Or sign in from the browser with your phone number, Steam, Bilibili, TapTap, WeGame, Xiaomi or 4399.'}
-              </p>
-            </>
+          {scanning && (
+            <p className="xs-muted">
+              {zh
+                ? '不方便扫码时，也可以在浏览器中使用手机号、Steam、B 站、TapTap、WeGame、小米或 4399 登录。手机号和验证码仅用于本次登录，不会写入日志。'
+                : 'Or sign in from the browser with your phone number, Steam, Bilibili, TapTap, WeGame, Xiaomi or 4399. Your phone number and code are used only for this sign-in and are not logged.'}
+            </p>
           )}
           {!scanning && grant && <p className="xs-muted">{zh ? '登录成功后，这个对话框会自动关闭。' : 'This closes by itself once you are signed in.'}</p>}
           {!grant && cloud.notice && <p className="xs-muted">{cloud.notice.text}</p>}
-          {openFailed && (
-            <p className="xs-acct-notice" data-tone="error" role="alert">
-              {zh ? '浏览器未能打开，请直接使用手机扫码。' : 'The browser did not open. Scan the code with your phone instead.'}
-            </p>
-          )}
         </div>
+        {scanning && grant && <img className="xs-acct-qr-code" src={`data:image/png;base64,${grant.qrPng}`} width={232} height={232} alt={zh ? '登录二维码' : 'Sign-in QR code'} />}
         <div className="xs-dialog-foot">
-          <button type="button" className="xs-btn xs-btn--quiet" ref={closeButton} onClick={closeLogin}>
-            {zh ? '取消登录' : 'Cancel sign-in'}
+          {openFailed && <NoteLine note={{ text: zh ? '浏览器未能打开，请直接使用手机扫码。' : 'The browser did not open. Scan the code with your phone instead.', tone: 'error' }} />}
+          <button type="button" className="xs-btn xs-btn--quiet" ref={closeButton} onClick={onCancel}>
+            {grant ? (zh ? '取消登录' : 'Cancel sign-in') : zh ? '关闭' : 'Close'}
           </button>
-          {grant && (
-            <button type="button" className="xs-btn xs-btn--outline" onClick={cloud.hideDialog}>
-              {zh ? '暂时收起' : 'Hide for now'}
-            </button>
-          )}
-          {scanning && grant && (
-            <button
-              type="button"
-              className="xs-btn xs-btn--primary"
-              onClick={() => {
-                setOpenFailed(false);
-                void openUrl(grant.loginUrl).catch(() => setOpenFailed(true));
-              }}
-            >
-              {zh ? '在浏览器中登录' : 'Sign in from the browser'}
-            </button>
-          )}
-          {!grant && (
-            <button type="button" className="xs-btn xs-btn--primary" disabled={cloud.busy} onClick={() => void cloud.start()}>
-              {zh ? '重新获取二维码' : 'Get a new code'}
-            </button>
-          )}
+          <div className="xs-acct-dialog-side">
+            {grant && (
+              <button type="button" className="xs-btn xs-btn--outline" onClick={cloud.hideDialog}>
+                {zh ? '暂时收起' : 'Hide for now'}
+              </button>
+            )}
+            {scanning && grant && (
+              <button
+                type="button"
+                className="xs-btn xs-btn--primary"
+                onClick={() => {
+                  setOpenFailed(false);
+                  void openUrl(grant.loginUrl).catch(() => setOpenFailed(true));
+                }}
+              >
+                {zh ? '在浏览器中登录' : 'Use the browser'}
+              </button>
+            )}
+            {!grant && (
+              <TaskButton
+                look="xs-btn--primary"
+                words={zh ? ['重新获取二维码', '正在连接…'] : ['Get a new code', 'Connecting…']}
+                off={cloud.busy}
+                working={asked === 'scan'}
+                onClick={() => {
+                  setAsked('scan');
+                  void cloud.start();
+                }}
+              />
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -106,15 +121,23 @@ function QrDialog({ cloud, zh }: { cloud: CloudLogin; zh: boolean }) {
 }
 
 /** 把 QQ Bot 发来的登录链接贴进来，用本机的游戏给它授权。 */
-function QqPairing({ cloud, zh }: { cloud: CloudLogin; zh: boolean }) {
+function QqPairing({ cloud, problem, onAsk, zh }: { cloud: CloudLogin; problem: string; onAsk: () => void; zh: boolean }) {
   const [open, setOpen] = useState(false);
   const [link, setLink] = useState('');
+  const [empty, setEmpty] = useState(false);
   const [done, setDone] = useState('');
+  const [asked, setAsked] = useAsked(cloud.busy);
+  const opener = useReturnFocus(open);
   const { channels, selectedChannel } = cloud;
+  const wrong = empty ? (zh ? '请先粘贴 QQ Bot 发来的登录链接。' : 'Paste the link the QQ Bot sent first.') : problem;
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const submit = async () => {
+    if (cloud.busy) return;
+    setEmpty(!link.trim());
+    if (!link.trim()) return;
     setDone('');
+    onAsk();
+    setAsked('pair');
     if (await cloud.pairQq(link)) {
       setLink('');
       setOpen(false);
@@ -135,7 +158,16 @@ function QqPairing({ cloud, zh }: { cloud: CloudLogin; zh: boolean }) {
       }
     >
       {open ? (
-        <form className="xs-acct-qq" onSubmit={(event) => void submit(event)}>
+        <form
+          className="xs-acct-path"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setOpen(false);
+          }}
+        >
           {channels.length > 1 && (
             <select
               className="xs-select"
@@ -145,27 +177,38 @@ function QqPairing({ cloud, zh }: { cloud: CloudLogin; zh: boolean }) {
             >
               {channels.map((channel) => (
                 <option key={cloud.channelKey(channel)} value={cloud.channelKey(channel)}>
-                  {channel.label}
+                  {channelText(channel, zh)}
                 </option>
               ))}
             </select>
           )}
           <input
             className="xs-input"
+            autoFocus
             value={link}
-            onChange={(event) => setLink(event.target.value)}
+            onChange={(event) => {
+              setLink(event.target.value);
+              setEmpty(false);
+            }}
             placeholder={zh ? '粘贴 QQ Bot 发来的登录链接' : 'Paste the sign-in link from the QQ Bot'}
             aria-label={zh ? 'QQ Bot 发来的登录链接' : 'Sign-in link from the QQ Bot'}
+            aria-invalid={wrong ? true : undefined}
           />
-          <button type="submit" className="xs-btn xs-btn--primary xs-btn--sm" disabled={cloud.busy || !link.trim()}>
-            {cloud.busy ? (zh ? '正在授权…' : 'Authorizing…') : zh ? '授权 QQ Bot' : 'Authorize the bot'}
-          </button>
-          <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => setOpen(false)}>
-            {zh ? '取消' : 'Never mind'}
-          </button>
+          {wrong && (
+            <p className="xs-acct-problem" role="alert">
+              <span className="xs-preset-mark" aria-hidden="true" />
+              {wrong}
+            </p>
+          )}
+          <div className="xs-acct-form-actions">
+            <TaskButton submit look="xs-btn--primary xs-btn--sm" words={zh ? ['授权 QQ Bot', '正在授权…'] : ['Authorize the bot', 'Authorizing…']} off={cloud.busy} working={asked === 'pair'} />
+            <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => setOpen(false)}>
+              {zh ? '取消' : 'Never mind'}
+            </button>
+          </div>
         </form>
       ) : (
-        <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={cloud.busy} onClick={() => setOpen(true)}>
+        <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" ref={opener} aria-disabled={cloud.busy || undefined} onClick={() => !cloud.busy && setOpen(true)}>
           {zh ? '粘贴链接授权' : 'Paste a link'}
         </button>
       )}
@@ -180,56 +223,186 @@ function useNeedsPlugin(): boolean {
   return gate !== null && !session?.runtimeVersion;
 }
 
-function SignIn({ cloud, zh }: { cloud: CloudLogin; zh: boolean }) {
-  const { account, channels } = cloud;
-  const needsPlugin = useNeedsPlugin();
-  const rememberRow = (
-    <SwitchRow
-      title={zh ? '在这台电脑上记住登录' : 'Remember the sign-in on this PC'}
-      note={
-        cloud.rememberLogin
-          ? zh
-            ? '下次打开星枢时会自动恢复。与他人共用的电脑请关闭此项。'
-            : 'Restored automatically next time. Turn it off on a shared PC.'
-          : zh
-            ? '仅在本次打开星枢期间有效，退出星枢后失效。'
-            : 'Lasts only until XingShu quits.'
-      }
-      checked={cloud.rememberLogin}
-      disabled={cloud.locked}
-      onChange={(next) => void cloud.changeRemember(next)}
+/** 登录设置就存在这台电脑上，点一下马上有结果。还是没读到也要说一声，不然像没点到。 */
+function ReadAgain({ cloud, look, zh }: { cloud: CloudLogin; look: string; zh: boolean }) {
+  const [tried, setTried] = useState(false);
+  const [reading, setReading] = useState(false);
+  const again = async () => {
+    setReading(true);
+    // 读得很快。已经写着那句的，先隐去一小会儿再出来，才看得出又试了一次。
+    await Promise.all([cloud.readPreference(), tried && new Promise((done) => window.setTimeout(done, 300))]);
+    setReading(false);
+    setTried(true);
+  };
+  return (
+    <>
+      <button type="button" className={look} onClick={() => !reading && void again()}>
+        {zh ? '重试' : 'Try again'}
+      </button>
+      {tried && (
+        <>
+          {' '}
+          {/* 隐去的时候位置留着，下面的东西不动。 */}
+          <span className="xs-muted xs-small" role="status" style={{ visibility: reading ? 'hidden' : undefined }}>
+            {zh ? '重试后仍未成功。' : 'Still no luck after trying again.'}
+          </span>
+        </>
+      )}
+    </>
+  );
+}
+
+/** 没登录时，标题下面只放一个主按钮，外加最多一个文字按钮。登录途中只换按钮和说明的第一句，下面的东西不动。 */
+function StartActions({ cloud, preferred, doing, onAsk, onCancel, zh }: { cloud: CloudLogin; preferred: string | null; doing: string; onAsk: () => void; onCancel: () => void; zh: boolean }) {
+  const { channels, grant, polling } = cloud;
+  const channel = channels.find((item) => item.platform === preferred) ?? channels[0];
+  const name = channel && channelText(channel, zh);
+  const [asked, setAsked] = useAsked(cloud.busy);
+
+  const ask = (what: 'check' | 'clear' | 'channel' | 'scan', action: () => unknown) => () => {
+    onAsk();
+    setAsked(what);
+    void action();
+  };
+
+  if (cloud.unreadable) {
+    return (
+      <div className="xs-look-actions">
+        <ReadAgain cloud={cloud} look="xs-btn xs-btn--primary" zh={zh} />
+      </div>
+    );
+  }
+
+  // 存着一份登录但读不出账号：先重试；要换账号就清掉它。
+  if (!cloud.canStart) {
+    return (
+      <div className="xs-look-actions">
+        <TaskButton look="xs-btn--primary" words={zh ? ['重试', '正在重试…'] : ['Try again', 'Trying…']} off={cloud.busy} working={asked === 'check'} onClick={ask('check', cloud.recheck)} />
+        <TaskButton look="xs-btn--quiet" words={zh ? ['清除此登录', '正在清除…'] : ['Clear this sign-in', 'Clearing…']} off={cloud.busy} working={asked === 'clear'} onClick={ask('clear', cloud.logout)} />
+      </div>
+    );
+  }
+
+  // 要到二维码才弹框，网慢时要等十几秒，这段时间由按钮自己说。
+  const scan = (look: string) => (
+    <TaskButton
+      look={look}
+      words={cloud.replaceLogin ? (zh ? ['重新扫码登录', '正在连接…'] : ['Scan to sign in again', 'Connecting…']) : zh ? ['扫码登录', '正在连接…'] : ['Scan to sign in', 'Connecting…']}
+      off={cloud.locked}
+      working={asked === 'scan'}
+      onClick={ask('scan', cloud.start)}
     />
   );
+  // 用本机渠道登录，等结果的时候还是点的那个按钮，宽度、位置和键盘焦点都不变，只把右边的换成“取消登录”。
+  const actions = (
+    <>
+      {polling && grant ? (
+        <button type="button" className="xs-btn xs-btn--primary" onClick={cloud.showDialog}>
+          {zh ? '返回二维码' : 'Back to the code'}
+        </button>
+      ) : channel ? (
+        <TaskButton
+          look="xs-btn--primary"
+          words={zh ? [`使用 ${name} 登录`, '正在登录…'] : [`Use ${name}`, 'Signing in…']}
+          off={cloud.locked}
+          working={asked === 'channel' || cloud.waitingFor === cloud.channelKey(channel)}
+          onClick={ask('channel', () => cloud.startChannel(channel))}
+        />
+      ) : (
+        scan('xs-btn--primary')
+      )}
+      {polling ? (
+        <button type="button" className="xs-btn xs-btn--quiet" onClick={onCancel}>
+          {zh ? '取消登录' : 'Cancel sign-in'}
+        </button>
+      ) : (
+        channel && scan('xs-btn--quiet')
+      )}
+    </>
+  );
+
+  const lead =
+    doing ||
+    (polling && grant
+      ? zh
+        ? '请使用手机扫码，或在浏览器中完成登录。'
+        : 'Scan the code with your phone, or finish signing in from the browser.'
+      : channel
+        ? zh
+          ? `这台电脑运行过 ${name} 的游戏，可直接用它登录，无需扫码。`
+          : `This PC has run the ${name} version of the game, so no code is needed.`
+        : zh
+          ? '支持手机号、Steam、B 站、TapTap、WeGame、小米和 4399。'
+          : 'Phone number, Steam, Bilibili, TapTap, WeGame, Xiaomi and 4399 all work.');
+
+  return (
+    <>
+      <div className="xs-look-actions">{actions}</div>
+      {!cloud.leaving && (
+        <p className="xs-row-note xs-acct-foot" role="status">
+          {lead}
+          <br />
+          {zh
+            ? '如果此账号正在游戏中，首次验证会把游戏强制下线一次，重新启动游戏即可。之后同步游戏数据时，也请先退出游戏。'
+            : 'If this account is in game, the first check signs the game out once; just reopen it. When you sync game data later, quit the game first as well.'}
+        </p>
+      )}
+    </>
+  );
+}
+
+function SignIn({ cloud, preferred, note, qqProblem, onAsk, zh }: { cloud: CloudLogin; preferred: string | null; note: ReactNode; qqProblem: string; onAsk: (spot: Spot) => void; zh: boolean }) {
+  const { account, channels } = cloud;
+  const needsPlugin = useNeedsPlugin();
+  const [asked, setAsked] = useAsked(cloud.busy);
+  const off = cloud.busy || cloud.polling;
+
+  const first = channels.find((item) => item.platform === preferred) ?? channels[0];
+  const canSet = Boolean(account) || (cloud.canStart && !cloud.unreadable);
+  const others = !account && canSet ? channels.filter((channel) => channel !== first) : [];
+
+  // 读不出登录时，要做的事都在标题下面，这里没有可设的就整节不出现。
+  if (cloud.loaded && !canSet && channels.length === 0) return null;
 
   return (
     <section aria-labelledby="xs-acct-signin">
       <div className="xs-look-section-head">
         <h2 className="xs-h-section" id="xs-acct-signin">
-          {account ? (zh ? '已登录的游戏账号' : 'Signed-in game account') : zh ? '登录游戏账号' : 'Sign in a game account'}
+          {account ? (zh ? '已登录的游戏账号' : 'Signed-in game account') : zh ? '登录设置' : 'Sign-in settings'}
         </h2>
-        <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" disabled={cloud.busy || cloud.polling} onClick={cloud.recheck}>
-          {cloud.busy ? (zh ? '正在刷新…' : 'Checking…') : zh ? '刷新' : 'Check again'}
-        </button>
+        {cloud.loaded && !cloud.unreadable && (
+          <TaskButton
+            look="xs-btn--quiet xs-btn--sm"
+            words={zh ? ['刷新', '正在刷新…'] : ['Check again', 'Checking…']}
+            off={off}
+            working={asked === 'check'}
+            onClick={() => {
+              setAsked('check');
+              onAsk('rows');
+              cloud.recheck();
+            }}
+          />
+        )}
       </div>
 
+      {!cloud.loaded && <BlankRows rows={3} label={zh ? '正在读取登录状态…' : 'Reading the sign-in…'} />}
       <div className="xs-rows">
         {account && (
           <>
-            <SettingRow
-              title={
-                <span className="xs-acct-who">
-                  <span className="xs-tile xs-tile--on" aria-hidden="true">
-                    {Array.from((account.nick || account.uid).replace(/<[^>]*>/g, ''))[0] ?? '?'}
-                  </span>
-                  <RichGameName text={account.nick} fallback={account.uid} />
-                </span>
-              }
-              note={`UID ${account.uid}`}
-            >
-              <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={cloud.busy || cloud.polling} onClick={() => void cloud.logout()}>
+            <ItemRow art={initialOf(account.nick || account.uid)} name={<RichGameName text={account.nick} fallback={account.uid} />} line={`UID ${account.uid}`}>
+              <button
+                type="button"
+                className="xs-btn xs-btn--outline xs-btn--sm"
+                aria-disabled={off || undefined}
+                onClick={() => {
+                  if (off) return;
+                  onAsk('head');
+                  void cloud.logout();
+                }}
+              >
                 {zh ? '退出此游戏账号' : 'Sign this account out'}
               </button>
-            </SettingRow>
+            </ItemRow>
             <SettingRow
               title={zh ? '队友手牌同步' : 'Teammate hand sync'}
               note={
@@ -253,91 +426,91 @@ function SignIn({ cloud, zh }: { cloud: CloudLogin; zh: boolean }) {
           </>
         )}
 
-        {!account && cloud.canStart && (
-          <>
-            {channels.map((channel, index) => (
-              <SettingRow
-                key={cloud.channelKey(channel)}
-                title={zh ? `使用这台电脑上的 ${channel.label} 登录` : `Sign in with ${channel.label} on this PC`}
-                note={zh ? '这台电脑运行过此渠道的游戏，可直接用它登录，无需扫码。' : 'This PC has run that version of the game, so no code is needed.'}
-              >
-                <button type="button" className={`xs-btn xs-btn--sm ${index === 0 ? 'xs-btn--primary' : 'xs-btn--outline'}`} disabled={cloud.locked} onClick={() => void cloud.startChannel(channel)}>
-                  {zh ? `使用 ${channel.label} 登录` : `Use ${channel.label}`}
-                </button>
-              </SettingRow>
-            ))}
+        {others.map((channel) => {
+          const key = cloud.channelKey(channel);
+          const name = channelText(channel, zh);
+          return (
             <SettingRow
-              title={zh ? '扫码，或在浏览器中登录' : 'Scan a code, or sign in from the browser'}
-              note={zh ? '支持手机号、Steam、B 站、TapTap、WeGame、小米和 4399。' : 'Phone number, Steam, Bilibili, TapTap, WeGame, Xiaomi and 4399 all work.'}
+              key={key}
+              title={zh ? `使用这台电脑上的 ${name} 登录` : `Sign in with ${name} on this PC`}
+              note={zh ? '这台电脑也运行过此渠道的游戏。' : 'This PC has run that version of the game too.'}
             >
-              {cloud.grant ? (
-                <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={cloud.showDialog}>
-                  {zh ? '返回二维码' : 'Back to the code'}
-                </button>
-              ) : (
-                <button type="button" className={`xs-btn xs-btn--sm ${channels.length ? 'xs-btn--outline' : 'xs-btn--primary'}`} disabled={cloud.locked} onClick={() => void cloud.start()}>
-                  {cloud.busy ? (zh ? '正在连接…' : 'Connecting…') : cloud.replaceLogin ? (zh ? '重新扫码登录' : 'Scan to sign in again') : zh ? '扫码登录' : 'Scan to sign in'}
-                </button>
-              )}
+              <TaskButton
+                words={zh ? [`使用 ${name} 登录`, '正在登录…'] : [`Use ${name}`, 'Signing in…']}
+                off={cloud.locked}
+                working={asked === key || cloud.waitingFor === key}
+                onClick={() => {
+                  onAsk('head');
+                  setAsked(key);
+                  void cloud.startChannel(channel);
+                }}
+              />
             </SettingRow>
-          </>
-        )}
+          );
+        })}
 
-        {!account && cloud.hasToken && (
+        {!account && cloud.replaceLogin && cloud.hasToken && (
           <SettingRow
-            title={cloud.replaceLogin ? (zh ? '这台电脑保存着一份已过期的登录' : 'This PC holds an expired sign-in') : zh ? '这台电脑保存着一份登录' : 'This PC holds a saved sign-in'}
-            note={
-              cloud.replaceLogin
-                ? zh
-                  ? '重新登录会替换它；如不需要，也可以直接清除。'
-                  : 'Signing in again replaces it, or clear it now.'
-                : zh
-                  ? '暂时无法读取它对应的账号。可以点击上方的“刷新”，或清除后重新登录。'
-                  : 'Its account cannot be read right now. Check again, or clear it and sign in afresh.'
+            title={
+              <>
+                {zh ? '这台电脑上保存的登录' : 'The sign-in saved on this PC'} <span className="xs-tag">{zh ? '已过期' : 'Expired'}</span>
+              </>
             }
+            note={zh ? '重新登录会替换它；如不需要，也可以直接清除。' : 'Signing in again replaces it, or clear it now.'}
           >
-            <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={cloud.busy || cloud.polling} onClick={() => void cloud.logout()}>
-              {zh ? '清除此登录' : 'Clear this sign-in'}
-            </button>
+            <TaskButton
+              words={zh ? ['清除此登录', '正在清除…'] : ['Clear this sign-in', 'Clearing…']}
+              off={off}
+              working={asked === 'clear'}
+              onClick={() => {
+                onAsk('rows');
+                setAsked('clear');
+                void cloud.logout();
+              }}
+            />
           </SettingRow>
         )}
 
-        {(account || cloud.canStart) && rememberRow}
-        {channels.length > 0 && <QqPairing cloud={cloud} zh={zh} />}
+        {canSet && (
+          <SwitchRow
+            title={zh ? '在这台电脑上记住登录' : 'Remember the sign-in on this PC'}
+            note={
+              cloud.rememberLogin
+                ? zh
+                  ? '下次打开星枢时会自动恢复。与他人共用的电脑请关闭此项。'
+                  : 'Restored automatically next time. Turn it off on a shared PC.'
+                : zh
+                  ? '仅在本次打开星枢期间有效，退出星枢后失效。'
+                  : 'Lasts only until XingShu quits.'
+            }
+            checked={cloud.rememberLogin}
+            disabled={cloud.locked}
+            onChange={(next) => {
+              onAsk('rows');
+              void cloud.changeRemember(next);
+            }}
+          />
+        )}
+        {channels.length > 0 && <QqPairing cloud={cloud} problem={qqProblem} onAsk={() => onAsk('qq')} zh={zh} />}
       </div>
-
-      {cloud.unreadable && (
+      {account && cloud.unreadable && (
         <p className="xs-acct-notice" data-tone="error" role="alert">
-          {zh ? '无法读取这台电脑上的登录设置。' : 'Could not read the sign-in settings on this PC.'}{' '}
-          <button type="button" className="xs-look-foot-link xs-acct-inline" onClick={() => void cloud.readPreference()}>
-            {zh ? '重新读取' : 'Read again'}
-          </button>
+          {zh ? '未能读取这台电脑上的登录设置，暂时无法更改“在这台电脑上记住登录”。' : 'The sign-in settings on this PC could not be read, so “Remember the sign-in on this PC” cannot be changed yet.'}{' '}
+          <ReadAgain cloud={cloud} look="xs-look-foot-link xs-acct-inline" zh={zh} />
         </p>
       )}
-      {cloud.notice && !cloud.dialogOpen && (
-        <p className="xs-acct-notice" data-tone={cloud.notice.tone} role={cloud.notice.tone === 'error' ? 'alert' : 'status'}>
-          {cloud.notice.text}
-        </p>
-      )}
-      {!account && cloud.canStart && (
-        <p className="xs-row-note xs-acct-foot">
-          {zh
-            ? '如果此账号正在游戏中，首次验证会把游戏强制下线一次，重新启动游戏即可；之后的同步不会再导致下线。手机号和验证码仅用于本次登录，不会写入日志。'
-            : 'If this account is in game, the first check signs the game out once; reopen it and later syncs will not. Your phone number and code are used only for this sign-in and are not logged.'}
-        </p>
-      )}
+      {note}
     </section>
   );
 }
 
-function RoleForm({ role, seed, onSave, onCancel, zh }: { role: GameAccountRole; seed: RunningGame | null; onSave: (playerId: number, platformId: string, name: string | null) => void; onCancel: () => void; zh: boolean }) {
-  const [uid, setUid] = useState(seed ? String(seed.playerId) : '');
-  const [platformId, setPlatformId] = useState<string>(seed?.platformId ?? (role === 'USER_SPECTATOR' ? 'TAPTAP' : 'STEAM_CN'));
+function RoleForm({ role, onSave, onCancel, zh }: { role: GameAccountRole; onSave: (playerId: number, platformId: string, name: string | null) => void; onCancel: () => void; zh: boolean }) {
+  const [uid, setUid] = useState('');
+  const [platformId, setPlatformId] = useState<string>(role === 'USER_SPECTATOR' ? 'TAPTAP' : 'STEAM_CN');
   const [name, setName] = useState('');
   const [error, setError] = useState('');
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     const playerId = Number(uid.trim());
     if (!/^\d+$/.test(uid.trim()) || !Number.isSafeInteger(playerId) || playerId <= 0) {
       setError(zh ? 'UID 是游戏内显示的一串纯数字。' : 'The UID is the all-digit number shown in game.');
@@ -350,28 +523,38 @@ function RoleForm({ role, seed, onSave, onCancel, zh }: { role: GameAccountRole;
     }
   };
 
-  const platforms: string[] = PC_PLATFORMS.includes(platformId as (typeof PC_PLATFORMS)[number]) ? [...PC_PLATFORMS] : [platformId, ...PC_PLATFORMS];
-
   return (
-    <form className="xs-acct-form" onSubmit={submit}>
-      <label>
-        <span>{zh ? '游戏内 UID' : 'In-game UID'}</span>
-        <input className="xs-input" inputMode="numeric" autoFocus value={uid} onChange={(event) => setUid(event.target.value)} placeholder={zh ? '例如 10086421' : 'e.g. 10086421'} />
-      </label>
-      <label>
-        <span>{zh ? '所在渠道' : 'Platform'}</span>
-        <select className="xs-select" value={platformId} onChange={(event) => setPlatformId(event.target.value)}>
-          {platforms.map((id) => (
-            <option key={id} value={id}>
-              {platformText(id, zh)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <span>{zh ? '备注（选填）' : 'Label (optional)'}</span>
-        <input className="xs-input" value={name} maxLength={24} onChange={(event) => setName(event.target.value)} placeholder={zh ? '便于自己辨认即可' : 'Anything you will recognise'} />
-      </label>
+    <InlineForm inset error={error} onSubmit={submit} onCancel={onCancel}>
+      <Field label={zh ? '游戏内 UID' : 'In-game UID'} error={error} zh={zh}>
+        {(control) => (
+          <input
+            {...control}
+            className="xs-input"
+            inputMode="numeric"
+            autoFocus
+            value={uid}
+            onChange={(event) => {
+              setUid(event.target.value);
+              setError('');
+            }}
+            placeholder={zh ? '例如 10086421' : 'e.g. 10086421'}
+          />
+        )}
+      </Field>
+      <Field label={zh ? '所在渠道' : 'Platform'} zh={zh}>
+        {(control) => (
+          <select {...control} className="xs-select" value={platformId} onChange={(event) => setPlatformId(event.target.value)}>
+            {PC_PLATFORMS.map((id) => (
+              <option key={id} value={id}>
+                {platformText(id, zh)}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field label={zh ? '备注（选填）' : 'Label (optional)'} zh={zh}>
+        {(control) => <input {...control} className="xs-input" value={name} maxLength={24} onChange={(event) => setName(event.target.value)} placeholder={zh ? '便于自己辨认即可' : 'Anything you will recognise'} />}
+      </Field>
       <div className="xs-acct-form-actions">
         <button type="submit" className="xs-btn xs-btn--primary xs-btn--sm">
           {zh ? `记为${roleText(role, true)}` : `Save as the ${roleText(role, false)}`}
@@ -380,12 +563,7 @@ function RoleForm({ role, seed, onSave, onCancel, zh }: { role: GameAccountRole;
           {zh ? '取消' : 'Never mind'}
         </button>
       </div>
-      {error && (
-        <p className="xs-acct-notice" data-tone="error" role="alert">
-          {error}
-        </p>
-      )}
-    </form>
+    </InlineForm>
   );
 }
 
@@ -425,7 +603,14 @@ function AltGamePath({ binding, zh }: { binding: GameAccountBinding; zh: boolean
           : 'XingShu starts the alt’s game from here when spectating. Leave it empty to use the detected location; the Steam version starts through Steam.')
       }
     >
-      <div className="xs-acct-path">
+      <form
+        className="xs-acct-path"
+        onSubmit={(event) => {
+          event.preventDefault();
+          saveGamePath(binding.platformId, path);
+          setNote(zh ? '位置已保存。' : 'Location saved.');
+        }}
+      >
         <input
           className="xs-input"
           value={path}
@@ -433,89 +618,94 @@ function AltGamePath({ binding, zh }: { binding: GameAccountBinding; zh: boolean
           placeholder={zh ? '游戏程序（.exe）的完整位置' : 'Full path to the game .exe'}
           aria-label={zh ? '小号的游戏程序位置' : 'Path to the alt’s game'}
         />
-        <button
-          type="button"
-          className="xs-btn xs-btn--outline xs-btn--sm"
-          onClick={() => {
-            saveGamePath(binding.platformId, path);
-            setNote(zh ? '位置已保存。' : 'Location saved.');
-          }}
-        >
+        <button type="submit" className="xs-btn xs-btn--outline">
           {zh ? '保存位置' : 'Save location'}
         </button>
-        <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={starting} onClick={() => void start()}>
-          {starting ? (zh ? '正在启动…' : 'Starting…') : zh ? '启动小号的游戏' : 'Start the alt’s game'}
-        </button>
-      </div>
+        <TaskButton look="xs-btn--outline" words={zh ? ['启动小号的游戏', '正在启动…'] : ['Start the alt’s game', 'Starting…']} off={starting} working={starting} onClick={() => void start()} />
+      </form>
     </SettingRow>
+  );
+}
+
+function RoleRow({ role, binding, live, onSave, onForget, zh }: { role: GameAccountRole; binding: GameAccountBinding | null; live: boolean; onSave: (playerId: number, platformId: string, name: string | null) => void; onForget: (bindingId: string) => void; zh: boolean }) {
+  const [open, setOpen] = useState(false);
+  const opener = useReturnFocus(open);
+  const main = role === 'MAIN';
+  const line = binding
+    ? [`UID ${binding.playerId}`, binding.displayName, live ? '' : seenText(binding.lastSeenAt, zh)].filter(Boolean).join(zh ? '，' : ', ')
+    : main
+      ? zh
+        ? '尚未记录。你平时玩游戏用的账号。'
+        : 'Not set. The account you normally play on.'
+      : zh
+        ? '尚未记录。专门用于观战自己对局的另一个账号，通常登录在另一个渠道。'
+        : 'Not set. A second account used only to spectate your own matches, usually on another platform.';
+
+  return (
+    <div>
+      <ItemRow
+        art={main ? (zh ? '主' : 'M') : zh ? '小' : 'A'}
+        name={main ? (zh ? '主账号' : 'Main account') : zh ? '小号' : 'Alt'}
+        marks={
+          <>
+            {binding && <span className="xs-tag xs-tag--plain">{platformText(binding.platformId, zh)}</span>}
+            {live && <span className="xs-tag xs-tag--plain">{zh ? '游戏正在运行' : 'In game now'}</span>}
+          </>
+        }
+        line={line}
+        picked={open}
+      >
+        {open ? null : binding ? (
+          <>
+            <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" ref={opener} onClick={() => setOpen(true)}>
+              {zh ? '更换账号' : 'Use another'}
+            </button>
+            <ConfirmButton className="xs-btn xs-btn--quiet xs-btn--sm" label={zh ? '移除记录' : 'Forget'} confirmLabel={zh ? '再次点击，移除此记录' : 'Click again to forget'} onConfirm={() => onForget(binding.bindingId)} />
+          </>
+        ) : (
+          <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" ref={opener} onClick={() => setOpen(true)}>
+            {zh ? `填写${roleText(role, true)}的 UID` : `Enter the ${roleText(role, false)}’s UID`}
+          </button>
+        )}
+      </ItemRow>
+      {open && (
+        <RoleForm
+          role={role}
+          zh={zh}
+          onCancel={() => setOpen(false)}
+          onSave={(playerId, platformId, name) => {
+            onSave(playerId, platformId, name);
+            setOpen(false);
+          }}
+        />
+      )}
+    </div>
   );
 }
 
 function Roles({ zh }: { zh: boolean }) {
   const roles = useLocalRoles();
   const needsPlugin = useNeedsPlugin();
-  const [editing, setEditing] = useState<{ role: GameAccountRole; seed: RunningGame | null } | null>(null);
 
-  const row = (role: GameAccountRole, binding: GameAccountBinding | null) => {
-    const live = binding ? roles.running.some((game) => game.playerId === binding.playerId) : false;
-    const open = editing?.role === role;
-    const title = (
-      <span className="xs-acct-who">
-        <span className={`xs-tile${binding ? ' xs-tile--on' : ''}`} aria-hidden="true">
-          {role === 'MAIN' ? (zh ? '主' : 'M') : zh ? '小' : 'A'}
-        </span>
-        {role === 'MAIN' ? (zh ? '主账号' : 'Main account') : zh ? '小号' : 'Alt'}
-        {binding && <span className="xs-tag xs-tag--plain">{platformText(binding.platformId, zh)}</span>}
-        {live && <span className="xs-tag">{zh ? '游戏正在运行' : 'In game now'}</span>}
-      </span>
-    );
-    const note = binding
-      ? [`UID ${binding.playerId}`, binding.displayName, seenText(binding.lastSeenAt, zh)].filter(Boolean).join(zh ? '，' : ', ') + (zh ? '。' : '.')
-      : role === 'MAIN'
-        ? zh
-          ? '尚未记录。你平时玩游戏用的账号。'
-          : 'Not set. The account you normally play on.'
-        : zh
-          ? '尚未记录。专门用于观战自己对局的另一个账号，通常登录在另一个渠道。'
-          : 'Not set. A second account used only to spectate your own matches, usually on another platform.';
-    return (
-      <div key={role}>
-        <SettingRow title={title} note={note}>
-          {!open &&
-            (binding ? (
-              <>
-                <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => setEditing({ role, seed: null })}>
-                  {zh ? '更换账号' : 'Use another'}
-                </button>
-                <ConfirmButton label={zh ? '移除记录' : 'Forget'} confirmLabel={zh ? '再次点击，移除此记录' : 'Click again to forget'} onConfirm={() => roles.unbind(binding.bindingId)} />
-              </>
-            ) : (
-              <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={() => setEditing({ role, seed: null })}>
-                {zh ? `填写${roleText(role, true)}的 UID` : `Enter the ${roleText(role, false)}’s UID`}
-              </button>
-            ))}
-        </SettingRow>
-        {open && (
-          <RoleForm
-            role={role}
-            seed={editing.seed}
-            zh={zh}
-            onCancel={() => setEditing(null)}
-            onSave={(playerId, platformId, name) => {
-              roles.bind(role, playerId, platformId, name);
-              setEditing(null);
-            }}
-          />
-        )}
-      </div>
-    );
-  };
+  const row = (role: GameAccountRole, binding: GameAccountBinding | null) => (
+    <RoleRow
+      key={role}
+      role={role}
+      binding={binding}
+      live={binding ? roles.running.some((game) => game.playerId === binding.playerId) : false}
+      zh={zh}
+      onSave={(playerId, platformId, name) => roles.bind(role, playerId, platformId, name)}
+      onForget={roles.unbind}
+    />
+  );
 
   return (
     <section aria-labelledby="xs-acct-roles">
-      <h2 className="xs-h-section xs-page-section" id="xs-acct-roles">
-        {zh ? '观战用的两个账号' : 'The two accounts for spectating'}
-      </h2>
+      <div className="xs-look-section-head">
+        <h2 className="xs-h-section" id="xs-acct-roles">
+          {zh ? '观战用的两个账号' : 'The two accounts for spectating'}
+        </h2>
+      </div>
       <p className="xs-row-note xs-acct-lead">
         {zh ? (
           <>
@@ -535,8 +725,8 @@ function Roles({ zh }: { zh: boolean }) {
               ? `运行中的游戏登录的是 UID ${game.playerId}（${platformText(game.platformId, true)}），星枢尚不清楚它是你的哪个账号。`
               : `The running game is signed in as UID ${game.playerId} (${platformText(game.platformId, false)}), and XingShu does not know which of your accounts it is.`}
           </p>
-          <div className="xs-acct-found-actions">
-            <button type="button" className="xs-btn xs-btn--primary xs-btn--sm" onClick={() => roles.bind('MAIN', game.playerId, game.platformId, null)}>
+          <div className="xs-acct-pairs">
+            <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={() => roles.bind('MAIN', game.playerId, game.platformId, null)}>
               {zh ? '这是我的主账号' : 'This is my main account'}
             </button>
             <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" onClick={() => roles.bind('USER_SPECTATOR', game.playerId, game.platformId, null)}>
@@ -552,14 +742,14 @@ function Roles({ zh }: { zh: boolean }) {
         {roles.alt && <AltGamePath binding={roles.alt} zh={zh} />}
       </div>
       {roles.pendingCount > 0 && roles.unassigned.length === 0 && (
-        <p className="xs-row-note xs-acct-foot">
+        <p className="xs-row-note xs-acct-tip">
           {zh
-            ? '有游戏正在运行，但尚未识别出登录的账号。进入游戏大厅后，这里会出现“这是我的主账号／小号”，点击即可记录。'
-            : 'A game is running but its account is not recognised yet. Once it reaches the lobby, a one-click choice appears here.'}
+            ? '有游戏正在运行，但尚未识别出登录的账号。进入游戏大厅后，这里会出现“这是我的主账号”和“这是我的小号”，点击其中一个即可记录。'
+            : 'A game is running but its account is not recognised yet. Once it reaches the lobby, “This is my main account” and “This is my alt” appear here; choose one to record it.'}
         </p>
       )}
       {roles.pendingCount === 0 && roles.running.length === 0 && (!roles.main || !roles.alt) && (
-        <p className="xs-row-note xs-acct-foot">
+        <p className="xs-row-note xs-acct-tip">
           {zh
             ? `不想手动填写时，可以启动相应账号的游戏并进入大厅，这里会自动识别，点击即可记录${needsPlugin ? '（需先为那处游戏安装星枢插件）' : ''}。`
             : `To skip typing, open that account’s game to the lobby and it shows up here to pick${needsPlugin ? ' (that game needs the XingShu plugin installed)' : ''}.`}
@@ -577,8 +767,17 @@ export function GameAccountsPage() {
   const { zh } = useLaunch();
   const needsPlugin = useNeedsPlugin();
   const [searchParams] = useSearchParams();
-  const cloud = useCloudLogin(zh, searchParams.get('platform'));
+  const preferred = searchParams.get('platform');
+  const cloud = useCloudLogin(zh, preferred);
   const { account, desktop } = cloud;
+  const [spot, setSpot] = useState<Spot>('head');
+  /** 取消登录时正显示着的那句话（“正在使用……登录”，或者二维码框里说过的原因），取消以后不再留着。 */
+  const [dropped, setDropped] = useState<CloudLogin['notice']>(null);
+  const { closeLogin, notice: latest } = cloud;
+  const cancel = useCallback(() => {
+    setDropped(latest);
+    closeLogin();
+  }, [closeLogin, latest]);
 
   const headline = !desktop
     ? zh
@@ -588,22 +787,38 @@ export function GameAccountsPage() {
       ? zh
         ? '正在看星枢认得哪个游戏账号…'
         : 'Checking which game account XingShu knows…'
-      : account
-        ? null
-        : cloud.replaceLogin
-          ? zh
-            ? '上次的登录过期了，要重新登录一次。'
-            : 'The last sign-in expired. Sign in once more.'
-          : cloud.hasToken
+      : cloud.leaving
+        ? zh
+          ? '正在退出此游戏账号…'
+          : 'Signing out of this game account…'
+        : account
+          ? null
+          : cloud.unreadable
             ? zh
-              ? '这台电脑保存着一份登录，但现在无法读取账号。'
-              : 'This PC holds a sign-in, but its account cannot be read right now.'
-            : zh
-              ? '星枢还不知道你的游戏账号是哪个。'
-              : 'XingShu does not know your game account yet.';
+              ? '未能读取这台电脑上的登录设置。'
+              : 'The sign-in settings on this PC could not be read.'
+            : cloud.replaceLogin
+              ? zh
+                ? '上次的登录过期了，要重新登录一次。'
+                : 'The last sign-in expired. Sign in once more.'
+              : cloud.hasToken
+                ? zh
+                  ? '这台电脑保存着一份登录，但现在无法读取账号。'
+                  : 'This PC holds a sign-in, but its account cannot be read right now.'
+                : zh
+                  ? '星枢还不知道你的游戏账号是哪个。'
+                  : 'XingShu does not know your game account yet.';
+
+  const notice = cloud.dialogOpen || latest === dropped ? null : latest;
+  // 登录途中的那句话写在按钮下面的说明里，不另起一行。
+  const doing = spot === 'head' && !account && notice?.tone === 'info' && (cloud.busy || cloud.polling) ? notice.text : '';
+  const at = (where: Spot) => (spot === where && !doing ? <NoteLine note={notice} /> : null);
+  const ready = desktop && cloud.loaded;
+  /** 没登录，也不是正在退出：标题下面说为什么要登录，或者哪里没读到。 */
+  const signedOut = ready && !account && !cloud.leaving;
 
   return (
-    <div className="xs-page">
+    <div className="xs-page xs-acct-page">
       <div className="xs-page-main xs-look-main">
         <header className="xs-look-head">
           <h1 className="xs-h-page">
@@ -619,33 +834,70 @@ export function GameAccountsPage() {
                 </>
               ))}
           </h1>
-          {desktop && cloud.loaded && !account && (
+          {ready && account && (
+            <>
+              <p className="xs-muted">{zh ? '现在可以查看自己的资料和对战记录了，QQ Bot 也使用这份登录。' : 'Your own profile and match history are ready. The QQ Bot uses this sign-in too.'}</p>
+              <div className="xs-look-actions">
+                <Link className="xs-btn xs-btn--primary" to="/player/matches">
+                  {zh ? '前往对战记录' : 'Open Match history'}
+                </Link>
+                <Link className="xs-btn xs-btn--quiet" to="/player/profile">
+                  {zh ? '前往玩家资料' : 'Open Player profile'}
+                </Link>
+              </div>
+            </>
+          )}
+          {ready && cloud.leaving && (
+            <p className="xs-muted">{zh ? '正在通知服务器撤销此次登录，约需几秒。' : 'Asking the server to revoke this sign-in. It takes a few seconds.'}</p>
+          )}
+          {signedOut && cloud.unreadable && (
+            <p className="xs-muted">{zh ? '读取成功后才能登录。请重试；如果仍然无法读取，请重新打开星枢。' : 'Signing in needs these settings. Try again; if they still cannot be read, reopen XingShu.'}</p>
+          )}
+          {signedOut && !cloud.unreadable && !cloud.canStart && (
+            <p className="xs-muted">
+              {zh ? '请检查网络，然后重试。如果仍然无法读取，可以清除此登录，再重新登录一次。' : 'Check the network, then try again. If it still cannot be read, clear this sign-in and sign in once more.'}
+            </p>
+          )}
+          {signedOut && !cloud.unreadable && cloud.canStart && (
             <p className="xs-muted">
               {zh
-                ? `登录一次后，星枢即可读取你自己的资料和对战记录，合作对局中队友的手牌也会自动同步${needsPlugin ? '（需先在游戏中安装星枢插件）' : ''}。QQ Bot 使用的也是这份登录。`
+                ? `登录一次后，星枢即可读取你的资料和对战记录，并在合作对局中同步队友的手牌${needsPlugin ? '（需先在游戏中安装星枢插件）' : ''}。QQ Bot 也使用这份登录。`
                 : `Sign in once and XingShu can read your own profile and match history, and teammates’ hands sync in co-op${needsPlugin ? ' (needs the XingShu plugin in the game)' : ''}. The QQ Bot uses this sign-in too.`}
             </p>
           )}
+          {ready && !account && (
+            <StartActions
+              cloud={cloud}
+              preferred={preferred}
+              doing={doing}
+              onAsk={() => setSpot('head')}
+              onCancel={cancel}
+              zh={zh}
+            />
+          )}
+          {ready && at('head')}
         </header>
 
-        {desktop && <SignIn cloud={cloud} zh={zh} />}
-        {desktop && <Roles zh={zh} />}
+        {desktop && (
+          <div className="xs-acct-cols">
+            <SignIn cloud={cloud} preferred={preferred} note={at('rows')} qqProblem={spot === 'qq' && notice?.tone === 'error' ? notice.text : ''} onAsk={setSpot} zh={zh} />
+            <Roles zh={zh} />
+          </div>
+        )}
 
-        <p className="xs-row-note">
+        <p className="xs-row-note xs-acct-foot">
           {zh ? (
             <>
-              登录后可以查看<Link className="xs-look-foot-link" to="/player/profile">玩家资料</Link>和<Link className="xs-look-foot-link" to="/player/matches">对战记录</Link>。发布模组、评论和收藏使用的是另一个账号，
-              <Link className="xs-look-foot-link" to="/platform-account">星枢账号</Link>。
+              发布模组、评论和收藏使用的是另一个账号，<Link className="xs-look-foot-link" to="/platform-account">星枢账号</Link>。
             </>
           ) : (
             <>
-              Once signed in, see your <Link className="xs-look-foot-link" to="/player/profile">player profile</Link> and <Link className="xs-look-foot-link" to="/player/matches">match history</Link>. Publishing mods, comments and bookmarks use a separate{' '}
-              <Link className="xs-look-foot-link" to="/platform-account">XingShu account</Link>.
+              Publishing mods, comments and bookmarks use a separate <Link className="xs-look-foot-link" to="/platform-account">XingShu account</Link>.
             </>
           )}
         </p>
       </div>
-      {cloud.dialogOpen && <QrDialog cloud={cloud} zh={zh} />}
+      {cloud.dialogOpen && <QrDialog cloud={cloud} onCancel={cancel} zh={zh} />}
     </div>
   );
 }

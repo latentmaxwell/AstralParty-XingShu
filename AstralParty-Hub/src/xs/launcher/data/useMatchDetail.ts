@@ -7,11 +7,14 @@ import type { LibraryState } from '../../../pages/player/LibraryUI';
 
 const errorMessage = (e: unknown) => (typeof e === 'object' && e && 'message' in e ? String(e.message) : String(e));
 
+/** 本机存着的详情不是这一局的。每次读取都先查这一项，再点“重新读取”也还是它。 */
+const MISMATCH = 'DETAIL_MISMATCH';
+
 /**
  * 读一局的详细结算：先看本机存没存过，没有就让游戏（或云端）去取，边取边更新。
  * 读取顺序和各种超时沿用旧的对局详情，只是从弹窗里搬出来。
  */
-export function useMatchDetail(record: PlayedMatch, state: LibraryState, account: LibraryAccount) {
+export function useMatchDetail(record: PlayedMatch, state: LibraryState, account: LibraryAccount, zh: boolean) {
   const [detail, setDetail] = useState<MatchDetail | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -31,7 +34,7 @@ export function useMatchDetail(record: PlayedMatch, state: LibraryState, account
     const readLocal = async () => {
       const saved = await invoke<MatchDetail | null>('get_game_match_detail', args);
       if (saved && !matchingCloudDetail(record, account.snapshot.matches, saved, pid)) {
-        throw new Error('账号或回放已变更，请刷新对战记录。');
+        throw new Error(MISMATCH);
       }
       return saved;
     };
@@ -92,7 +95,7 @@ export function useMatchDetail(record: PlayedMatch, state: LibraryState, account
               return;
             }
             if (Date.now() - started > 45000) {
-              setError('游戏读取超时，请确认已进入大厅后重试。');
+              setError(zh ? '游戏读取超时，请确认已进入大厅后重试。' : 'The game took too long to answer. Make sure it is in the lobby, then try again.');
               setLoading(false);
               return;
             }
@@ -120,5 +123,17 @@ export function useMatchDetail(record: PlayedMatch, state: LibraryState, account
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [platform, pid, record.time, record.heroId, record.mapId, record.replayId, args?.time, args?.heroId, args?.mapId, args?.replayId, session?.connectionId, request, state.isCloud]);
 
-  return { detail, error, loading, reread: () => setRequest((value) => value + 1), canReread: Boolean(session) || state.isCloud };
+  const mismatch = error === MISMATCH;
+  return {
+    detail,
+    error: !mismatch
+      ? error
+      : zh
+        ? '本机保存的详情与这一局对不上。请关闭此窗口，点击“同步游戏数据”后再打开这一局。'
+        : 'The details saved here belong to a different match. Close this window, choose “Sync game data”, then open this match again.',
+    mismatch,
+    loading,
+    reread: () => setRequest((value) => value + 1),
+    canReread: Boolean(session) || state.isCloud,
+  };
 }

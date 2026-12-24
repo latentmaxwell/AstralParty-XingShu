@@ -34,15 +34,19 @@ import {
   replayReportPerspective,
   replayRoundLabel,
 } from '../../../../pages/player/replay/replayShared';
-import { Choice } from '../../controls';
+import { Choice, Swap } from '../../controls';
+import { EntryGlyph, Mark } from '../../Glyph';
+import { useBackLayer } from '../../trail';
+import '../../catalog.css';
 import '../data.css';
 import './replay.css';
 import { Economy } from './Economy';
 import { ChipsView, ExportView } from './Extras';
 import { Overview } from './Overview';
 import { momentFocus, type ReplayFocus } from './focus';
-import { CopyLink, NoteInput, type Report, type ReplayView } from './parts';
+import { CopyLink, NoteInput, replayTitle, type Report, type ReplayView } from './parts';
 import { Playback } from './Playback';
+import { plain } from './stepText';
 
 const VIEWS: Array<[ReplayView, string]> = [
   ['overview', '总览'],
@@ -53,6 +57,13 @@ const VIEWS: Array<[ReplayView, string]> = [
 ];
 
 type Shelf = 'recent' | 'favorite' | 'notes';
+
+/** 记录里存的是“P1 帕露南·玩家甲 / P2 芬妮·玩家乙”，显示成“帕露南（玩家甲）、芬妮（玩家乙）”。 */
+const roster = (summary: string) =>
+  summary
+    .split(' / ')
+    .map((one) => one.replace(/^P\d+ ([^·]+)·(.*)$/, '$1（$2）'))
+    .join('、');
 
 /** 回放分析：给一个对局编号或一个 .rep 文件，把这一局摊开来看。 */
 export default function ReplayPage() {
@@ -70,12 +81,16 @@ export default function ReplayPage() {
 
   const [replayInput, setReplayInput] = useState(queryMid);
   const [loading, setLoading] = useState(false);
+  /** 从别的页面点链接进来、这一局还没解析好。这时只说正在解析，不摆出填编号的表单。 */
+  const [arriving, setArriving] = useState(Boolean(queryMid) && !invalidLink);
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState<{
     report: Report;
     source: ReplayHistoryRecord['source'];
     saved?: ReplayHistoryRecord;
     revision: number;
+    /** 在这一页里打开的（填编号、选文件、点记录）。从别的页面点链接进来的不是，返回键要直接回那一页。 */
+    here: boolean;
   } | null>(null);
   const report = loaded?.report;
   const outcome = report && replayOutcome(report);
@@ -139,7 +154,7 @@ export default function ReplayPage() {
   };
 
   const applyReport = useCallback(
-    (next: Report, source: ReplayHistoryRecord['source'], watch: ReplayHistoryWatch | null) => {
+    (next: Report, source: ReplayHistoryRecord['source'], watch: ReplayHistoryWatch | null, here = true) => {
       // 从个人主页和名场面链接进来的，不往这台电脑的记录里写。
       let saved: ReplayHistoryRecord | undefined;
       if (watch) {
@@ -147,7 +162,7 @@ export default function ReplayPage() {
         saved = items && watch.saved;
         if (saved) session.remember(next, saved);
       }
-      setLoaded((prev) => ({ report: next, source, saved, revision: (prev?.revision ?? 0) + 1 }));
+      setLoaded((prev) => ({ report: next, source, saved, revision: (prev?.revision ?? 0) + 1, here }));
       setStepIndex(0);
       setFocus(null);
       setView('overview');
@@ -171,12 +186,13 @@ export default function ReplayPage() {
       const watch = retryPrivate ? null : new ReplayHistoryWatch(history);
       request.current = { controller, watch, autoMid: fromLink ? mid : null };
       setLoading(true);
+      if (!fromLink) setArriving(false);
       setError('');
       try {
         const result =
           typeof input === 'string' ? await analyzeReplayById(input, DEFAULT_SERVER, controller.signal) : await uploadReplayFile(input, controller.signal);
         if (controller.signal.aborted) return;
-        applyReport(result, mid ? 'id' : 'upload', watch);
+        applyReport(result, mid ? 'id' : 'upload', watch, !fromLink);
         if (!mid) setReplayInput('');
         if (!fromLink && !retryPrivate) {
           setSearchParams(mid ? { mid, server: DEFAULT_SERVER } : {}, { replace: true, state: routeState });
@@ -187,6 +203,7 @@ export default function ReplayPage() {
         if (request.current?.controller === controller) {
           request.current = null;
           setLoading(false);
+          setArriving(false);
         }
       }
     },
@@ -210,6 +227,7 @@ export default function ReplayPage() {
     preservedRoute.current = null;
     request.current = requestForReplayRoute(request.current, queryMid, privateLink);
     setLoading(!!request.current);
+    setArriving(Boolean(queryMid) && !invalidLink);
     setLinkNotice('');
     setReplayInput(queryMid);
     setPendingFile(null);
@@ -292,11 +310,13 @@ export default function ReplayPage() {
     request.current?.controller.abort();
     request.current = null;
     setLoading(false);
+    setArriving(false);
     setLoaded(null);
     setReplayInput('');
     setLinkNotice('');
     setSearchParams({}, { replace: true, state: routeState });
   };
+  useBackLayer(Boolean(loaded?.here), '返回回放分析', 'Back to replays', closeReport);
 
   const openFromHistory = (item: ReplayHistoryRecord) => {
     // 点下去的那一刻，别的窗口的改动可能还在路上，先读一遍最新的。
@@ -339,18 +359,14 @@ export default function ReplayPage() {
   );
 
   if (report && outcome) {
-    const title = [report.meta.mapName, report.meta.difficultyName].filter(Boolean).join(' · ');
     return (
       <div className="xs-replay">
         <header className="xs-replay-head">
-          <button type="button" className="xs-inline-link xs-replay-back xs-replay-noprint" onClick={closeReport}>
-            查看其他对局
-          </button>
           <h1 className="xs-h-page">
-            {title}，{replayRoundLabel(report.meta.rounds)}，{outcome.label}。
+            {[report.meta.mapName, report.meta.difficultyName, replayRoundLabel(report.meta.rounds), outcome.label].filter(Boolean).join('，')}。
           </h1>
           <p className="xs-muted">
-            {replayReportPerspective(report)}，用时 {formatDuration(report.meta.durationSec)}，{report.meta.roomMode}，版本 {report.meta.version}，对局编号{' '}
+            {plain(replayReportPerspective(report))}，用时 {formatDuration(report.meta.durationSec)}，{report.meta.roomMode}，版本 {report.meta.version}，对局编号{' '}
             {report.replayId}。共 {report.steps.length} 步、{report.chipEvents.length} 次筹码选择。
           </p>
           <div className="xs-replay-headbar xs-replay-noprint">
@@ -367,7 +383,8 @@ export default function ReplayPage() {
                   aria-pressed={activeEntry.favorite}
                   onClick={() => changeHistory(() => toggleReplayFavorite(activeEntry.key))}
                 >
-                  {activeEntry.favorite ? '已收藏' : '收藏本局'}
+                  <Mark name="star" />
+                  <Swap words={['收藏本局', '已收藏']} now={activeEntry.favorite ? '已收藏' : '收藏本局'} />
                 </button>
                 <NoteInput key={activeEntry.key} current item={activeEntry} recent={recent.includes(activeEntry)} save={saveNote} />
               </>
@@ -395,7 +412,7 @@ export default function ReplayPage() {
               setView(next);
             }}
           />
-          <span className="xs-muted xs-small">部分地图规则和卡牌效果在回放中记录不全，请以游戏内的回放为准。</span>
+          <span className="xs-muted xs-small">部分地图规则和卡牌效果记录不全，请以游戏内回放为准。</span>
         </div>
         {linkNotice && (
           <p className="xs-note xs-replay-noprint" role="status">
@@ -424,169 +441,230 @@ export default function ReplayPage() {
     );
   }
 
-  return (
-    <div className="xs-page">
-      <div className="xs-page-main">
-        <header className="xs-look-head">
-          <h1 className="xs-h-page">{loading ? '正在解析这一局…' : '想把哪一局摊开来看？'}</h1>
-          <p className="xs-muted">
-            输入对局编号，或选择一个 .rep 文件。对战局可查看谁领先、谁翻盘；合作局可查看任务进度和队友配合。
-          </p>
-        </header>
-
-        <form
-          className="xs-replay-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!loading) void runAnalysis(replayInput);
-          }}
-        >
-          <input
-            type="text"
-            className="xs-input"
-            inputMode="numeric"
-            placeholder="16 位对局编号，例如 1797253652230683"
-            aria-label="对局编号"
-            value={replayInput}
-            onChange={(event) => setReplayInput(event.target.value)}
-            disabled={loading}
-          />
-          <button type="submit" className="xs-btn xs-btn--primary" disabled={loading}>
-            {loading ? '正在解析…' : '解析对局'}
-          </button>
-          {loading && (
+  if (arriving) {
+    return (
+      <div className="xs-page">
+        <div className="xs-page-main">
+          <header className="xs-look-head">
+            <h1 className="xs-h-page">正在解析这一局…</h1>
+            <p className="xs-muted">对局编号 {queryMid}。解析完成后会自动显示。</p>
+          </header>
+          <div className="xs-look-actions">
             <button type="button" className="xs-btn xs-btn--outline" onClick={() => request.current?.controller.abort()}>
               取消
             </button>
-          )}
-        </form>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-        <div
-          className="xs-replay-file"
-          data-dragging={dragging}
-          onDragOver={(event) => {
-            event.preventDefault();
-            if (!desktop) setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDragging(false);
-            const file = event.dataTransfer.files?.[0];
-            if (file && !loading && !desktop) selectFile(file);
-          }}
-        >
-          {filePicker}
-          <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={loading} onClick={() => fileInput.current?.click()}>
-            选择 .rep 文件
-          </button>
-          <span className="xs-muted xs-small">文件需上传到星枢服务器解析，上传前会再次确认。从文件导入的回放没有分享链接。</span>
-          {uploadHint && (
-            <span className="xs-small" role="status">
-              {uploadHint}
-            </span>
-          )}
-          {pendingFile && (
-            <span className="xs-replay-pending">
-              <span>
-                {pendingFile.name}，{Math.ceil(pendingFile.size / 1024)} KB
-              </span>
-              <button type="button" className="xs-btn xs-btn--primary xs-btn--sm" disabled={loading} onClick={() => void runAnalysis(pendingFile)}>
-                上传并解析
-              </button>
-              <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" disabled={loading} onClick={() => setPendingFile(null)}>
+  return (
+    <div className="xs-page xs-replay-open">
+      <div className="xs-page-main">
+        <header className="xs-look-head">
+          <h1 className="xs-h-page">{loading ? '正在解析这一局…' : '想把哪一局摊开来看？'}</h1>
+          <p className="xs-muted">对战局可查看谁领先、谁翻盘；合作局可查看任务进度和队友配合。</p>
+        </header>
+
+        <div className="xs-replay-entry">
+          <form
+            className="xs-replay-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!loading) void runAnalysis(replayInput);
+            }}
+          >
+            <input
+              type="text"
+              className="xs-input"
+              inputMode="numeric"
+              placeholder="16 位对局编号，例如 1797253652230683"
+              aria-label="对局编号"
+              aria-describedby="xs-replay-where"
+              value={replayInput}
+              onChange={(event) => setReplayInput(event.target.value)}
+              readOnly={loading}
+            />
+            <button type="submit" className={`xs-btn ${pendingFile ? 'xs-btn--outline' : 'xs-btn--primary'}`} aria-disabled={loading || undefined} aria-busy={loading || undefined}>
+              <Swap words={['解析对局', '正在解析…']} now={loading ? '正在解析…' : '解析对局'} />
+            </button>
+            {loading && (
+              <button type="button" className="xs-btn xs-btn--outline" onClick={() => request.current?.controller.abort()}>
                 取消
               </button>
-            </span>
+            )}
+          </form>
+          <p className="xs-muted xs-small" id="xs-replay-where">
+            游戏内的对局记录中，每一局都有一个 16 位的对局编号，复制到这里即可。
+          </p>
+          {error && (
+            <p className="xs-note xs-look-note" role="alert">
+              解析失败：{error}
+            </p>
+          )}
+
+          <ul className="xs-cat">
+            <li>
+              <Link className="xs-cat-item" to="/player/matches">
+                <span className="xs-cat-art">
+                  <EntryGlyph name="matches" />
+                </span>
+                <span className="xs-cat-text">
+                  <span className="xs-cat-name">
+                    前往对战记录选择对局
+                    <Mark name="go" />
+                  </span>
+                  <span className="xs-cat-note">无需填写编号，点击对局右侧的“回放”即可逐轮查看</span>
+                </span>
+              </Link>
+            </li>
+            <li
+              data-dragging={dragging || undefined}
+              onDragOver={(event) => {
+                event.preventDefault();
+                if (!desktop) setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDragging(false);
+                const file = event.dataTransfer.files?.[0];
+                if (file && !loading && !desktop) selectFile(file);
+              }}
+            >
+              {filePicker}
+              <button type="button" className="xs-cat-item" aria-disabled={loading || undefined} onClick={() => !loading && fileInput.current?.click()}>
+                <span className="xs-cat-art">
+                  <EntryGlyph name="history" />
+                </span>
+                <span className="xs-cat-text">
+                  <span className="xs-cat-name">选择 .rep 文件</span>
+                  <span className="xs-cat-note">文件会上传到星枢服务器解析，上传前会再次确认</span>
+                </span>
+              </button>
+            </li>
+          </ul>
+          {uploadHint && (
+            <p className="xs-note xs-look-note" role="status">
+              {uploadHint}
+            </p>
+          )}
+          {pendingFile && (
+            <div className="xs-replay-pending" role="status">
+              <span>
+                <b>{pendingFile.name}</b>
+                <span className="xs-muted xs-small">{Math.ceil(pendingFile.size / 1024)} KB。从文件导入的回放没有分享链接。</span>
+              </span>
+              <button type="button" className="xs-btn xs-btn--primary" aria-disabled={loading || undefined} onClick={() => !loading && void runAnalysis(pendingFile)}>
+                上传并解析
+              </button>
+              <button type="button" className="xs-btn xs-btn--quiet" aria-disabled={loading || undefined} onClick={() => !loading && setPendingFile(null)}>
+                取消
+              </button>
+            </div>
           )}
         </div>
 
-        {error && (
-          <p className="xs-note" role="alert">
-            解析失败：{error}
-          </p>
-        )}
-
-        <section aria-labelledby="xs-replay-history">
-          <h2 className="xs-h-section xs-page-section" id="xs-replay-history">
-            本机查看记录
-          </h2>
+        <section className="xs-replay-seen" aria-labelledby="xs-replay-history">
+          <div className="xs-replay-section-head">
+            <h2 className="xs-h-section" id="xs-replay-history">
+              本机查看记录
+            </h2>
+            {history.length > 0 && (
+              <span className="xs-muted xs-small">仅保存在本机，保留最近 {MAX_RECENT} 局；已收藏和有备注的对局另行保留。</span>
+            )}
+          </div>
           {historyIssue && (
-            <p className="xs-note" role="alert">
+            <p className="xs-note xs-look-note" role="alert">
               {historyIssue}
             </p>
           )}
           {history.length === 0 ? (
             <p className="xs-muted">暂无查看记录。查看过的对局会记录在这里，下次可直接打开。</p>
           ) : (
-            <div className="xs-data-list">
-              <div className="xs-data-filters">
-                <Choice
-                  label="查看哪些记录"
-                  value={shelf}
-                  options={[
-                    ['recent', `最近 ${recent.length}`],
-                    ['favorite', `收藏 ${favorites.length}`],
-                    ['notes', `有备注 ${annotated.length}`],
-                  ]}
-                  onChange={setShelf}
-                />
-                <span className="xs-muted xs-small">
-                  仅保存在本机，保留最近 {MAX_RECENT} 局；已收藏和有备注的对局另行保留。
-                </span>
-              </div>
+            <>
+              <Choice
+                label="查看哪些记录"
+                value={shelf}
+                options={[
+                  ['recent', '最近', String(recent.length)],
+                  ['favorite', '收藏', String(favorites.length)],
+                  ['notes', '有备注', String(annotated.length)],
+                ]}
+                onChange={setShelf}
+              />
               {shelfItems.length === 0 ? (
-                <p className="xs-look-empty xs-muted">{shelf === 'favorite' ? '暂无收藏的对局。' : shelf === 'notes' ? '暂无带备注的对局。' : '最近没有查看记录。'}</p>
+                <p className="xs-muted">{shelf === 'favorite' ? '暂无收藏的对局。' : shelf === 'notes' ? '暂无带备注的对局。' : '最近没有查看记录。'}</p>
               ) : (
-                <ul className="xs-rows">
+                <ul className="xs-replay-history">
                   {shelfItems.map((item) => {
                     const needsFile = item.source === 'upload' && !session.has(item.key);
+                    const title = [replayTitle(item), item.outcomeLabel || '对局结束'].filter(Boolean).join('，');
                     return (
-                      <li key={item.key} className="xs-row xs-replay-history">
-                        <span className={`xs-tile${item.favorite ? ' xs-tile--on' : ''}`} aria-hidden="true">
+                      <li key={item.key} className="xs-replay-jump" data-off={loading || undefined}>
+                        <span className="xs-tile" aria-hidden="true">
                           {[...item.mapName.trim()][0] || '局'}
                         </span>
                         <span className="xs-row-main">
-                          <span className="xs-row-title">
-                            {[item.mapName, item.difficultyName].filter(Boolean).join(' · ')}，{item.outcomeLabel || '对局结束'}
+                          <button type="button" className="xs-row-title xs-replay-jump-key" aria-disabled={loading || undefined} onClick={() => !loading && openFromHistory(item)}>
+                            {title}
+                            <span className="xs-sr">，{needsFile ? '需要重新选择文件' : '打开'}</span>
+                          </button>
+                          <span className="xs-muted xs-small">
+                            {replayRoundLabel(item.rounds)}，{formatTime(item.savedAt)} 查看，
+                            {item.source === 'upload' ? `从文件导入${needsFile ? '，需要重新选择文件' : ''}` : `编号 ${item.replayId}`}
                           </span>
-                          <span className="xs-row-note">
-                            {item.source === 'upload' ? '从文件导入' : '国服'}，{item.replayId}，{replayRoundLabel(item.rounds)}，{formatTime(item.savedAt)}
-                          </span>
-                          {item.playersSummary && <span className="xs-muted xs-small">{item.playersSummary}</span>}
+                          {item.playersSummary && (
+                            <span className="xs-muted xs-small xs-replay-roster" title={roster(item.playersSummary)}>
+                              {roster(item.playersSummary)}
+                            </span>
+                          )}
                           <NoteInput item={item} recent={recent.includes(item)} save={saveNote} />
                         </span>
-                        <span className="xs-replay-actions">
-                          <button type="button" className="xs-btn xs-btn--primary xs-btn--sm" disabled={loading} onClick={() => openFromHistory(item)}>
-                            {needsFile ? '重新选择文件' : '打开'}
-                          </button>
+                        <span className="xs-replay-history-keys">
+                          {removing !== item.key && (
+                            <button
+                              type="button"
+                              className="xs-btn xs-btn--quiet xs-btn--sm xs-replay-star"
+                              aria-pressed={item.favorite}
+                              aria-label={item.favorite ? `取消收藏${title}` : `收藏${title}`}
+                              title={item.favorite ? '取消收藏' : '收藏'}
+                              onClick={() => changeHistory(() => toggleReplayFavorite(item.key))}
+                            >
+                              <Mark name="star" />
+                            </button>
+                          )}
+                          {/* 确认时还是同一个按钮，键盘的焦点不会丢。 */}
                           <button
+                            key="remove"
                             type="button"
-                            className="xs-btn xs-btn--outline xs-btn--sm"
-                            aria-pressed={item.favorite}
-                            onClick={() => changeHistory(() => toggleReplayFavorite(item.key))}
+                            className={`xs-btn xs-btn--sm ${removing === item.key ? 'xs-btn--outline' : 'xs-btn--quiet'}`}
+                            aria-label={`${removing === item.key ? '确认删除' : '删除'}${title}的记录`}
+                            onClick={(event) => {
+                              if (removing !== item.key) {
+                                setRemoving(item.key);
+                                return;
+                              }
+                              // 这一行马上就没了，焦点先交给旁边那一行的“删除”，键盘可以接着删。
+                              const row = event.currentTarget.closest('li');
+                              (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>('.xs-replay-history-keys button:last-child')?.focus();
+                              setRemoving(null);
+                              changeHistory(() => removeReplayHistory(item.key));
+                            }}
                           >
-                            {item.favorite ? '已收藏' : '收藏'}
+                            {removing === item.key ? '确认删除' : '删除'}
                           </button>
-                          {removing === item.key ? (
-                            <>
-                              <button
-                                type="button"
-                                className="xs-btn xs-btn--outline xs-btn--sm"
-                                onClick={() => {
-                                  setRemoving(null);
-                                  changeHistory(() => removeReplayHistory(item.key));
-                                }}
-                              >
-                                确认删除
-                              </button>
-                              <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => setRemoving(null)}>
-                                取消
-                              </button>
-                            </>
-                          ) : (
-                            <button type="button" className="xs-btn xs-btn--quiet xs-btn--sm" onClick={() => setRemoving(item.key)}>
-                              删除
+                          {removing === item.key && (
+                            <button
+                              type="button"
+                              className="xs-btn xs-btn--quiet xs-btn--sm"
+                              onClick={(event) => {
+                                (event.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
+                                setRemoving(null);
+                              }}
+                            >
+                              取消
                             </button>
                           )}
                         </span>
@@ -595,33 +673,10 @@ export default function ReplayPage() {
                   })}
                 </ul>
               )}
-            </div>
+            </>
           )}
         </section>
       </div>
-
-      <aside className="xs-page-side xs-data-side">
-        <section aria-labelledby="xs-replay-where">
-          <h2 className="xs-h-section" id="xs-replay-where">
-            如何找到对局编号
-          </h2>
-          <p className="xs-muted">游戏内的对局记录中，每一局都有一个 16 位的对局编号，复制到这里即可。也可以从星枢的对战记录中直接打开一局。</p>
-          <Link className="xs-link" to="/player/matches">
-            前往对战记录选择对局
-          </Link>
-        </section>
-        <section aria-labelledby="xs-replay-what">
-          <h2 className="xs-h-section" id="xs-replay-what">
-            可查看的内容
-          </h2>
-          <ul className="xs-replay-points">
-            <li>本局的名场面，点击可跳转到棋盘上对应的一步</li>
-            <li>每位玩家的伤害、经济、筹码，以及逐轮走势</li>
-            <li>谁向谁转了星币，哪些轮次可到店但未去</li>
-            <li>整局逐步回放，可保存为网页、图片或打印</li>
-          </ul>
-        </section>
-      </aside>
     </div>
   );
 }

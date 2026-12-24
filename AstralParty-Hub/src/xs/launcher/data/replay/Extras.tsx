@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { replayMissions } from '../../../../shared/replayEvidence';
-import { chipPlayerName, chipPoolLabel, chosenChip, heldChipNames, replayChipIcon } from '../../../../pages/player/replay/replayChipIcons';
+import { chipPlayerName, chipPoolLabel, chosenChip, heldChipNames, replayChipIcons } from '../../../../pages/player/replay/replayChipIcons';
 import {
   buildStandaloneHtmlReport,
   formatPre6Rate,
@@ -27,10 +27,11 @@ import {
   replayRoundLabel,
   reportBossTotal,
 } from '../../../../pages/player/replay/replayShared';
-import { Choice } from '../../controls';
-import { GameArt } from '../codex/art';
+import { Choice, Swap } from '../../controls';
+import { Mark } from '../../Glyph';
 import { focusAround } from './focus';
-import { JumpButton, SeatDot, SortHead, Who, useSort, type Jump, type Report } from './parts';
+import { ChipIcons, SeatDot, SortHead, Who, replayTitle, usePeek, useSort, type Jump, type Report } from './parts';
+import { plain } from './stepText';
 
 function fileToken(raw: string): string {
   const cleaned = String(raw || '')
@@ -80,19 +81,25 @@ function PosterPagePicker({ poster }: { poster: ReturnType<typeof usePoster> }) 
     <select className="xs-select" aria-label="保存哪一页" value={poster.page} disabled={poster.busy} onChange={(event) => poster.setPage(Number(event.target.value))}>
       {poster.pages.map((part, index) => (
         <option key={index} value={index + 1}>
-          第 {index + 1} / {poster.pages.length} 页（{part.end > part.start ? `第 ${part.start + 1}–${part.end} 次选择` : '玩家战绩'}）
+          第 {index + 1} / {poster.pages.length} 页（{part.end > part.start ? `第 ${part.start + 1} 到 ${part.end} 次选择` : '玩家战绩'}）
         </option>
       ))}
     </select>
   );
 }
 
-/** 筹码：每一次选筹码时摆出来的是哪几枚、选了哪枚、刷新了几次。 */
+/** 筹码：每一次选筹码时摆出来的是哪几枚、选了哪枚、刷新了几次。按轮次分段，同一轮的几个人并排。 */
 export function ChipsView({ report, onJump }: { report: Report; onJump: Jump }) {
   const [who, setWho] = useState('all');
   const targets = useMemo(() => replayEventTargets(report), [report]);
   const events = useMemo(() => (who === 'all' ? report.chipEvents : report.chipEvents.filter((event) => event.pid === who)), [report.chipEvents, who]);
+  const rounds = useMemo(() => {
+    const groups = new Map<number, Report['chipEvents']>();
+    for (const event of events) groups.set(event.round, [...(groups.get(event.round) ?? []), event]);
+    return [...groups];
+  }, [events]);
   const poster = usePoster(report);
+  const peek = usePeek();
 
   return (
     <div className="xs-replay-view xs-replay-wide">
@@ -108,13 +115,13 @@ export function ChipsView({ report, onJump }: { report: Report; onJump: Jump }) 
         />
         <span className="xs-replay-actions">
           <PosterPagePicker poster={poster} />
-          <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={poster.busy} onClick={poster.save}>
-            {poster.busy ? '正在生成…' : '保存为长图'}
+          <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" aria-disabled={poster.busy || undefined} aria-busy={poster.busy || undefined} onClick={poster.save}>
+            <Swap words={['保存为长图', '正在生成…']} now={poster.busy ? '正在生成…' : '保存为长图'} />
           </button>
         </span>
       </div>
       {poster.failed && (
-        <p className="xs-note" role="alert">
+        <p className="xs-note xs-look-note" role="alert">
           图片生成失败。请重试，或在“导出”中保存为网页战报。
         </p>
       )}
@@ -122,75 +129,83 @@ export function ChipsView({ report, onJump }: { report: Report; onJump: Jump }) 
       {events.length === 0 ? (
         <p className="xs-look-empty xs-muted">当前筛选下没有筹码选择记录。</p>
       ) : (
-        <ul className="xs-replay-picks">
-          {events.map((event, index) => {
-            const player = report.players.find((candidate) => candidate.id === event.pid);
-            const chosen = chosenChip(event);
-            const target = targets.get(event);
-            return (
-              <li key={`${event.round}-${event.pid}-${event.order}-${index}`}>
-                <div className="xs-replay-pick-head">
-                  <span className="xs-tile" aria-hidden="true">
-                    {event.round}
-                  </span>
-                  <span className="xs-row-main">
-                    <span className="xs-row-title">
+        <div className="xs-replay-peek-host" ref={peek.host}>
+          {rounds.map(([round, picks]) => (
+            <section key={round} className="xs-replay-round" aria-labelledby={`xs-replay-round-${round}`}>
+              <h2 className="xs-h-section" id={`xs-replay-round-${round}`}>
+                第 {round} 轮
+              </h2>
+              <ul className="xs-replay-picks">
+                {picks.map((event, index) => {
+                  const player = report.players.find((candidate) => candidate.id === event.pid);
+                  const chosen = chosenChip(event);
+                  const target = targets.get(event);
+                  const name = chipPlayerName(event, player);
+                  const title = (
+                    <>
                       <SeatDot color={playerSeatColor(player, 1)} />
-                      {chipPlayerName(event, player)}
+                      {name}
                       {chosen.id != null ? ` 选择了 ${chosen.name}` : `：${chosen.name}`}
-                    </span>
-                    <span className="xs-row-note">
-                      第 {event.round} 轮，来自{event.source || '筹码'}
-                      {event.order != null && `，第 ${event.order} 次`}，{rerollText(event.rerollCount)}
-                    </span>
-                  </span>
-                  {target && (
-                    <JumpButton
-                      precise={target.precision === 'step'}
-                      onClick={() =>
-                        onJump(
-                          target.position,
-                          focusAround(
-                            report.steps,
-                            target.position,
-                            target.precision === 'step',
-                            `${chipPlayerName(event, player)} 选择筹码`,
-                            chosen.id != null ? `第 ${event.round} 轮，选择了 ${chosen.name}` : `第 ${event.round} 轮`,
-                          ),
-                        )
-                      }
-                    />
-                  )}
-                </div>
-                {(event.pools || []).map((pool, poolIndex) => (
-                  <div key={poolIndex} className="xs-replay-pool">
-                    <span className="xs-muted xs-small">{chipPoolLabel(event, poolIndex)}</span>
-                    <ul>
-                      {pool.map((raw, chipIndex) => {
-                        const chip = replayChipIcon(raw, chipIndex);
-                        const picked = poolIndex === event.pools.length - 1 && raw.id === chosen.id;
+                    </>
+                  );
+                  return (
+                    <li key={`${event.pid}-${event.order}-${index}`}>
+                      <div className="xs-replay-jump xs-replay-pick-head">
+                        <span className="xs-row-main">
+                          {target ? (
+                            <button
+                              type="button"
+                              className="xs-row-title xs-replay-jump-key"
+                              onClick={() =>
+                                onJump(
+                                  target.position,
+                                  focusAround(
+                                    report.steps,
+                                    target.position,
+                                    target.precision === 'step',
+                                    `${name} 选择筹码`,
+                                    chosen.id != null ? `第 ${round} 轮，选择了 ${chosen.name}` : `第 ${round} 轮`,
+                                  ),
+                                )
+                              }
+                            >
+                              {title}
+                              <span className="xs-sr">，{target.precision === 'step' ? '回看这一步' : '回看本轮'}</span>
+                            </button>
+                          ) : (
+                            <span className="xs-row-title">{title}</span>
+                          )}
+                          <span className="xs-muted xs-small">
+                            来自{event.source || '筹码'}
+                            {event.order != null && `，第 ${event.order} 次`}，{rerollText(event.rerollCount)}
+                          </span>
+                        </span>
+                        {target && (
+                          <span className="xs-replay-jump-go" aria-hidden="true">
+                            {target.precision === 'step' ? '回看这一步' : '回看本轮'}
+                            <Mark name="go" />
+                          </span>
+                        )}
+                      </div>
+                      {(event.pools || []).map((pool, poolIndex) => {
+                        const [label, count] = chipPoolLabel(event, poolIndex).split(' · ');
+                        // 选中的一定在最后一次摆出来的里面。同一枚摆了两个时只标一个。
+                        const chosenAt = poolIndex === event.pools.length - 1 ? pool.findIndex((chip) => chip.id === chosen.id) : -1;
                         return (
-                          <li key={chip.key} data-picked={picked}>
-                            <span className="xs-replay-chip" data-tone={chip.tone}>
-                              <GameArt asset={chip.asset} name={chip.name} />
-                            </span>
-                            <span className="xs-row-main">
-                              <b>
-                                {chip.name}
-                                {picked && <span className="xs-tag xs-replay-inline-tag">已选择</span>}
-                              </b>
-                              {chip.text && <span className="xs-muted xs-small">{chip.text}</span>}
-                            </span>
-                          </li>
+                          <div key={poolIndex} className="xs-replay-pool">
+                            <span className="xs-muted xs-small">{pool.length ? label : `${label}，${count}`}</span>
+                            <ChipIcons named chips={replayChipIcons(pool)} label={`${name}，${label}`} peek={peek} picked={(at) => at === chosenAt} />
+                          </div>
                         );
                       })}
-                    </ul>
-                  </div>
-                ))}
-              </li>
-            );
-          })}
-        </ul>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+          {peek.card}
+        </div>
       )}
     </div>
   );
@@ -221,7 +236,7 @@ export function ExportView({ report }: { report: Report }) {
   }, [report.players, report.meta.rounds, sort.key, sort.dir]);
 
   return (
-    <div className="xs-replay-view xs-replay-wide">
+    <div className="xs-replay-view xs-replay-wide xs-replay-export">
       <section aria-labelledby="xs-replay-files" className="xs-replay-noprint">
         <h2 className="xs-h-section" id="xs-replay-files">
           保存为文件
@@ -235,7 +250,7 @@ export function ExportView({ report }: { report: Report }) {
             </span>
             <button
               type="button"
-              className="xs-btn xs-btn--outline xs-btn--sm"
+              className="xs-btn xs-btn--primary xs-btn--sm"
               onClick={() => download(`xingshu-report-${fileToken(report.replayId)}.html`, buildStandaloneHtmlReport(report), 'text/html;charset=utf-8')}
             >
               保存为 .html
@@ -245,13 +260,14 @@ export function ExportView({ report }: { report: Report }) {
             <span className="xs-row-main">
               <span className="xs-row-title">筹码长图</span>
               <span className="xs-row-note">
-                一张 1080 宽的长图，包含 {report.players.length} 个角色的战绩和 {report.chipEvents.length} 次筹码选择。
+                {poster.pages.length > 1 ? `宽 1080 像素的长图，共 ${poster.pages.length} 页，每次保存一页。` : '一张宽 1080 像素的长图。'}包含 {report.players.length} 个角色的战绩和{' '}
+                {report.chipEvents.length} 次筹码选择。
               </span>
             </span>
             <span className="xs-replay-actions">
               <PosterPagePicker poster={poster} />
-              <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={poster.busy} onClick={poster.save}>
-                {poster.busy ? '正在生成…' : '保存为 .png'}
+              <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" aria-disabled={poster.busy || undefined} aria-busy={poster.busy || undefined} onClick={poster.save}>
+                <Swap words={['保存为 .png', '正在生成…']} now={poster.busy ? '正在生成…' : '保存为 .png'} />
               </button>
             </span>
           </li>
@@ -272,7 +288,7 @@ export function ExportView({ report }: { report: Report }) {
           </li>
         </ul>
         {poster.failed && (
-          <p className="xs-note" role="alert">
+          <p className="xs-note xs-look-note" role="alert">
             图片生成失败。请重试，或先保存为网页战报。
           </p>
         )}
@@ -281,25 +297,25 @@ export function ExportView({ report }: { report: Report }) {
       <section aria-labelledby="xs-replay-sheet" className="xs-replay-print">
         <div className="xs-replay-section-head xs-page-section">
           <h2 className="xs-h-section" id="xs-replay-sheet">
-            {[report.meta.mapName, report.meta.difficultyName].filter(Boolean).join(' · ')} 整局总表
+            {replayTitle(report.meta)}整局总表
           </h2>
           <button type="button" className="xs-btn xs-btn--outline xs-btn--sm xs-replay-noprint" onClick={() => window.print()}>
             打印，或另存为 PDF
           </button>
         </div>
         <p className="xs-muted xs-small">
-          {replayReportPerspective(report)}，对局编号 {report.replayId}，{replayRoundLabel(report.meta.rounds)}，{formatDuration(report.meta.durationSec)}，
-          {replayOutcome(report).label}，{report.meta.roomMode}，版本 {report.meta.version}
+          {plain(replayReportPerspective(report))}，对局编号 {report.replayId}，{replayRoundLabel(report.meta.rounds)}，{formatDuration(report.meta.durationSec)}，
+          {replayOutcome(report).label}，{report.meta.roomMode}，版本 {report.meta.version}。
         </p>
         <div className="xs-replay-table-wrap">
-          <table className="xs-replay-table">
+          <table className="xs-replay-table xs-replay-sheet">
             <thead>
               <tr>
                 <SortHead id="slot" sort={sort} num={false}>
                   玩家
                 </SortHead>
                 <SortHead id="totalDamage" sort={sort}>
-                  总伤害 / 有效
+                  输出伤害 / 有效
                 </SortHead>
                 <SortHead id="bossDamage" sort={sort}>
                   任务怪 / Boss{bossTotal ? '（占比）' : ''}
@@ -313,21 +329,16 @@ export function ExportView({ report }: { report: Report }) {
                 <SortHead id="pre6Willingness" sort={sort}>
                   {coop && '转出 / '}前 6 轮代付率
                 </SortHead>
-                <th>结算时的筹码</th>
               </tr>
             </thead>
-            <tbody>
-              {players.map((player) => {
-                const rank = individualRank(report, player);
-                return (
-                  <tr key={player.id}>
+            {players.map((player) => {
+              const rank = individualRank(report, player);
+              const who = [player.nick, rank != null && `第 ${rank} 名`, player === finisher && 'Boss 最后一击'].filter(Boolean).join('，');
+              return (
+                <tbody key={player.id}>
+                  <tr>
                     <td>
                       <Who player={player} />
-                      <span className="xs-muted xs-small xs-replay-sub">
-                        {player.nick}
-                        {rank != null && `，第 ${rank} 名`}
-                        {player === finisher && '，Boss 最后一击'}
-                      </span>
                     </td>
                     <td className="is-num">
                       <b>{formatInt(player.totalDamage)}</b> / {formatInt(player.realDamage)}
@@ -345,11 +356,15 @@ export function ExportView({ report }: { report: Report }) {
                       {coop && `${formatInt(player.transferOut)} / `}
                       {formatPre6Rate(player, report.meta.rounds)}
                     </td>
-                    <td className="xs-small xs-replay-held-names">{heldChipNames(player.relics) || '无'}</td>
                   </tr>
-                );
-              })}
-            </tbody>
+                  <tr>
+                    <td colSpan={6} className="xs-muted xs-small">
+                      {who}。结算时的筹码：{heldChipNames(player.relics).split(' · ').join('、') || '无'}
+                    </td>
+                  </tr>
+                </tbody>
+              );
+            })}
           </table>
         </div>
         <div className="xs-replay-sheet-notes">
@@ -358,7 +373,7 @@ export function ExportView({ report }: { report: Report }) {
               <h3 className="xs-replay-h3">{coop ? '协作记录' : '本局要点'}</h3>
               <ul className="xs-replay-points">
                 {observations.map((line, index) => (
-                  <li key={index}>{line}</li>
+                  <li key={index}>{plain(line)}</li>
                 ))}
               </ul>
             </div>
@@ -372,7 +387,7 @@ export function ExportView({ report }: { report: Report }) {
                   return (
                     <li key={index}>
                       {mission.title}
-                      {(!completed || percent != null) && `，${formatInt(mission.progress)}/${formatInt(mission.total)}`}，{status}
+                      {(!completed || percent != null) && `，${formatInt(mission.progress)} / ${formatInt(mission.total)}`}，{plain(status)}
                     </li>
                   );
                 })}

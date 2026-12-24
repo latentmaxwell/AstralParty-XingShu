@@ -441,7 +441,7 @@ async function main() {
     const selectorCode = fs.readFileSync(accountSelectorPath, 'utf-8');
     assert(selectorCode.includes("managedStatus === 'AVAILABLE'"), 'Handles AVAILABLE dynamically');
     assert(selectorCode.includes("managedStatus === 'ERROR'"), 'Handles ERROR dynamically');
-    assert(selectorCode.includes('申请托管观战会话'), 'Renders allocation action for AVAILABLE');
+    assert(selectorCode.includes('申请托管账号'), 'Renders allocation action for AVAILABLE');
     assert(selectorCode.includes('可用（随时可分配）'), 'Renders "可用（随时可分配）" for AVAILABLE');
     assert(selectorCode.includes('managedMessage'), 'Renders dynamic provider message');
     assert(selectorCode.includes('userAccountInfo'), 'Consumes userAccountInfo');

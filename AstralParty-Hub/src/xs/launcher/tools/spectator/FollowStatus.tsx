@@ -1,6 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import type { AutoFollowContext, AutoFollowState } from '../../../../services/autoFollowStateMachine';
+import { Mark } from '../../Glyph';
 import { followText, platformText } from './words';
+
+/** 断开以后再让它进房，后台会先把小号的游戏启动起来，不用自己去启动。 */
+const DROPPED: [string, string] = [
+  '让小号重新进房时，星枢会先启动它的游戏，登录后自动进入这一局。',
+  'Send the alt in again and XingShu starts its game first; once logged in, it joins this match by itself.',
+];
 
 /** 没进成的原因，换成人话。没有对应说法的原因返回空，由调用的地方显示服务自己给的说明。 */
 function reasonText(reason: string | null, zh: boolean): string {
@@ -8,40 +15,84 @@ function reasonText(reason: string | null, zh: boolean): string {
   const table: Record<string, [string, string]> = {
     CLIENT_LAUNCH_FAILED: ['小号的游戏未能启动。', 'The alt’s game failed to start.'],
     RUNTIME_CONNECT_TIMEOUT: ['小号的游戏已启动，但始终未连接星枢。', 'The alt’s game started but never connected to XingShu.'],
-    LOGIN_TIMEOUT: ['小号的游戏已连接，但始终未完成登录。', 'The alt’s game connected but never finished logging in.'],
+    LOGIN_TIMEOUT: ['小号的游戏已连接，但始终未完成登录。请在它的游戏里登录后，再让它重新进房。', 'The alt’s game connected but never finished logging in. Log in there, then send it in again.'],
     WRONG_ACCOUNT_LOGGED_IN: ['小号的游戏登录的不是你记录的账号。', 'The alt’s game is logged in to a different account than the bound one.'],
     WATCH_JOIN_REJECTED: ['游戏拒绝了此次观战，可能是房间不允许观战，或观战码已失效。', 'The game refused to let the alt spectate. The room may not allow it, or the watch code expired.'],
     WATCH_JOIN_TIMEOUT: ['已通知小号进房，但长时间未能进入。', 'The alt was told to join, but it never got in.'],
     WATCH_TARGET_INVALID: ['房间或观战码无效。', 'The room or watch code is not valid.'],
-    DISCONNECTED_DURING_JOIN: ['请先重新启动小号的游戏，再让它重新进房。', 'Start the alt’s game again, then send it in once more.'],
-    SPECTATOR_DISCONNECTED: ['请先重新启动小号的游戏，再让它重新进房。', 'Start the alt’s game again, then send it in once more.'],
+    DISCONNECTED_DURING_JOIN: DROPPED,
+    SPECTATOR_DISCONNECTED: DROPPED,
     SECURITY_VIOLATION: ['星枢已拦截此次指令：观战指令只会发送给你记录的小号。', 'XingShu blocked the command: spectate commands only ever go to your bound alt.'],
   };
   const text = table[reason];
   return text ? text[zh ? 0 : 1] : '';
 }
 
+/** 小号进过房、后来断开了，不是没进去。 */
+export function wasDropped(context: AutoFollowContext) {
+  return context.failureReason === 'SPECTATOR_DISCONNECTED' || context.failureReason === 'DISCONNECTED_DURING_JOIN';
+}
+
+/**
+ * 自动跟随走到哪一步了。没进成时由 FollowFailed 说。
+ * recognised：星枢认不认得出小号的游戏里登录的是谁；认不出就跟不了。
+ * showTarget：要进的房间和页面上写着的这一局不是同一个（比如手动输了观战码），才要说出来。
+ */
 export function FollowStatus({
   state,
   context,
+  recognised,
+  showTarget,
+  zh,
+}: {
+  state: AutoFollowState;
+  context: AutoFollowContext;
+  recognised: boolean;
+  showTarget: boolean;
+  zh: boolean;
+}) {
+  const target = context.activeTarget;
+  const targetCode = target?.watchCode || target?.spectatorCode || null;
+  return (
+    <p className="xs-muted" role="status">
+      <span className="xs-dot xs-spec-dot" data-on={state === 'SPECTATING'} aria-hidden="true" />
+      {followText(state, platformText(context.targetPlatform, zh), recognised, zh)}
+      {showTarget && target && state !== 'SPECTATING' && state !== 'MAIN_MATCH_ENDED' && (
+        <>
+          {zh ? '目标：' : ' Target: '}
+          {target.roomId > 0 && (zh ? `房间 #${target.roomId}` : `room #${target.roomId}`)}
+          {targetCode && (zh ? `${target.roomId > 0 ? '，' : ''}观战码 ${targetCode}` : `${target.roomId > 0 ? ', ' : ''}watch code ${targetCode}`)}
+          {zh ? '。' : '.'}
+        </>
+      )}
+    </p>
+  );
+}
+
+/** 小号没进成，或者进去以后断开了：为什么，接下来怎么办。小号没连着时，输观战码也进不去，就不摆那个框。 */
+export function FollowFailed({
+  context,
+  connected,
+  lead = '',
   onRetry,
   onManualJoin,
   onReset,
   zh,
 }: {
-  state: AutoFollowState;
   context: AutoFollowContext;
+  connected: boolean;
+  /** 放在原因前面的一句，比如下面的手牌已经不更新了 */
+  lead?: string;
   onRetry: () => void;
   onManualJoin: (code: string) => void;
   onReset: () => void;
   zh: boolean;
 }) {
   const [code, setCode] = useState('');
-  const failed = state === 'AUTO_JOIN_FAILED';
-  const target = context.activeTarget;
-  const targetCode = target?.watchCode || target?.spectatorCode || null;
-  const why = failed ? reasonText(context.failureReason, zh) : '';
-  const dropped = failed && (context.failureReason === 'SPECTATOR_DISCONNECTED' || context.failureReason === 'DISCONNECTED_DURING_JOIN');
+  const why =
+    reasonText(context.failureReason, zh) ||
+    context.failureMessage ||
+    (zh ? '观战指令发出后未成功，可能是超时，也可能是房间不允许进入。' : 'The spectate command did not succeed. It may have timed out, or the room refused it.');
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -50,46 +101,35 @@ export function FollowStatus({
   };
 
   return (
-    <div className="xs-spec-follow">
-      <p className="xs-spec-follow-now" role="status">
-        <span className="xs-dot xs-tool-dot" data-on={state === 'SPECTATING'} aria-hidden="true" />
-        {dropped ? (zh ? '小号已断开，本局观战已停止。' : 'The alt disconnected, so spectating this match stopped.') : followText(state, platformText(context.targetPlatform, zh), zh)}
-        {target && !failed && state !== 'SPECTATING' && state !== 'MAIN_MATCH_ENDED' && (
-          <span className="xs-muted">
-            {zh ? ' 目标：' : ' Target: '}
-            {target.roomId > 0 && (zh ? `房间 #${target.roomId}` : `room #${target.roomId}`)}
-            {targetCode && (zh ? `${target.roomId > 0 ? '，' : ''}观战码 ${targetCode}` : `${target.roomId > 0 ? ', ' : ''}watch code ${targetCode}`)}
-            {zh ? '。' : '.'}
-          </span>
-        )}
+    <div className="xs-spec-failed">
+      <p className="xs-note xs-look-note" role="alert">
+        {lead}
+        {lead && !zh && ' '}
+        {why}
+        {context.retryCount > 0 && (zh ? `已重试 ${context.retryCount} 次。` : ` Already retried ${context.retryCount} time(s).`)}
       </p>
-
-      {failed && (
-        <div className="xs-note xs-spec-failed">
-          <p>{why || context.failureMessage || (zh ? '观战指令发出后未成功，可能是超时，也可能是房间不允许进入。' : 'The spectate command did not succeed. It may have timed out, or the room refused it.')}</p>
-          {context.retryCount > 0 && <p className="xs-small">{zh ? `已自动重试 ${context.retryCount} 次。` : `Already retried ${context.retryCount} time(s).`}</p>}
-          <div className="xs-spec-failed-actions">
-            <button type="button" className="xs-btn xs-btn--primary" onClick={onRetry}>
-              {zh ? '让小号重新进房' : 'Send the alt in again'}
-            </button>
-            <button type="button" className="xs-btn xs-btn--quiet" onClick={onReset}>
-              {zh ? '本局不跟随' : 'Skip this match'}
-            </button>
-          </div>
-          <form className="xs-tool-send xs-spec-manual" onSubmit={submit}>
-            <input
-              className="xs-input"
-              value={code}
-              maxLength={64}
-              onChange={(event) => setCode(event.target.value)}
-              placeholder={zh ? '或手动输入观战码（可在游戏的房间界面查看）' : 'Or type the watch code (shown on the room screen in game)'}
-              aria-label={zh ? '观战码' : 'Watch code'}
-            />
-            <button type="submit" className="xs-btn xs-btn--outline" disabled={!code.trim()}>
-              {zh ? '用此观战码进房' : 'Join with this code'}
-            </button>
-          </form>
-        </div>
+      <div className="xs-look-actions">
+        <button type="button" className="xs-btn xs-btn--primary" onClick={onRetry}>
+          {zh ? '让小号重新进房' : 'Send the alt in again'}
+        </button>
+        <button type="button" className="xs-btn xs-btn--quiet" onClick={onReset}>
+          {zh ? '本局不跟随' : 'Skip this match'}
+        </button>
+      </div>
+      {connected && (
+        <form className="xs-spec-manual" onSubmit={submit}>
+          <input
+            className="xs-input"
+            value={code}
+            maxLength={64}
+            onChange={(event) => setCode(event.target.value)}
+            placeholder={zh ? '或手动输入观战码（可在游戏的房间界面查看）' : 'Or type the watch code (shown on the room screen in game)'}
+            aria-label={zh ? '观战码' : 'Watch code'}
+          />
+          <button type="submit" className="xs-btn xs-btn--outline" aria-disabled={!code.trim() || undefined}>
+            {zh ? '用此观战码进房' : 'Join with this code'}
+          </button>
+        </form>
       )}
     </div>
   );
@@ -112,7 +152,7 @@ export function FollowDetails({
   const none = zh ? '无' : 'none';
   const history = (context.history ?? []).slice(-5);
   return (
-    <details className="xs-spec-details">
+    <details className="xs-fold xs-spec-details">
       <summary>{zh ? '排查问题用的详细信息' : 'Details for troubleshooting'}</summary>
       <dl className="xs-facts">
         <div>
@@ -153,9 +193,10 @@ export function FollowDetails({
           {history.map((entry, index) => (
             <li key={`${entry.timestamp}-${index}`}>
               <time>{new Date(entry.timestamp).toLocaleTimeString()}</time>
-              <code>
-                {entry.from} → {entry.to}
-              </code>
+              <code>{entry.from}</code>
+              <Mark name="arrow" />
+              <span className="xs-sr">{zh ? '变为' : 'to'}</span>
+              <code>{entry.to}</code>
               <span className="xs-muted">{entry.trigger}</span>
             </li>
           ))}

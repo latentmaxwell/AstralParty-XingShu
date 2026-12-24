@@ -57,3 +57,14 @@ export function stepText(step: ReplayStep): StepText {
   cache.set(step, text);
   return text;
 }
+
+/** 算数的那些文件把几段话用“·”和“→”连着，导出的文件里也在用。界面上换成标点和字。 */
+export function plain(text: string) {
+  return text
+    .replace(/(点) · ([+-][\d,]+ 星币)/g, '$1（$2）')
+    .replace(/(任务伤害|最后一击) · /g, '$1：')
+    .replace(/ ?(-?[\d,]+) → ([\d,]+) 星币/g, '从 $1 增至 $2 星币')
+    .replace(/ → /g, ' 转给 ')
+    .replace(/BOSS/g, 'Boss')
+    .replace(/ · /g, '，');
+}

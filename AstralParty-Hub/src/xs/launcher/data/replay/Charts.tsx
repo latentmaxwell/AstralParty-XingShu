@@ -2,8 +2,8 @@ import { useMemo, useRef, useState, type CSSProperties, type PointerEvent, type 
 import type { ReplayRoundTrendPlayerStats } from '../../../../shared/webCloudClient';
 import { chartTooltipPosition, roundChartLayout, trendPath } from '../../../../pages/player/replay/replayCharts';
 import { trendCounter, trendGains } from '../../../../pages/player/replay/replayCounters';
-import { economyNet, trendReading } from '../../../../pages/player/replay/replayOverview';
-import { formatSignedInt, heroDisplayName, playerSeatColor } from '../../../../pages/player/replay/replayShared';
+import { economyNet } from '../../../../pages/player/replay/replayOverview';
+import { formatInt, formatSignedInt, heroDisplayName, playerSeatColor } from '../../../../pages/player/replay/replayShared';
 import { SeatDot, type Report } from './parts';
 
 export type TrendMetric = keyof ReplayRoundTrendPlayerStats;
@@ -178,7 +178,8 @@ export function TrendChart({ report, metric }: { report: Report; metric: TrendMe
                     <SeatDot color={playerSeatColor(player)} />
                     {player.label} {heroDisplayName(player)}
                   </span>
-                  <b>{trendReading(trendCounter(activeRow, player, metric), gains.get(player.id)?.get(activeRow.round))}</b>
+                  <b>{formatInt(trendCounter(activeRow, player, metric))}</b>
+                  <span className="xs-muted">本轮 {formatSignedInt(gains.get(player.id)?.get(activeRow.round))}</span>
                 </span>
               ))}
           </div>

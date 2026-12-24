@@ -239,8 +239,19 @@ export function usePhone(zh: boolean) {
       void inspect(serialRef.current, next);
     },
     pickApk: () =>
-      pickAndRun(zh ? '选择星枢手机版的 APK 安装包' : 'Choose a XingShu Android APK', 'Android 安装包 (*.apk)|*.apk', 'install-local-apk', zh ? '正在将所选的 APK 安装到手机…' : 'Installing this APK on the phone…'),
-    pickAdb: () => pickAndRun(zh ? '选择电脑上的 adb.exe' : 'Choose adb.exe on this computer', 'ADB 工具 (adb.exe)|adb.exe', 'set-adb-path', zh ? '正在确认所选的 adb.exe 可用…' : 'Checking this adb.exe…'),
+      pickAndRun(
+        zh ? '选择星枢手机版的 APK 安装包' : 'Choose a XingShu Android APK',
+        `${zh ? 'Android 安装包' : 'Android package'} (*.apk)|*.apk`,
+        'install-local-apk',
+        zh ? '正在将所选的 APK 安装到手机…' : 'Installing this APK on the phone…',
+      ),
+    pickAdb: () =>
+      pickAndRun(
+        zh ? '选择电脑上的 adb.exe' : 'Choose adb.exe on this computer',
+        `${zh ? 'ADB 工具' : 'ADB tool'} (adb.exe)|adb.exe`,
+        'set-adb-path',
+        zh ? '正在确认所选的 adb.exe 可用…' : 'Checking this adb.exe…',
+      ),
     dismissResult: () => setResult(''),
     dismissError: () => setError(''),
     dismissConflict: () => setConflict(''),

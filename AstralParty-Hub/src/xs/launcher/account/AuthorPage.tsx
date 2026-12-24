@@ -1,23 +1,35 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { PlatformUserAvatar } from '../../../components/platform/PlatformUserAvatar';
 import { fetchPublicAuthorProfile, usePlatformAccount, type PublicAuthorProfile } from '../../../shared/platformAccountClient';
 import { WORKSHOP_CATEGORIES, formatModBytes, type WorkshopCategory, type WorkshopModItem } from '../../../shared/workshopClient';
 import { Choice } from '../controls';
+import { counted } from '../counted';
+import { ModGlyph } from '../Glyph';
 import { useLaunch } from '../launchController';
+import { categoryName } from '../modCopy';
+import { SearchBox } from '../SearchBox';
+import { Avatar, BlankRows, ItemRow } from './parts';
 import './account.css';
 
-/** 某个人发的模组：这个人是谁，发了哪些。从模组详情里点作者名进来。 */
-export function AuthorPage() {
+/** 哪天加入的。接口给的是秒。 */
+function joinedText(at: number, zh: boolean): string {
+  const date = new Date(at * 1000);
+  return zh
+    ? `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日加入`
+    : `joined ${date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}`;
+}
+
+function Author({ authorKey }: { authorKey: string }) {
   const { zh } = useLaunch();
-  const { authorKey = '' } = useParams<{ authorKey: string }>();
   const { user } = usePlatformAccount();
   const [author, setAuthor] = useState<PublicAuthorProfile | null>(null);
   const [mods, setMods] = useState<WorkshopModItem[]>([]);
   const [loading, setLoading] = useState(true);
+  /** 没读到的原因。空着的是服务器说没有这个人。 */
   const [error, setError] = useState('');
   const [category, setCategory] = useState<WorkshopCategory>('all');
   const [query, setQuery] = useState('');
+  const list = useRef<HTMLDivElement>(null);
 
   let key = authorKey;
   try {
@@ -27,24 +39,24 @@ export function AuthorPage() {
   }
 
   const load = useCallback(async () => {
+    setAuthor(null);
+    setMods([]);
+    setError('');
     if (!key) {
-      setError(zh ? '地址中未指明作者。' : 'The address does not say which author.');
       setLoading(false);
       return;
     }
     setLoading(true);
-    setError('');
     try {
       const result = await fetchPublicAuthorProfile(key);
-      setAuthor(result.author);
+      setAuthor(result.author ?? null);
       setMods(result.items || []);
     } catch (reason) {
-      setAuthor(null);
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if ((reason as { status?: number }).status !== 404) setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setLoading(false);
     }
-  }, [key, zh]);
+  }, [key]);
 
   useEffect(() => {
     void load();
@@ -53,7 +65,7 @@ export function AuthorPage() {
   const categories = useMemo(
     () =>
       WORKSHOP_CATEGORIES.filter((item) => item.id === 'all' || mods.some((mod) => mod.category === item.id)).map(
-        (item) => [item.id, `${zh ? item.labelZh : item.labelEn} ${item.id === 'all' ? mods.length : mods.filter((mod) => mod.category === item.id).length}`] as [WorkshopCategory, string],
+        (item) => [item.id, categoryName(item.id, zh), String(item.id === 'all' ? mods.length : mods.filter((mod) => mod.category === item.id).length)] as [WorkshopCategory, string, string],
       ),
     [mods, zh],
   );
@@ -69,80 +81,105 @@ export function AuthorPage() {
     ? zh
       ? '正在查找这位作者…'
       : 'Looking up this author…'
-    : !author
+    : error
       ? zh
-        ? '没找到这位作者。'
-        : 'This author could not be found.'
-      : author.modCount > 0
+        ? '未能读取这位作者的资料。'
+        : 'This author could not be loaded.'
+      : !author
         ? zh
-          ? `${author.displayName} 发布了 ${author.modCount} 个模组。`
-          : `${author.displayName} has published ${author.modCount} ${author.modCount === 1 ? 'mod' : 'mods'}.`
-        : zh
-          ? `${author.displayName} 还没发布过模组。`
-          : `${author.displayName} has not published a mod yet.`;
+          ? '没找到这位作者。'
+          : 'This author could not be found.'
+        : author.modCount > 0
+          ? zh
+            ? `${author.displayName} 发布了 ${author.modCount} 个模组。`
+            : `${author.displayName} has published ${counted(author.modCount, 'mod')}.`
+          : zh
+            ? `${author.displayName} 还没发布过模组。`
+            : `${author.displayName} has not published a mod yet.`;
 
-  return (
-    <div className="xs-page">
-      <div className="xs-page-main xs-look-main">
-        <header className="xs-look-head">
-          <h1 className="xs-h-page">{headline}</h1>
-          {!loading && !author && (
-            <>
-              <p className="xs-muted">{error}</p>
-              <div className="xs-acct-found-actions">
-                <button type="button" className="xs-btn xs-btn--primary xs-btn--sm" onClick={() => void load()}>
-                  {zh ? '重新查找' : 'Look again'}
-                </button>
-                <Link className="xs-btn xs-btn--outline xs-btn--sm" to="/extensions/launcher">
-                  {zh ? '返回模组页' : 'Back to Mods'}
-                </Link>
-              </div>
-            </>
-          )}
-          {author && (
-            <>
-              <p className="xs-acct-who xs-muted">
-                <span className="xs-acct-avatar">
-                  <PlatformUserAvatar name={author.displayName} avatarUrl={author.avatarUrl} avatarColor={author.avatarColor} size={40} />
-                </span>
-                <span>
-                  {[
-                    author.username ? `@${author.username}` : '',
-                    author.createdAt ? (zh ? `${new Date(author.createdAt * 1000).toLocaleDateString('zh-CN')} 加入` : `joined ${new Date(author.createdAt * 1000).toLocaleDateString('en-US')}`) : '',
-                    zh ? `模组累计下载 ${author.totalDownloads.toLocaleString()} 次` : `${author.totalDownloads.toLocaleString()} downloads in total`,
-                  ]
-                    .filter(Boolean)
-                    .join(zh ? '，' : ', ')}
-                  {zh ? '。' : '.'}
-                </span>
-                {author.isOfficial && <span className="xs-tag xs-tag--plain">{zh ? '星枢官方' : 'Official'}</span>}
-              </p>
-              {author.bio?.trim() && <p className="xs-muted">{author.bio.trim()}</p>}
-              {mine && (
-                <div className="xs-acct-found-actions">
-                  <Link className="xs-btn xs-btn--outline xs-btn--sm" to="/platform-account?tab=edit-profile">
-                    {zh ? '这是你本人，编辑资料' : 'This is you — edit your profile'}
+  if (!author) {
+    return (
+      <div className="xs-page xs-acct-page">
+        <div className="xs-page-main xs-look-main">
+          <div className="xs-acct-id">
+            {loading && <span className="xs-acct-face-blank" aria-hidden="true" />}
+            <header className="xs-look-head">
+              <h1 className="xs-h-page">{headline}</h1>
+              {!loading && <p className="xs-muted">{error || (zh ? '此账号可能已改名或注销，其他模组可以在模组页查看。' : 'The account may have been renamed or closed. Other mods are on the Mods page.')}</p>}
+              {!loading && (
+                <div className="xs-look-actions">
+                  {error && (
+                    <button type="button" className="xs-btn xs-btn--primary" onClick={() => void load()}>
+                      {zh ? '重试' : 'Try again'}
+                    </button>
+                  )}
+                  <Link className={`xs-btn ${error ? 'xs-btn--quiet' : 'xs-btn--primary'}`} to="/extensions/launcher">
+                    {zh ? '前往模组页' : 'Open the Mods page'}
                   </Link>
                 </div>
               )}
-            </>
-          )}
-        </header>
+            </header>
+          </div>
+          {loading && <BlankRows small rows={4} label={headline} />}
+        </div>
+      </div>
+    );
+  }
 
-        {author && mods.length > 0 && (
+  const facts = [
+    author.username ? `@${author.username}` : '',
+    author.createdAt ? joinedText(author.createdAt, zh) : '',
+    author.modCount > 0 ? (zh ? `模组累计下载 ${author.totalDownloads.toLocaleString()} 次` : `${counted(author.totalDownloads, 'download')} in total`) : '',
+  ].filter(Boolean);
+
+  return (
+    <div className="xs-page xs-acct-page">
+      <div className="xs-page-main xs-look-main">
+        <div className="xs-acct-id">
+          <Avatar of={author} size={72} />
+          <header className="xs-look-head">
+            <h1 className="xs-h-page">{headline}</h1>
+            <p className="xs-muted">
+              {facts.join(zh ? '，' : ', ')}
+              {author.isOfficial && (
+                <>
+                  {' '}
+                  <span className="xs-tag xs-tag--plain">{zh ? '星枢官方' : 'Official'}</span>
+                </>
+              )}
+            </p>
+            {author.bio?.trim() && <p className="xs-acct-bio">{author.bio.trim()}</p>}
+            {mine ? (
+              <div className="xs-look-actions">
+                <Link className="xs-btn xs-btn--outline xs-btn--sm" to="/platform-account?tab=edit-profile">
+                  {zh ? '这是你本人，编辑资料' : 'This is you. Edit your profile'}
+                </Link>
+              </div>
+            ) : (
+              mods.length === 0 && (
+                <div className="xs-look-actions">
+                  <Link className="xs-btn xs-btn--primary" to="/extensions/launcher">
+                    {zh ? '前往模组页' : 'Open the Mods page'}
+                  </Link>
+                </div>
+              )
+            )}
+          </header>
+        </div>
+
+        {mods.length > 0 && (
           <section aria-labelledby="xs-author-mods">
             <div className="xs-look-section-head">
               <h2 className="xs-h-section" id="xs-author-mods">
                 {zh ? '发布的模组' : 'Published mods'}
               </h2>
               {mods.length > 6 && (
-                <input
-                  className="xs-input xs-author-search"
-                  type="search"
+                <SearchBox
                   value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={zh ? '在这些模组中搜索' : 'Search these mods'}
-                  aria-label={zh ? '在这位作者的模组中搜索' : 'Search this author’s mods'}
+                  label={zh ? '在这位作者的模组中搜索' : 'Search this author’s mods'}
+                  hint={zh ? '在这些模组中搜索' : 'Search these mods'}
+                  onChange={setQuery}
+                  onInto={() => list.current?.querySelector<HTMLElement>('.xs-acct-go')?.focus()}
                 />
               )}
             </div>
@@ -150,27 +187,35 @@ export function AuthorPage() {
             {shown.length === 0 ? (
               <p className="xs-look-empty">{zh ? '没有匹配的模组。' : 'No mods match.'}</p>
             ) : (
-              <ul className="xs-rows xs-author-list">
+              <div className="xs-author-list" ref={list}>
                 {shown.map((mod) => (
-                  <li className="xs-row" key={mod.id}>
-                    <span className="xs-tile" aria-hidden="true">
-                      {Array.from(mod.name)[0] ?? '?'}
+                  <ItemRow
+                    key={mod.id}
+                    small
+                    to={`/mod/${encodeURIComponent(mod.slug || mod.id)}`}
+                    art={<ModGlyph id={mod.id} name={mod.name} />}
+                    name={mod.name}
+                    marks={mod.containsCode && <span className="xs-tag">{zh ? '含代码' : 'Has code'}</span>}
+                    line={mod.description}
+                  >
+                    <span className="xs-acct-facts">
+                      <span>{categoryName(mod.category, zh) || mod.categoryLabel}</span>
+                      <span>{[`v${mod.version || mod.gameVersion || '1.0.0'}`, mod.sizeBytes > 0 ? formatModBytes(mod.sizeBytes) : ''].filter(Boolean).join(zh ? '，' : ', ')}</span>
                     </span>
-                    <div className="xs-row-main">
-                      <span className="xs-row-title xs-acct-who">
-                        <Link to={`/mod/${encodeURIComponent(mod.slug || mod.id)}`}>{mod.name}</Link>
-                        {mod.containsCode && <span className="xs-tag">{zh ? '含代码' : 'Has code'}</span>}
-                      </span>
-                      <span className="xs-row-note">{mod.description}</span>
-                    </div>
-                    <span className="xs-author-meta">{[mod.categoryLabel, `v${mod.version || mod.gameVersion || '1.0.0'}`, formatModBytes(mod.sizeBytes)].filter(Boolean).join(zh ? '，' : ', ')}</span>
-                  </li>
+                  </ItemRow>
                 ))}
-              </ul>
+              </div>
             )}
           </section>
         )}
       </div>
     </div>
   );
+}
+
+/** 某个人发的模组：这个人是谁，发了哪些。从模组详情里点作者名进来。 */
+export function AuthorPage() {
+  const { authorKey = '' } = useParams<{ authorKey: string }>();
+  // 换一位作者就整页重来，上一位没读完的资料、选着的类别都不会留到这一位。
+  return <Author key={authorKey} authorKey={authorKey} />;
 }

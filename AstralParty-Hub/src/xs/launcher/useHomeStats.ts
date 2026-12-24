@@ -1,10 +1,11 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { mergeCloudLibrary } from '../../shared/cloudLibrary';
-import { gameCatalog, type LibraryAccount } from '../../shared/gameLibrary';
+import { gameCatalog, type LibraryAccount, type PlayedMatch } from '../../shared/gameLibrary';
 import { readNativeLibrary, type NativeLibrary } from '../../shared/profileLibrary';
 import { profileRequests } from '../../shared/profileRequests';
 import { isTauriRuntime, webApiBaseUrl } from '../../shared/runtime';
+import { useWindowReturn } from './useWindowReturn';
 
 /**
  * 当前游戏账号的累计战绩（多少局、赢了多少局），主页和数据页共用。
@@ -19,6 +20,8 @@ export interface Career {
   name: string;
   matches: number;
   wins: number;
+  /** 最近一局。只有累计战绩、没有逐局记录时没有它。 */
+  last?: PlayedMatch;
 }
 
 const CAREER_CACHE_KEY = 'xingshu.home.career.v1';
@@ -31,9 +34,10 @@ function readCachedCareer(uid: number | null): Career | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { uid?: string; career?: Career };
     if (parsed.uid !== String(uid) || !parsed.career) return null;
-    const { name, matches, wins } = parsed.career;
+    const { name, matches, wins, last } = parsed.career;
     if (typeof matches !== 'number' || typeof wins !== 'number' || matches <= 0) return null;
-    return { name: String(name ?? ''), matches, wins };
+    const known = [last?.time, last?.heroId, last?.mapId, last?.rank].every((value) => typeof value === 'number');
+    return { name: String(name ?? ''), matches, wins, last: known ? last : undefined };
   } catch {
     return null;
   }
@@ -61,15 +65,23 @@ function pickCareer(accounts: LibraryAccount[] | null | undefined, uid: number |
     name: chosen.snapshot.name,
     matches: chosen.official.career.matches,
     wins: chosen.official.career.wins,
+    last: (chosen.snapshot.matches ?? []).reduce<PlayedMatch | undefined>((newest, match) => (newest && newest.time >= match.time ? newest : match), undefined),
   };
 }
 
 /** 战绩读得怎样了：busy 正在读，done 读到了结果（可能是没有），failed 没读到。 */
 export type CareerReading = 'busy' | 'done' | 'failed';
 
-export function useCareer(uid: number | null): { career: Career | null; reading: CareerReading } {
+export function useCareer(uid: number | null): { career: Career | null; reading: CareerReading; retry: () => void } {
   const [career, setCareer] = useState<Career | null>(() => readCachedCareer(uid));
   const [reading, setReading] = useState<CareerReading>('busy');
+  // 打完一局回到星枢时重读一遍，“最近一局”才是刚打的那局。悄悄读，页面不变回“正在读取”。
+  const [again, setAgain] = useState(0);
+  const quiet = useRef(false);
+  useWindowReturn(() => {
+    quiet.current = true;
+    setAgain((count) => count + 1);
+  }, 30_000);
 
   useEffect(() => {
     return profileRequests.subscribePrivate((change) => {
@@ -88,8 +100,11 @@ export function useCareer(uid: number | null): { career: Career | null; reading:
     }
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    setCareer(readCachedCareer(uid));
-    setReading('busy');
+    if (!quiet.current) {
+      setCareer(readCachedCareer(uid));
+      setReading('busy');
+    }
+    quiet.current = false;
     // 累计战绩在云端同步的那份资料里，和本机的合并后再取。
     const read = (tries: number) => void Promise.allSettled([
       invoke<LibraryAccount[]>('get_game_library'),
@@ -122,9 +137,9 @@ export function useCareer(uid: number | null): { career: Career | null; reading:
       controller.abort();
       clearTimeout(timer);
     };
-  }, [uid]);
+  }, [uid, again]);
 
-  return { career, reading };
+  return { career, reading, retry: () => setAgain((count) => count + 1) };
 }
 
 // -- 全服最近在玩谁 --------------------------------------------------------------

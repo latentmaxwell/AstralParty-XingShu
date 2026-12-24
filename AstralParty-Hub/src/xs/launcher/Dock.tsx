@@ -1,19 +1,57 @@
+import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useLaunch } from './launchController';
+import { LaunchWords, useLaunchKey } from './LaunchKey';
 import { useLaunchNotes } from './launchNotes';
-import { useMods } from './modsController';
+import { applyingText, CORE_KEY, useMods } from './modsController';
+import { forwardWheel } from './trail';
+
+/** 启动进度画成几格，一格是百分之五。 */
+const STEPS = 20;
+
+/** 这次亮到第几格。新亮的几格一格接一格地亮，再多也在 150 毫秒里亮完。 */
+function useSteps(lit: number): Array<{ on: boolean; delay: number }> {
+  const [shown, setShown] = useState({ lit, from: 0 });
+  if (shown.lit !== lit) setShown({ lit, from: Math.min(shown.lit, lit) });
+  const pace = Math.min(14, 150 / Math.max(1, lit - shown.from));
+  return Array.from({ length: STEPS }, (_, index) => ({ on: index < lit, delay: Math.round(Math.max(0, index - shown.from) * pace) }));
+}
+
+/** 启动成功后，进度走满，停一下再收起。不停这一下，格子会在亮到一半时忽然不见。 */
+function useFinish(busy: boolean, started: boolean): boolean {
+  const [was, setWas] = useState(busy);
+  const [finishing, setFinishing] = useState(false);
+  if (was !== busy) {
+    setWas(busy);
+    setFinishing(!busy && started);
+  }
+  useEffect(() => {
+    if (!finishing) return undefined;
+    const timer = window.setTimeout(() => setFinishing(false), 700);
+    return () => window.clearTimeout(timer);
+  }, [finishing]);
+  return finishing;
+}
 
 /**
- * 底部启动栏：左边一句话说这次启动会带上什么，右边是整个窗口里唯一的黄色按钮。
+ * 底部启动栏：左边说启动的是哪个渠道、哪个版本的游戏，这次会带上什么，右边是整个窗口里唯一的黄色按钮。
  * 在主页和模组页都有，所以改完开关不用回主页就能启动。
+ *
+ * 按钮从打开那一刻起就能点：还在检查、还在读清单、还在切开关时点了也算，做完就启动（见 modsController 的 startGame）。
+ * 启动时中间排一行小方格，走到哪一步就亮到哪一格，和战绩那一排是同一种读法。
+ * 游戏开着的时候没有什么可启动的，按钮换成“收进托盘”。
  */
 export function Dock() {
   const launch = useLaunch();
   const mods = useMods();
-  const { zh, target, installationId, busy, action, pluginIssue } = launch;
+  const { zh, target, installationId, busy, action, pluginIssue, phase } = launch;
   const count = mods.enabledCount;
   const { error } = useLaunchNotes();
   const onHome = useLocation().pathname === '/dashboard';
+  const state = useLaunchKey();
+  const { running, queued, going, pickFolder, checkFailed, locked, press } = state;
+  const finishing = useFinish(busy, phase === 'connected' || phase === 'waiting');
+  const steps = useSteps(finishing ? STEPS : busy ? Math.max(1, Math.round((launch.phasePercent / 100) * STEPS)) : queued ? 1 : 0);
 
   // 星枢插件装不上时，要靠它的模组不会载入，不能算在“启动后载入”里。
   const blocked = mods.blockedCount;
@@ -33,8 +71,18 @@ export function Dock() {
     ? target.busy
       ? zh ? '正在检测游戏位置…' : 'Looking for the game…'
       : zh ? '尚未找到游戏，请先选择游戏位置' : 'Game not found yet. Pick its folder first.'
-    : action === 'running'
-      ? launch.connectionLabel
+    : running
+      ? launch.session?.runtimeVersion
+        ? zh ? '游戏正在运行，星枢插件已连接' : 'The game is running, plugin connected'
+        : zh ? '游戏正在运行' : 'The game is running'
+      : mods.changingFiles
+        ? mods.pendingKey === CORE_KEY
+          ? zh ? '正在处理星枢插件，完成后才能启动游戏' : 'Working on the plugin. The game can start once it is done'
+          : zh ? '正在处理模组文件，完成后才能启动游戏' : 'Working on mod files. The game can start once it is done'
+        : mods.applying
+          ? applyingText(mods.applying, zh)
+          : !mods.ready
+            ? zh ? '正在读取模组清单…' : 'Reading your mods…'
       : pluginIssue?.officialOnly
         ? zh ? `${pluginIssue.title}，请从官方启动器启动游戏` : `${pluginIssue.title}. Start the game from its official launcher`
         : count === 0
@@ -49,8 +97,20 @@ export function Dock() {
                 : `Preset “${mods.currentPreset.name}” with ${mods.presetDrift.length} ${mods.presetDrift.length === 1 ? 'change' : 'changes'}, ${loads}`
               : loads;
 
-  // 没检查成功，就不知道插件装没装、该不该先装，这时不能直接启动，按钮换成重新检查。
-  const checkFailed = Boolean(installationId) && !busy && action === 'checking' && Boolean(launch.checkProblem) && !launch.rechecking;
+  /** 点过启动、还差一步时，说在等哪一步。 */
+  const queuedNote = () => {
+    const step = !installationId
+      ? zh ? '正在检测游戏位置' : 'Looking for the game'
+      : action === 'checking'
+        ? zh ? '正在检查游戏' : 'Checking the game'
+        : mods.applying
+          ? applyingText(mods.applying, zh).replace(/…$/, '')
+          : !mods.ready
+            ? zh ? '正在读取模组清单' : 'Reading your mods'
+            : zh ? '正在切换模组开关' : 'Switching mods';
+    return zh ? `${step}，完成后启动游戏` : `${step}, then the game starts`;
+  };
+
   // 有打开的模组却还没装星枢插件：启动时顺手装上，不让玩家多跑一步。页面上的状态可能已经过时，
   // 所以点启动时只说“用到插件”，装不装由 launch 按刚读到的状态决定。
   const needCoreFirst = mods.enabledNeedCore && launch.disk?.state === 'installable';
@@ -58,7 +118,7 @@ export function Dock() {
   // 有冲突、或者检查没成功时，不说“启动后载入”，只说还差哪一步，原因主页上方已经写了。
   // 别的页面没有地方写检查、启动失败的原因，就写在这里。启动失败时，主页的启动栏不变，原因在上方的待办里。
   const failure =
-    !installationId || action === 'running'
+    !installationId || running || mods.changingFiles
       ? ''
       : launch.conflict && needCoreFirst
         ? zh ? '处理冲突文件后才能启动游戏' : 'Sort out the conflicting files before launching'
@@ -67,58 +127,76 @@ export function Dock() {
           : checkFailed
             ? zh ? '检查完成后才能启动游戏' : 'The game can start once the check finishes'
             : '';
-  const pickFolder = !installationId && !target.busy;
-  const disabled = pickFolder
-    ? false
-    : checkFailed
-      ? Boolean(mods.pendingKey)
-      : !installationId || busy || action === 'checking' || action === 'running' || Boolean(mods.pendingKey);
+  const gameVersion = launch.disk?.gameVersion;
+
+  const shown = busy || finishing ? launch.progressText : queued ? queuedNote() : failure || idleNote;
+  // 应用方案时“3 / 22”一直在变，读屏软件会一遍一遍念，所以念的那份不带数字。
+  const said = shown.replace(/（\d+ \/ \d+）| \(\d+ \/ \d+\)/, '');
 
   return (
-    <footer className="xs-dock" aria-label={zh ? '启动栏' : 'Launch bar'}>
+    <footer className="xs-dock" aria-label={zh ? '启动栏' : 'Launch bar'} onWheel={forwardWheel}>
       <div className="xs-dock-status">
-        <span className="xs-dock-name">{zh ? '吉星派对' : 'Astral Party'}</span>
-        <span className={failure || blocked || pluginIssue?.officialOnly ? 'xs-dock-note is-long' : 'xs-dock-note'} aria-live="polite">
-          {busy ? `${launch.progressText} · ${launch.phasePercent}%` : failure || idleNote}
+        <div className="xs-dock-game">
+          <span className="xs-dock-name">{zh ? '吉星派对' : 'Astral Party'}</span>
+          {installationId && (
+            <button
+              type="button"
+              className="xs-dock-where"
+              disabled={going}
+              title={zh ? '更改渠道或游戏位置' : 'Change edition or folder'}
+              aria-label={
+                zh
+                  ? `${launch.channelShort}${gameVersion ? `，游戏版本 ${gameVersion}` : ''}，更改渠道或游戏位置`
+                  : `${launch.channelShort}${gameVersion ? `, game version ${gameVersion}` : ''}. Change edition or folder`
+              }
+              onClick={() => launch.setLocationOpen(true)}
+            >
+              {launch.channelShort}
+              {gameVersion && <span>{gameVersion}</span>}
+              <u>{zh ? '更改' : 'Change'}</u>
+            </button>
+          )}
+        </div>
+        <span
+          className={!going && (failure || blocked || pluginIssue?.officialOnly) ? 'xs-dock-note is-long' : 'xs-dock-note'}
+          aria-live="polite"
+        >
+          {said === shown ? (
+            shown
+          ) : (
+            <>
+              <span aria-hidden="true">{shown}</span>
+              <span className="xs-sr">{said}</span>
+            </>
+          )}
         </span>
       </div>
 
-      <button
-        type="button"
-        className="xs-btn xs-btn--launch"
-        disabled={disabled}
-        onClick={() => (pickFolder ? launch.setLocationOpen(true) : checkFailed ? void launch.refresh() : void launch.launch(mods.usesCore ? 'both' : 'start'))}
-      >
-        {!busy && !pickFolder && action !== 'running' && action !== 'checking' && (
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24">
-            <path d="M7 4l13 8-13 8z" fill="currentColor" />
-          </svg>
-        )}
-        {pickFolder
-          ? zh ? '选择游戏位置' : 'Pick the game folder'
-          : busy
-            ? zh ? '正在启动…' : 'Launching…'
-            : action === 'running'
-              ? zh ? '游戏正在运行' : 'Game is running'
-              : checkFailed
-                ? zh ? '重新检查' : 'Check again'
-                : action === 'checking'
-                  ? zh ? '正在检查…' : 'Checking…'
-                  : zh ? '启动游戏' : 'Launch game'}
-      </button>
-
-      {busy && (
+      {(going || finishing) && (
         <div
-          className="xs-dock-bar"
+          className="xs-dock-steps"
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={launch.phasePercent}
+          aria-valuenow={finishing ? 100 : busy ? launch.phasePercent : 0}
           aria-label={zh ? '启动进度' : 'Launch progress'}
         >
-          <i style={{ width: `${launch.phasePercent}%` }} />
+          {steps.map((step, index) => (
+            <i key={index} data-on={step.on || undefined} style={{ transitionDelay: `${step.delay}ms` }} />
+          ))}
         </div>
       )}
+
+      <button
+        type="button"
+        className={`xs-btn xs-dock-go ${running ? 'xs-btn--outline' : 'xs-btn--launch'}`}
+        aria-disabled={going || locked || undefined}
+        aria-busy={going || undefined}
+        title={running ? (zh ? '星枢会在后台继续运行，可从任务栏右侧的托盘图标重新打开' : 'XingShu keeps running. Open it again from the tray icon.') : undefined}
+        onClick={press}
+      >
+        {running && !pickFolder ? (zh ? '收进托盘' : 'Hide to tray') : <LaunchWords state={state} zh={zh} />}
+      </button>
     </footer>
   );
 }

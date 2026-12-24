@@ -1,97 +1,29 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Swap } from './controls';
 import { useLaunch } from './launchController';
 import type { LaunchNote } from './launchNotes';
-import { useMods, type ModItem } from './modsController';
+import { useLasting } from './ModRows';
+import { applyingText, CORE_KEY, useMods, type ModItem, type ModsController } from './modsController';
 
 /**
- * 一个模组“现在怎样”和“能对它做什么”：状态一句话，下面是启用／停用、安装、更新、卸载。
- * 含代码的模组安装前要先确认。模组页的详情卡和模组介绍页用的是同一块，在介绍页里传 onPage。
+ * 主页左边“需要你处理”里点出来的事：星枢插件、更新模组。它们的进度和结果也显示在左边，
+ * 其余的（开关、方案）显示在棋盘下面。
  */
-export function ModActions({ item, onPage = false }: { item: ModItem; onPage?: boolean }) {
-  const mods = useMods();
-  const launch = useLaunch();
-  const { zh } = mods;
-  const busy = Boolean(mods.pendingKey);
-
-  if (mods.codeConfirm?.key === item.key) {
-    return (
-      <div className="xs-note xs-mod-confirm">
-        <span>
-          {zh
-            ? '此模组包含程序代码。上架前已由星枢管理员审核，但代码能做的事远多于替换图片，请只安装你信任的作者的模组。'
-            : 'This mod contains code. It was reviewed before listing, but only install code from authors you trust.'}
-        </span>
-        <div className="xs-mod-actions">
-          <button type="button" className="xs-btn xs-btn--primary" disabled={busy} onClick={mods.confirmCodeInstall}>
-            {zh ? '我已了解，安装' : 'I understand, install'}
-          </button>
-          <button type="button" className="xs-btn xs-btn--outline" onClick={mods.cancelCodeInstall}>
-            {zh ? '取消' : 'Cancel'}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const state =
-    mods.pendingKey === item.key
-      ? zh ? '正在处理…' : 'Working…'
-      : !item.mine
-        ? zh ? '尚未安装' : 'Not installed'
-        : !item.enabled
-          ? zh ? '已停用' : 'Off'
-          : item.viaPlugin && launch.waitsForPlugin
-            ? zh ? '已启用，安装星枢插件后生效' : 'On, takes effect once the plugin is installed'
-            : item.needsCore && launch.disk?.state === 'installable'
-              ? zh ? '已启用，启动游戏时会自动安装星枢插件' : 'On. Launching the game installs the plugin'
-              : zh ? '已启用，下次启动游戏时生效' : 'On from the next launch';
-
-  return (
-    <>
-      <div className="xs-mod-state">
-        <span className="xs-muted">{zh ? '当前' : 'Now'}</span>
-        <strong>{state}</strong>
-      </div>
-      <div className="xs-mod-actions">
-        {item.mine ? (
-          <button type="button" className="xs-btn xs-btn--primary" disabled={busy || !item.canSwitch} onClick={() => void mods.toggle(item)}>
-            {item.enabled ? (zh ? '停用此模组' : 'Turn this mod off') : zh ? '启用此模组' : 'Turn this mod on'}
-          </button>
-        ) : (
-          <button type="button" className="xs-btn xs-btn--primary" disabled={busy || !item.canInstall} onClick={() => void mods.install(item)}>
-            {zh ? '安装此模组' : 'Install this mod'}
-          </button>
-        )}
-        {item.mine && item.hasUpdate && (
-          <button type="button" className="xs-btn xs-btn--outline" disabled={busy} onClick={() => void mods.install(item)}>
-            {zh ? '更新' : 'Update'}
-          </button>
-        )}
-        {item.canRemove && (
-          <button type="button" className="xs-btn xs-btn--outline" disabled={busy} onClick={() => void mods.remove(item)}>
-            {zh ? '卸载' : 'Remove'}
-          </button>
-        )}
-      </div>
-      {!item.mine && !item.canInstall && mods.ready && (
-        <span className="xs-muted xs-small">
-          {onPage
-            ? zh ? '此模组无法在启动器中直接安装，请在浏览器中打开此模组，查看作者提供的下载方式。' : 'This mod cannot be installed directly. Open it in the browser for the author’s download.'
-            : zh ? '此模组无法在启动器中直接安装，请前往介绍页查看作者提供的下载方式。' : 'This mod cannot be installed directly. See its page for the author’s download.'}
-        </span>
-      )}
-    </>
-  );
+export function fromTodos({ progress, pendingKey, notice, mine }: ModsController): boolean {
+  if (progress) return pendingKey === CORE_KEY || mine.some((item) => item.key === pendingKey && item.hasUpdate);
+  return notice?.about?.key === CORE_KEY || Boolean(notice?.update);
 }
 
 /**
  * 正在处理的进度条，和上一次操作的结果（有的带一个补救按钮）。模组清单、方案页和介绍页都用它。
  * 介绍页只讲一个模组，把它从 about 传进来：正在处理的、或者刚处理完的是别的模组时，说清楚是哪一个。
+ * brief 用短的那一句；quiet 是这个位置要给别的话，结果只念给读屏软件听。
  */
-export function ModsNotices({ about }: { about?: ModItem }) {
+export function ModsNotices({ about, brief = false, quiet = false }: { about?: ModItem; brief?: boolean; quiet?: boolean }) {
   const mods = useMods();
   const { zh } = mods;
   const busy = Boolean(mods.pendingKey);
+  const hold = useLaunch().busy || busy;
   let waiting = '';
   if (about && busy && mods.pendingKey !== about.key) {
     const other = mods.items.find((entry) => entry.key === mods.pendingKey);
@@ -112,13 +44,21 @@ export function ModsNotices({ about }: { about?: ModItem }) {
     );
   }
   if (!mods.notice) return null;
-  const { text, files, action } = mods.notice;
+  const { files, action } = mods.notice;
+  const text = (brief && mods.notice.short) || mods.notice.text;
+  if (mods.notice.quiet || quiet) {
+    return (
+      <p className="xs-sr" role="status">
+        {text}
+      </p>
+    );
+  }
   // 说的是别的模组，而文字里又没提它的名字时，把名字补在前面。
   const other = about && mods.notice.about && mods.notice.about.key !== about.key && !text.includes(mods.notice.about.name) ? mods.notice.about.name : '';
   const buttons = (
     <>
       {action && (
-        <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={busy} onClick={action.run}>
+        <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" aria-disabled={hold || undefined} onClick={() => !hold && action.run()}>
           {action.label}
         </button>
       )}
@@ -160,16 +100,70 @@ export function ModsNotices({ about }: { about?: ModItem }) {
   );
 }
 
-/** 标题下面的一行：启动和星枢插件方面要处理的事，加一个当场能点的按钮。模组页和方案页都用它。 */
-export function NoteStrip({ note }: { note: Pick<LaunchNote, 'line' | 'action' | 'run' | 'waiting'> }) {
+/**
+ * 页面最下面浮着的一条：正在做什么、做完了怎样。模组页、工坊和方案页都用它，不推动上面的内容。
+ * 窄窗口时选中的模组也在这里，由 children 传进来。quiet：进度在别处看得到，这里只说结果。
+ */
+export function Foot({ quiet, children }: { quiet?: boolean; children?: ReactNode }) {
+  const mods = useMods();
+  const { zh, applying, progress, notice } = mods;
+  const working = Boolean(applying || progress) && !quiet;
+  // 切一个开关只要几十毫秒，持续了一会儿才说，不闪。
+  const shown = useLasting(working, mods.switching || applying ? 400 : 150);
+  let say: ReactNode = null;
+  if (working) {
+    if (shown) {
+      say = applying ? (
+        <p className="xs-mods-progress">
+          {/* 启动栏也写着这一句，读屏软件听那边的就够了。 */}
+          <span aria-hidden="true">{applyingText(applying, zh)}</span>
+          <span className="xs-mods-progress-bar" role="progressbar" aria-label={zh ? '应用方案的进度' : 'Preset progress'} aria-valuemin={0} aria-valuemax={applying.total} aria-valuenow={applying.done}>
+            <i style={{ width: `${Math.max(2, (applying.done / Math.max(1, applying.total)) * 100)}%` }} />
+          </span>
+        </p>
+      ) : (
+        <ModsNotices />
+      );
+    }
+  } else if (notice && !notice.quiet) {
+    say = <ModsNotices />;
+  }
+  return (
+    <div className="xs-mm-foot">
+      <div aria-live="polite">
+        {say ? <div className="xs-mm-say">{say}</div> : notice?.quiet && !progress && <ModsNotices />}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+type NoteAction = Pick<LaunchNote, 'action' | 'words' | 'run' | 'waiting' | 'locked'>;
+
+/** 要处理的事后面那个按钮。正在做的就是它：只换字。别的事在忙、或者现在还不能点：变淡。 */
+export function NoteButton({ note, small = false }: { note: NoteAction; small?: boolean }) {
   const mods = useMods();
   const launch = useLaunch();
+  const off = Boolean(mods.pendingKey) || launch.busy || note.waiting || note.locked;
+  return (
+    <button
+      type="button"
+      className={`xs-btn xs-btn--outline${small ? ' xs-btn--sm' : ''}`}
+      aria-disabled={off || undefined}
+      aria-busy={note.waiting || undefined}
+      onClick={() => !off && note.run()}
+    >
+      <Swap words={note.words ?? [note.action]} now={note.action} />
+    </button>
+  );
+}
+
+/** 标题下面的一行：启动和星枢插件方面要处理的事，加一个当场能点的按钮。模组页和方案页都用它。 */
+export function NoteStrip({ note }: { note: NoteAction & Pick<LaunchNote, 'line'> }) {
   return (
     <p className="xs-note">
       <span>{note.line}</span>
-      <button type="button" className="xs-btn xs-btn--outline xs-btn--sm" disabled={Boolean(mods.pendingKey) || launch.busy || note.waiting} onClick={note.run}>
-        {note.action}
-      </button>
+      <NoteButton note={note} small />
     </p>
   );
 }

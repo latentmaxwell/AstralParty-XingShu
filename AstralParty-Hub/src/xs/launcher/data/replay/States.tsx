@@ -133,7 +133,7 @@ function PlayerCard({
           {seat.label}
         </span>
         <b className="xs-replay-card-name">{name}</b>
-        {acting && <span className="xs-tag xs-replay-card-acting">行动中</span>}
+        {acting && <span className="xs-tag xs-tag--plain xs-replay-card-acting">行动中</span>}
         <span className="xs-replay-stars" role="img" aria-label={`${state.stars} 星`}>
           {Array.from({ length: stars }, (_, index) => (
             <Star key={index} size={13} data-on={index < state.stars} aria-hidden="true" />
@@ -302,7 +302,7 @@ export function TeamStates({
                   {image ? <img src={image} alt="" /> : <Swords size={14} aria-hidden="true" />}
                   <span className="xs-replay-foe-main">
                     <span>
-                      {monster.isBoss && <span className="xs-tag xs-replay-inline-tag">Boss</span>}
+                      {monster.isBoss && <span className="xs-tag xs-tag--plain xs-replay-inline-tag">Boss</span>}
                       <b>{monster.name}</b>
                       <span className="xs-replay-foe-hp">
                         {monster.hp}/{monster.maxHp}

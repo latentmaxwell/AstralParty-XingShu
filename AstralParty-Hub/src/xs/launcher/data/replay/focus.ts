@@ -1,6 +1,7 @@
 import type { ReplayAnalysisReport, ReplayStep } from '../../../../shared/webCloudClient';
 import { momentParticipants, type ReplayMoment } from '../../../../pages/player/replay/replayMoments';
 import { analyzeReplayTransfers } from '../../../../pages/player/replay/replayTransfers';
+import { plain } from './stepText';
 
 /**
  * 从别处跳到“一步一步看”时带过来的一段：标题、从第几步到第几步、其中哪几步是关键。
@@ -74,7 +75,7 @@ export function focusRange(focus: ReplayFocus) {
 /** 一个名场面对应的那一段。连着几笔代付的“升星支援”，把每一笔都标成关键步。 */
 export function momentFocus(report: ReplayAnalysisReport, moment: ReplayMoment): ReplayFocus | null {
   const who = momentParticipants(moment, report.players);
-  const detail = (moment.breakdown ? [moment.detail, who] : [who, moment.detail]).filter(Boolean).join('，');
+  const detail = plain((moment.breakdown ? [moment.detail, who] : [who, moment.detail]).filter(Boolean).join('，'));
   const more: number[] = [];
   if (moment.funding) {
     const funding = analyzeReplayTransfers(report).best?.funding;

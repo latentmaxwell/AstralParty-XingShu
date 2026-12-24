@@ -2,13 +2,15 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { useLocation } from 'react-router-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { api, type DroppedModRecord, type WorkshopLocalItemState } from '../../shared/api/tauri';
+import { api, type DroppedModRecord, type WorkshopInstallResult, type WorkshopLocalItemState } from '../../shared/api/tauri';
 import officialModules from '../../shared/launcherModules.json';
 import { isTauriRuntime } from '../../shared/runtime';
+import { counted } from './counted';
 import { useWindowReturn } from './useWindowReturn';
 import { detectWorkshopModUpdate } from '../../shared/workshopUpdate';
 import {
   fetchWorkshopMods,
+  readCachedWorkshopMods,
   reportOfficialModulesInstalled,
   reportWorkshopDownloadComplete,
   type WorkshopModItem,
@@ -117,6 +119,8 @@ export interface ModItem {
   /** 工坊网址里的名字。网页上“复制 ID”复制的就是它，所以搜索也认。 */
   slug?: string;
   downloads?: number;
+  /** 安装包多大，字节。工坊没写时是 0。 */
+  sizeBytes?: number;
   officialMod?: ModRow;
   localState?: WorkshopLocalItemState;
   droppedRecord?: DroppedModRecord;
@@ -135,6 +139,12 @@ export interface ModsNotice {
   files?: Array<{ owner: string; path: string; open?: () => void }>;
   /** 说的是哪个模组（星枢插件本身的 key 是 CORE_KEY）。装到一半时可能已经转到另一个模组的介绍页，靠它说清楚这条提示是谁的。 */
   about?: { key: string; name: string };
+  /** 说的是更新模组的结果。主页的更新是在左边的待办里点的，结果也显示在那里。 */
+  update?: boolean;
+  /** 开关自己已经翻过去了，这句只念给读屏软件听。显示出来会把下面的清单推走，接着点就点到别的模组上。 */
+  quiet?: boolean;
+  /** 主页棋盘下面只有一两行的位置，用这句短的。哪些模组变了，棋盘上看得到。 */
+  short?: string;
 }
 
 export interface ModsController {
@@ -147,6 +157,10 @@ export interface ModsController {
   workshop: ModItem[];
   workshopLoading: boolean;
   workshopError: string;
+  /** 工坊清单还是上次打开时存在本机的那份。只拿它把页面画出来，不照它安装，也不照它说有没有新版本。 */
+  workshopStale: boolean;
+  /** 工坊没连上时，再读一次。 */
+  retryWorkshop: () => void;
   enabledCount: number;
   updatableCount: number;
   /** 游戏更新后要重新适配的模组有几个。 */
@@ -158,6 +172,18 @@ export interface ModsController {
   /** 已启用、但因为星枢插件装不上或有冲突文件而不会生效的有几个。原因见 launch.blocker。 */
   blockedCount: number;
   pendingKey: string;
+  /** 正在安装或更新星枢插件。卸载它、检查冲突文件时 pendingKey 也是 CORE_KEY，那时不能写“更新中”。 */
+  installingCore: boolean;
+  /** 正在处理的只是开关。这时别的开关照样能点，点了排队。 */
+  switching: boolean;
+  /** 正在安装、更新或卸载：游戏文件改到一半，不能启动游戏。切开关、换方案很快，不算。 */
+  changingFiles: boolean;
+  /** 点过“启动游戏”，还差一步没做完（见 startGame），做完就启动。 */
+  launchQueued: boolean;
+  /** needsPlugin：不管启用了哪些模组，都要带上星枢插件启动（开房、同步对战记录要靠它）。 */
+  startGame: (needsPlugin?: boolean) => void;
+  /** 正在应用的方案；name 是空的，表示正在恢复到之前的开关。这段时间里开关只切了一半，不能拿去和方案比。 */
+  applying: { name: string; done: number; total: number } | null;
   progress: { percent: number; detail: string } | null;
   notice: ModsNotice | null;
   clearNotice: () => void;
@@ -167,6 +193,8 @@ export interface ModsController {
   cancelCodeInstall: () => void;
   toggle: (item: ModItem) => Promise<void>;
   install: (item: ModItem) => Promise<void>;
+  /** 有新版本的模组逐个更新，最后一起说结果。 */
+  updateAll: () => Promise<void>;
   remove: (item: ModItem) => Promise<void>;
   enableAllOfficial: () => Promise<void>;
   disableAllOfficial: () => Promise<void>;
@@ -215,34 +243,111 @@ function useModsState(): ModsController {
   const [localStates, setLocalStates] = useState<Record<string, WorkshopLocalItemState>>({});
   const [dropped, setDropped] = useState<DroppedModRecord[]>([]);
   const [nativeArt, setNativeArt] = useState<NativeArtState | null>(null);
-  const [workshopItems, setWorkshopItems] = useState<WorkshopModItem[]>(() => cachedWorkshop ?? []);
+  // 这次打开还没读过工坊时，先用上次存在本机的那份，免得页面空着等。
+  const [workshopItems, setWorkshopItems] = useState<WorkshopModItem[]>(() => cachedWorkshop ?? readCachedWorkshopMods()?.items ?? []);
+  const [workshopFresh, setWorkshopFresh] = useState(() => Boolean(cachedWorkshop));
   const [detailed, setDetailed] = useState<ReadonlyMap<string, WorkshopModItem>>(() => new Map());
   const [workshopLoading, setWorkshopLoading] = useState(() => !cachedWorkshop);
   const [workshopError, setWorkshopError] = useState('');
   const [revision, setRevision] = useState(0);
   const [remoteRevision, setRemoteRevision] = useState(0);
   const [pendingKey, setPendingKey] = useState('');
+  const [installingCore, setInstallingCore] = useState(false);
   const [progress, setProgress] = useState<{ percent: number; detail: string } | null>(null);
   const [notice, setNotice] = useState<ModsNotice | null>(null);
   const [codeConfirm, setCodeConfirm] = useState<ModItem | null>(null);
+  const [launchQueued, setLaunchQueued] = useState(false);
+  const noticeWhenQueued = useRef<ModsNotice | null>(null);
   const [presets, setPresets] = useState<StoredPreset[]>([]);
   const [presetName, setPresetName] = useState('');
   const busy = useRef(false);
+  /** 正在做的事是这里自己发起的：做完由发起的那段代码收尾，不听后端说“这一个装完了”就提前放开。 */
+  const own = useRef(false);
+  /** 一次处理好几个时，进度按总数算，文字也由这里写：后端只知道手上这一个。counted 是总数由后端数的。 */
+  const batch = useRef<{ index: number; total: number; counted?: boolean; text: (index: number, total: number) => string } | null>(null);
+
+  // -- 点下开关马上翻过去 ---------------------------------------------------
+  // 开关真正的状态要把游戏文件夹重读一遍才知道，慢的时候要等一两秒。所以先照玩家点的显示，读到以后以读到的为准，没切成的翻回来。
+  // turn 是第几次点。landed 是已经切好的到第几次为止：在它之后才开始的那次重读，读到的才是切好以后的样子。
+  // switched 是切好了、还没重读到的，再点同一个开关时按它算，不按清单里的旧样子算。
+  const [wished, setWished] = useState<ReadonlyMap<string, { on: boolean; turn: number }>>(() => new Map());
+  const wishedNow = useRef(wished);
+  const turn = useRef(0);
+  const landed = useRef(0);
+  const switched = useRef(new Map<string, { on: boolean; turn: number }>());
+  /** 重读到第几次为止了。switched 里的等新清单摆上来才清，见 foundNow。 */
+  const settledTurn = useRef(0);
+  const [switching, setSwitching] = useState(false);
+  const [applying, setApplying] = useState<ModsController['applying']>(null);
+  const draining = useRef(false);
+  const switchQueue = useRef<Array<{ item: ModItem; on: boolean; turn: number; hush: boolean }>>([]);
+  const putWished = (next: ReadonlyMap<string, { on: boolean; turn: number }>) => {
+    wishedNow.current = next;
+    setWished(next);
+  };
+  const wish = (key: string, on: boolean) => {
+    turn.current += 1;
+    putWished(new Map(wishedNow.current).set(key, { on, turn: turn.current }));
+    return turn.current;
+  };
+  const land = (key: string, on: boolean, at: number) => {
+    switched.current.set(key, { on, turn: at });
+    landed.current = at;
+  };
+  /** 没切成的那一个翻回来。点过之后又点了的不管，后一次说了算。 */
+  const unwish = (key: string, at: number) => {
+    if (wishedNow.current.get(key)?.turn === at) putWished(new Map([...wishedNow.current].filter(([entry]) => entry !== key)));
+  };
+  /** 重读完了，到 upTo 为止切好的都以读到的为准。 */
+  const settle = (upTo: number) => {
+    const left = [...wishedNow.current].filter(([, value]) => value.turn > upTo);
+    if (left.length !== wishedNow.current.size) putWished(new Map(left));
+    settledTurn.current = Math.min(upTo, turn.current);
+  };
 
   const ready = Boolean(installationId) && loadedFor === installationId;
   /** 只重读本机（游戏文件夹里现在有什么），不去打扰工坊服务器。没读成就保持原样，不报错。 */
   const quiet = useRef(false);
   const shownFor = useRef('');
+  const asked = useRef(0);
+  const readers = useRef<Array<{ at: number; done: () => void }>>([]);
+  const readAgain = () => {
+    asked.current += 1;
+    setRevision(asked.current);
+  };
   const refreshLocal = () => {
     quiet.current = true;
-    setRevision((value) => value + 1);
+    readAgain();
+  };
+  const retryWorkshop = () => {
+    setWorkshopError('');
+    setWorkshopLoading(true);
+    setRemoteRevision((value) => value + 1);
   };
   /** 本机和工坊清单都重读。 */
   const reload = () => {
     quiet.current = false;
-    setRevision((value) => value + 1);
+    readAgain();
     setRemoteRevision((value) => value + 1);
   };
+  /**
+   * 重读，并且等本机这一遍读完。装好、更新、卸载以后先等这一步，再说结果、放开按钮：
+   * 不等的话，清单有一两秒还是旧样子，刚装好的那一行又写着“安装”，提示里的“撤销”也会拿旧清单去比，什么都撤销不了。
+   * 游戏文件夹读得很慢时最多等 4 秒。
+   */
+  const reloaded = () =>
+    new Promise<void>((resolve) => {
+      const timer = window.setTimeout(resolve, 4000);
+      readers.current.push({
+        at: asked.current + 1,
+        done: () => {
+          window.clearTimeout(timer);
+          resolve();
+        },
+      });
+      refreshLocal();
+      setRemoteRevision((value) => value + 1);
+    });
 
   // -- 读本机的模组状态 ----------------------------------------------------
   useEffect(() => {
@@ -250,6 +355,7 @@ function useModsState(): ModsController {
     let active = true;
     const wasQuiet = quiet.current;
     quiet.current = false;
+    const settled = landed.current;
     setLoading(true);
     void Promise.allSettled([
       invoke<ModCatalog>('launcher_mods', { installationId: installationId || null }),
@@ -284,7 +390,11 @@ function useModsState(): ModsController {
       setLoadedFor(installationId);
       setLoading(false);
       const failure = [modCat, localList, droppedList].find((result) => result.status === 'rejected');
+      if (!failure) settle(settled);
       if (failure?.status === 'rejected' && !keep) setNotice({ kind: 'error', text: errorText(failure.reason, zh) });
+      const waiting = readers.current;
+      readers.current = waiting.filter((reader) => reader.at > revision);
+      for (const reader of waiting) if (reader.at <= revision) reader.done();
     });
     return () => {
       active = false;
@@ -309,6 +419,7 @@ function useModsState(): ModsController {
         cachedWorkshop = items;
         cachedWorkshopAt = Date.now();
         setWorkshopItems(items);
+        setWorkshopFresh(true);
         // 清单刚读过，以它为准：里面有的用清单那份；原来有、现在没有的是下架了，也不留。
         // 仅凭链接访问的，和刚上架、清单还没跟上的继续留着，介绍页才装得了。
         const keep = (item: WorkshopModItem) => !now.has(item.id) && (item.visibility === 'unlisted' || !before.has(item.id));
@@ -338,6 +449,7 @@ function useModsState(): ModsController {
     void listen<{ modId: string; stage: string; percent: number; detail: string }>('xingshu:mod-install-progress', ({ payload }) => {
       if (!active || !payload) return;
       if (payload.stage === 'done' || payload.stage === 'error') {
+        if (own.current) return;
         busy.current = false;
         setPendingKey('');
         setProgress(null);
@@ -346,7 +458,11 @@ function useModsState(): ModsController {
       }
       busy.current = true;
       setPendingKey((prev) => prev || payload.modId);
-      setProgress((prev) => ({ percent: Math.max(prev?.percent ?? 0, payload.percent), detail: payload.detail }));
+      const many = batch.current;
+      const counted = many?.counted ? /\((\d+)\/(\d+)\)/.exec(payload.detail) : null;
+      const percent = many && !many.counted ? ((many.index + payload.percent / 100) / many.total) * 100 : payload.percent;
+      const detail = !many ? payload.detail : counted ? many.text(Number(counted[1]), Number(counted[2])) : many.total ? many.text(many.index + 1, many.total) : '';
+      setProgress((prev) => ({ percent: Math.max(prev?.percent ?? 0, percent), detail: detail || prev?.detail || payload.detail }));
     }).then(keep);
     return () => {
       active = false;
@@ -368,6 +484,8 @@ function useModsState(): ModsController {
   }, [pathname]);
   useWindowReturn(() => {
     if (!busy.current) refreshLocal();
+    // 上次没连上工坊的，回到窗口时再读一次：多半是网络刚恢复。
+    if (workshopError) retryWorkshop();
   });
 
   // 重新打开启动器时，接上还没下完的安装。
@@ -392,9 +510,14 @@ function useModsState(): ModsController {
 
   // 换了游戏位置，上一个位置留下的提示和确认就过时了：上面的按钮（跳过冲突、备份后安装、撤销）
   // 动的还是原来那个文件夹。处理途中换不了位置，见 LocationDialog。
+  const lastPlace = useRef(installationId);
   useEffect(() => {
     setNotice(null);
     setCodeConfirm(null);
+    settle(Infinity);
+    // 刚找到游戏（之前是空的）不算换位置：那时点的“启动游戏”要的就是它。
+    if (lastPlace.current && lastPlace.current !== installationId) setLaunchQueued(false);
+    lastPlace.current = installationId;
   }, [installationId]);
 
   // 插件装不上的原因没有了（比如校验完游戏文件回来），还说着它的旧提示就收掉。
@@ -410,7 +533,7 @@ function useModsState(): ModsController {
   }, [launch.busy]);
 
   // -- 把三种来源合成一张清单 ----------------------------------------------
-  const items = useMemo<ModItem[]>(() => {
+  const found = useMemo<ModItem[]>(() => {
     const ws = new Map(workshopItems.map((item) => [item.id, item]));
     for (const item of detailed.values()) ws.set(item.id, item);
     const states = ready ? localStates : {};
@@ -455,7 +578,8 @@ function useModsState(): ModsController {
         id,
         name: mod.name,
         author: remote?.author || official,
-        brief: remote?.description || mod.description,
+        // 以本机这份为准：线上那份写的是最新版插件的功能，没更新的人还没有。
+        brief: mod.description || remote?.description || '',
         source: 'official',
         group: getLauncherModuleMeta(mod.id).group,
         category: 'optimization',
@@ -514,7 +638,9 @@ function useModsState(): ModsController {
       const phase = local?.phase;
       const installed = phase === 'installed' || phase === 'disabled' || phase === 'prepared';
       const fromLibrary = local?.source === 'library';
-      const update = detectWorkshopModUpdate(local, remote);
+      // 上次存在本机的清单可能过时：说不准有没有新版本，也不能照它安装。
+      const current = workshopFresh || detailed.has(id);
+      const update = detectWorkshopModUpdate(local, current ? remote : undefined);
       // 工坊那份读不到时（断网、已下架、仅凭链接访问），看本机装的是哪一类。
       const needsCore = Boolean(remote?.containsCode || remote?.installKind === 'xspkg' || local?.installKind === 'xspkg' || local?.installKind === 'plugin_mod');
       list.push({
@@ -522,7 +648,14 @@ function useModsState(): ModsController {
         id,
         name: remote?.name || local?.name || id,
         author: remote?.author || (fromLibrary ? (zh ? '从文件导入' : 'Imported') : zh ? '社区作者' : 'Community'),
-        brief: remote?.description || (zh ? '此模组已不在工坊中，本机仍保留。' : 'No longer listed in the workshop.'),
+        // 工坊清单还没读到时，不能说它“已不在工坊中”。
+        brief:
+          remote?.description ||
+          (workshopFresh
+            ? zh ? '此模组已不在工坊中，本机仍保留。' : 'No longer listed in the workshop.'
+            : workshopError
+              ? zh ? '无法连接工坊，暂时读不到这个模组的说明。' : 'The workshop is unreachable, so its description is not available.'
+              : zh ? '正在读取这个模组的说明…' : 'Loading the description…'),
         source: fromLibrary && !remote ? 'local' : 'community',
         group: 'community',
         category: remote?.category || 'optimization',
@@ -533,7 +666,7 @@ function useModsState(): ModsController {
         enabled: phase === 'installed',
         canSwitch: ready && (phase === 'installed' || phase === 'disabled' || (phase === 'downloaded' && Boolean(local?.downloadedPath))),
         canRemove: ready && Boolean(local?.canRestore),
-        canInstall: ready && !installed && Boolean(remote?.downloadable && remote.downloadUrl?.startsWith('/api/workshop/')),
+        canInstall: ready && current && !installed && Boolean(remote?.downloadable && remote.downloadUrl?.startsWith('/api/workshop/')),
         hasUpdate: update.hasUpdate,
         adaptation: update.needsAdaptation ? update.adaptationReason || (zh ? '游戏更新后资源有变化，此模组需要重新安装。' : 'Game resources changed; reinstall this mod.') : undefined,
         needsCore,
@@ -547,6 +680,7 @@ function useModsState(): ModsController {
         workshopId: remote ? id : undefined,
         slug: remote?.slug,
         downloads: remote?.downloads,
+        sizeBytes: remote?.sizeBytes,
         localState: local,
       });
     }
@@ -560,7 +694,7 @@ function useModsState(): ModsController {
         author: zh ? '从文件导入' : 'Imported',
         brief: zh
           ? `从文件导入的模组，修改了 ${Math.max(record.fileCount, (record.targets || []).length)} 个游戏文件，可随时停用或卸载。`
-          : `Imported from a file (${record.fileCount} game files). Can be turned off or restored any time.`,
+          : `Imported from a file (${counted(record.fileCount, 'game file')}). Can be turned off or restored any time.`,
         source: 'local',
         group: 'community',
         category: record.sourceKind === 'xspkg' ? 'optimization' : 'card',
@@ -580,8 +714,19 @@ function useModsState(): ModsController {
       });
     }
     return list;
-  }, [catalog?.modules, detailed, dropped, ready, localStates, nativeArt, target.channel, workshopItems, zh]);
+  }, [catalog?.modules, detailed, dropped, ready, localStates, nativeArt, target.channel, workshopError, workshopFresh, workshopItems, zh]);
 
+  // 连着点几个时，轮到后面的那一刻清单可能已经重读过：要和最新读到的比，不和点下去那一刻的比。
+  const foundNow = useRef(found);
+  useEffect(() => {
+    foundNow.current = found;
+    for (const [key, value] of [...switched.current]) if (value.turn <= settledTurn.current) switched.current.delete(key);
+  }, [found]);
+
+  const items = useMemo(
+    () => (wished.size ? found.map((item) => (wished.has(item.key) ? { ...item, enabled: Boolean(wished.get(item.key)?.on) } : item)) : found),
+    [found, wished],
+  );
   const mine = useMemo(() => items.filter((item) => item.mine), [items]);
   // 工坊页列的、数的只算正式清单里的。介绍页单独读来的（清单还没读到时先打开的、仅凭链接访问的）不混进来。
   const workshop = useMemo(() => {
@@ -595,22 +740,57 @@ function useModsState(): ModsController {
   const enabledNeedCore = !hasPlugin && usesCore;
   const blockedCount = launch.waitsForPlugin ? mine.filter((item) => item.enabled && item.viaPlugin).length : 0;
 
+  // -- 启动游戏 --------------------------------------------------------------
+  // 点“启动游戏”时还差一步的（在找游戏、在检查、在读模组清单、在切开关、在应用方案），先记下，做完就启动，
+  // 不用等按钮能点了再点一次。检查没成功、开关没切成时作废：先让玩家看到出了什么问题。
+  const changingFiles = Boolean(pendingKey) && !switching && !applying;
+  const checkFailed = launch.action === 'checking' && Boolean(launch.checkProblem) && !launch.rechecking;
+  const unsettled =
+    !installationId || launch.action === 'checking' || (isTauriRuntime() && !ready) || Boolean(pendingKey) || switching || Boolean(applying);
+  const wantsPlugin = useRef(false);
+  const startGame = (needsPlugin = false) => {
+    if (launch.busy || changingFiles || checkFailed || launch.action === 'running' || !(installationId || target.busy)) return;
+    noticeWhenQueued.current = notice;
+    wantsPlugin.current = needsPlugin;
+    setLaunchQueued(true);
+  };
+  useEffect(() => {
+    if (!launchQueued) return;
+    const failed = notice?.kind === 'error' && notice !== noticeWhenQueued.current;
+    if (checkFailed || failed || launch.locationOpen || launch.action === 'running' || !(installationId || target.busy)) setLaunchQueued(false);
+    else if (!unsettled) {
+      setLaunchQueued(false);
+      void launch.launch(usesCore || wantsPlugin.current ? 'both' : 'start');
+    }
+  });
+
+  // 一启动，“下次启动游戏时生效”说的就是这一次了，“撤销”也不能再点：成功的提示到此为止。没做成的留着，原因还要看。
+  const going = launch.busy || launch.action === 'running';
+  useEffect(() => {
+    if (going) setNotice((shown) => (shown?.kind === 'ok' ? null : shown));
+  }, [going]);
+
   // -- 动作 ----------------------------------------------------------------
   const begin = (key: string) => {
     // 装、卸、检查星枢插件只看游戏文件夹，不用等模组清单读完。
     if (!(key === CORE_KEY ? installationId : ready) || busy.current || pendingKey) return false;
     busy.current = true;
+    own.current = true;
     setPendingKey(key);
     return true;
   };
   const finish = () => {
     busy.current = false;
+    own.current = false;
+    batch.current = null;
     setPendingKey('');
+    setInstallingCore(false);
     setProgress(null);
   };
 
   const flip = async (item: ModItem, enabled: boolean) => {
-    if (item.officialMod?.installed) {
+    // 刚下载好、清单还没重读到的官方模组也算装好了，再点就是开关，不是再下载一次。
+    if (item.officialMod && (item.officialMod.installed || switched.current.has(item.key))) {
       await invoke('launcher_toggle_mod', { installationId, modId: item.officialMod.id, enabled });
     } else if (item.droppedRecord) {
       await api.toggleDroppedMod(installationId, item.droppedRecord.modId, enabled);
@@ -623,114 +803,240 @@ function useModsState(): ModsController {
     }
   };
 
-  const toggle = async (item: ModItem) => {
-    const about = { key: item.key, name: item.name };
+  /** 真正去切一个开关，切好后返回一句结果。 */
+  const switchOne = async (item: ModItem, next: boolean): Promise<string> => {
     if (item.native) {
-      if (!isTauriRuntime() || busy.current || pendingKey) return;
-      busy.current = true;
-      setPendingKey(item.key);
-      try {
-        const next = await invoke<NativeArtState>('launcher_set_native_anti_censor', {
-          installationId: installationId || null,
-          platform: target.channel || null,
-          enabled: !item.enabled,
-        });
-        setNativeArt(next);
-        setNotice({
-          kind: 'ok',
-          text: next.enabled
-            ? zh ? '已启用“原版立绘”，重新进入游戏后生效。' : 'Original artwork is on. Restart the game to see it.'
-            : zh ? '已停用“原版立绘”，游戏设置已还原。' : 'Original artwork is off.',
-        });
-      } catch (issue) {
-        setNotice({ kind: 'error', text: errorText(issue, zh), about });
-      } finally {
-        finish();
-      }
-      return;
+      const state = await invoke<NativeArtState>('launcher_set_native_anti_censor', {
+        installationId: installationId || null,
+        platform: target.channel || null,
+        enabled: next,
+      });
+      setNativeArt(state);
+      return state.enabled
+        ? zh ? '已启用“原版立绘”，重新进入游戏后生效。' : 'Original artwork is on. Restart the game to see it.'
+        : zh ? '已停用“原版立绘”，游戏设置已还原。' : 'Original artwork is off.';
     }
-    if (!item.canSwitch || !begin(item.key)) return;
     // 没装星枢插件、启动时又不会自动装上的（比如游戏刚更新，插件还没适配），启用了也要等装好插件。
     const waitsForPlugin = item.viaPlugin && launch.waitsForPlugin;
     // 下载好还没装过的，装进去才知道里面有没有要插件读的图片；插件又装不上时，先不说什么时候生效。
     const unsure = !waitsForPlugin && launch.waitsForPlugin && item.localState?.phase === 'downloaded';
-    const next = !item.enabled;
+    await flip(item, next);
+    return next
+      ? waitsForPlugin
+        ? zh ? `已启用“${item.name}”，安装星枢插件后生效。` : `${item.name} is on. It takes effect once the plugin is installed.`
+        : unsure
+          ? zh ? `已启用“${item.name}”。` : `${item.name} is on.`
+          : zh ? `已启用“${item.name}”，下次启动游戏时生效。` : `${item.name} is on from the next launch.`
+      : zh ? `已停用“${item.name}”。` : `${item.name} is off.`;
+  };
+
+  /** 这一轮没切成的开关。只有一个时说是哪个、为什么；好几个时一次说全，原因都一样才写原因。 */
+  const switchTrouble = (failed: ReadonlyMap<string, { name: string; on: boolean; why: string }>): ModsNotice => {
+    const list = [...failed.entries()];
+    const [key, { name, on, why }] = list[list.length - 1];
+    if (list.length === 1) {
+      return {
+        kind: 'error',
+        text: zh ? `未能${on ? '启用' : '停用'}“${name}”。${why}` : `${name} was not turned ${on ? 'on' : 'off'}. ${why}`,
+        about: { key, name },
+      };
+    }
+    const names = list.map(([, entry]) => `“${entry.name}”`).join(zh ? '、' : ', ');
+    const same = list.every(([, entry]) => entry.why === why);
+    return {
+      kind: 'error',
+      text: zh
+        ? `未能更改 ${list.length} 个模组的开关：${names}。${same ? why : '请逐个重试，查看原因。'}`
+        : `${list.length} switches were not changed: ${names}. ${same ? why : 'Try them one by one to see why.'}`,
+      about: { key, name },
+    };
+  };
+
+  /** 点一下开关：马上翻过去，再一个一个去切。连着点几个也不丢。hush：切成了不出声，留着画面上的那一句。 */
+  const toggle = async (item: ModItem, hush = false) => {
+    if (!item.canSwitch || !(item.native ? isTauriRuntime() : ready)) return;
+    // 正在装、卸、应用方案时不收；正在切别的开关时收下排队。
+    if (busy.current && !draining.current) return;
+    const on = !(wishedNow.current.get(item.key)?.on ?? item.enabled);
+    const job = { item, on, turn: wish(item.key, on), hush };
+    switchQueue.current = [...switchQueue.current.filter((entry) => entry.item.key !== item.key), job];
+    if (draining.current) return;
+    busy.current = true;
+    own.current = true;
+    draining.current = true;
+    setSwitching(true);
+    const failed = new Map<string, { name: string; on: boolean; why: string }>();
     try {
-      await flip(item, next);
-      setNotice({
-        kind: 'ok',
-        text: next
-          ? waitsForPlugin
-            ? zh ? `已启用“${item.name}”，安装星枢插件后生效。` : `${item.name} is on. It takes effect once the plugin is installed.`
-            : unsure
-              ? zh ? `已启用“${item.name}”。` : `${item.name} is on.`
-              : zh ? `已启用“${item.name}”，下次启动游戏时生效。` : `${item.name} is on from the next launch.`
-          : zh ? `已停用“${item.name}”。` : `${item.name} is off.`,
-      });
-    } catch (issue) {
-      setNotice({ kind: 'error', text: errorText(issue, zh), about });
+      for (let next = switchQueue.current.shift(); next; next = switchQueue.current.shift()) {
+        const { key } = next.item;
+        const item = foundNow.current.find((entry) => entry.key === key) ?? next.item;
+        // 点过去又点回来，还没轮到它：本来就是这样，不用动。
+        if ((switched.current.get(key)?.on ?? item.enabled) === next.on) {
+          landed.current = next.turn;
+          continue;
+        }
+        // 上一个模组下载到哪里，和这一个无关。
+        setProgress(null);
+        setPendingKey(key);
+        try {
+          const text = await switchOne(item, next.on);
+          land(key, next.on, next.turn);
+          const recovered = failed.delete(key);
+          // 开关自己已经翻过去了，不再另外说一句；上一次操作留下的提示也到此为止。这句只念给读屏软件听。
+          // 这一轮有没切成的，原因要留着，不能被后面切成的换掉。
+          if (!failed.size) {
+            if (!next.hush) setNotice({ kind: 'ok', text, quiet: true });
+          } else if (recovered) setNotice(switchTrouble(failed));
+        } catch (issue) {
+          unwish(key, next.turn);
+          landed.current = next.turn;
+          failed.set(key, { name: item.name, on: next.on, why: errorText(issue, zh) });
+          setNotice(switchTrouble(failed));
+        }
+      }
     } finally {
+      draining.current = false;
+      setSwitching(false);
       finish();
-      reload();
+      // 只重读本机：切开关不会让工坊的清单变，不用每点一下都去问一次服务器。
+      refreshLocal();
     }
   };
 
-  const runInstall = async (item: ModItem, skipConflicts: boolean) => {
-    if (!item.workshopId || !begin(item.key)) return;
+  /**
+   * 装好以后说的一句话。后端的原话讲的是怎么核验、怎么备份，换成玩家要知道的：
+   * 装好的是哪个、什么时候生效、有没有跳过的文件、还差哪一步。
+   */
+  const installedText = (item: ModItem, result: WorkshopInstallResult, updating: boolean): string => {
+    const { name } = item;
+    // 只是下载好，启用时才装进游戏。
+    if (result.phase === 'downloaded') {
+      return updating
+        ? zh ? `已下载“${name}”的新版本，启用后生效。` : `The new version of ${name} is downloaded. Turn it on to use it.`
+        : zh ? `已下载“${name}”，启用后才会安装到游戏中。` : `${name} is downloaded. Turn it on to put it in the game.`;
+    }
+    // 更新之前是停用的，更新完还是停用。
+    if (result.phase === 'disabled') return zh ? `已更新“${name}”，仍为停用状态。` : `${name} is updated and stays off.`;
+    const did = updating ? (zh ? `已更新“${name}”` : `${name} is updated`) : zh ? `已安装“${name}”` : `${name} is installed`;
+    const when =
+      item.viaPlugin && launch.waitsForPlugin
+        ? zh ? '安装星枢插件后生效。' : 'It takes effect once the plugin is installed.'
+        : zh ? '下次启动游戏时生效。' : 'It takes effect on the next launch.';
+    const skipped = Number(/已跳过 (\d+) 个冲突文件/.exec(result.message)?.[1] ?? 0);
+    const images = Number(/其中 (\d+) 张贴图/.exec(result.message)?.[1] ?? 0);
+    return [
+      skipped
+        ? zh ? `${did}，跳过了 ${skipped} 个冲突文件。其余内容${when}` : `${did}, skipping ${counted(skipped, 'conflicting file')}. ${when}`
+        : zh ? `${did}，${when}` : `${did}. ${when}`,
+      images
+        ? zh ? `其中 ${images} 张图片要启用“立绘替换”，并使用它的默认文件夹，才会显示。` : ` ${counted(images, 'image needs', 'images need')} the portrait replacement mod, using its default folder.`
+        : '',
+    ].join('');
+  };
+
+  type InstallOutcome = { kind: 'done' | 'conflict' | 'busy' | 'failed'; text: string };
+  /** 装一个或更新一个，只管做和说结果，忙碌状态和提示由调用的地方管。 */
+  const installOne = async (item: ModItem, skipConflicts: boolean): Promise<InstallOutcome> => {
     const updating = item.hasUpdate;
-    const about = { key: item.key, name: item.name };
-    setProgress({
-      percent: 2,
-      detail: updating
-        ? zh ? `正在准备更新“${item.name}”…` : `Preparing the update for ${item.name}…`
-        : zh ? `正在准备下载“${item.name}”…` : `Preparing ${item.name}…`,
-    });
-    setNotice(null);
-    let keepBusy = false;
     try {
       const result = await api.workshopDownloadAndInstall({
         installationId,
-        modId: item.workshopId,
+        modId: item.workshopId ?? item.id,
         skipConflicts,
         replaceExisting: updating,
       });
-      const remote = detailed.get(item.workshopId) ?? workshopItems.find((entry) => entry.id === item.workshopId);
+      const remote = detailed.get(item.id) ?? workshopItems.find((entry) => entry.id === item.workshopId);
       if (remote && remote.sizeBytes > 0) void reportWorkshopDownloadComplete(remote.id, { bytesReceived: remote.sizeBytes });
-      // 后端的说明只看装没装成，不知道星枢插件现在装不上；更新时保留着停用状态的，照它的原话。
-      const waitsForPlugin = item.viaPlugin && launch.waitsForPlugin && result.phase !== 'disabled';
-      setNotice({
-        kind: 'ok',
-        text: !waitsForPlugin
-          ? result.message
-          : updating
-            ? zh ? `已更新“${item.name}”，安装星枢插件后生效。` : `${item.name} is updated. It takes effect once the plugin is installed.`
-            : zh ? `已安装“${item.name}”，安装星枢插件后生效。` : `${item.name} is installed. It takes effect once the plugin is installed.`,
-        about,
-      });
+      return { kind: 'done', text: installedText(item, result, updating) };
     } catch (issue) {
       const message = errorMessage(issue);
       const code = errorCode(issue);
       if (code === 'MOD_INSTALL_IN_PROGRESS' || message.includes('正在处理')) {
-        keepBusy = true;
-        setNotice({ kind: 'info', text: zh ? '另一个模组正在安装，请等待完成后重试。' : 'Another mod is still installing. Try again once it finishes.' });
-      } else if (!skipConflicts && (code === 'MOD_TARGET_CONFLICT' || message.includes('冲突') || message.includes('由其他模组管理'))) {
-        setNotice({
-          kind: 'error',
-          text: message,
-          action: {
-            // 后端的说明里就是这么叫它的，两边的字要一样。
-            label: zh ? '跳过冲突文件继续安装' : 'Skip the conflicting files and install',
-            run: () => void runInstall(item, true),
-          },
-          about,
-        });
-      } else {
-        setNotice({ kind: 'error', text: errorText(issue, zh), about });
+        return { kind: 'busy', text: zh ? '另一个模组正在安装，请等待完成后重试。' : 'Another mod is still installing. Try again once it finishes.' };
       }
-    } finally {
-      if (!keepBusy) finish();
-      reload();
+      if (!skipConflicts && (code === 'MOD_TARGET_CONFLICT' || message.includes('冲突') || message.includes('由其他模组管理'))) return { kind: 'conflict', text: message };
+      return { kind: 'failed', text: errorText(issue, zh) };
     }
+  };
+
+  /** 文件和别的模组冲突时，提示上带的那个按钮。后端的说明里就是这么叫它的，两边的字要一样。 */
+  const skipAction = (item: ModItem) => ({
+    label: zh ? '跳过冲突文件继续安装' : 'Skip the conflicting files and install',
+    run: () => void runInstall(item, true),
+  });
+
+  const runInstall = async (item: ModItem, skipConflicts: boolean) => {
+    if (!item.workshopId || !begin(item.key)) return;
+    const about = { key: item.key, name: item.name };
+    setProgress({
+      percent: 2,
+      detail: item.hasUpdate
+        ? zh ? `正在准备更新“${item.name}”…` : `Preparing the update for ${item.name}…`
+        : zh ? `正在准备下载“${item.name}”…` : `Preparing ${item.name}…`,
+    });
+    setNotice(null);
+    const outcome = await installOne(item, skipConflicts);
+    if (outcome.kind === 'busy') {
+      // 后端正忙着别处发起的安装：进度接着听后端的，等它说完成。
+      own.current = false;
+      setNotice({ kind: 'info', text: outcome.text });
+      reload();
+    } else {
+      if (outcome.kind === 'done') await reloaded();
+      else reload();
+      setNotice({
+        kind: outcome.kind === 'done' ? 'ok' : 'error',
+        text: outcome.text,
+        about,
+        update: item.hasUpdate,
+        action: outcome.kind === 'conflict' ? skipAction(item) : undefined,
+      });
+      finish();
+    }
+  };
+
+  const updateAll = async () => {
+    const list = live.current.mine.filter((item) => item.hasUpdate && item.workshopId);
+    if (list.length < 2) {
+      if (list[0]) await runInstall(list[0], false);
+      return;
+    }
+    if (!begin(list[0].key)) return;
+    setNotice(null);
+    const done: ModItem[] = [];
+    const failed: Array<{ item: ModItem; outcome: InstallOutcome }> = [];
+    for (const [index, item] of list.entries()) {
+      const text = (at: number, total: number) => (zh ? `正在更新“${item.name}”（${at} / ${total}）…` : `Updating ${item.name} (${at} / ${total})…`);
+      batch.current = { index, total: list.length, text };
+      setPendingKey(item.key);
+      setProgress({ percent: (index / list.length) * 100, detail: text(index + 1, list.length) });
+      const outcome = await installOne(item, false);
+      if (outcome.kind === 'done') done.push(item);
+      else failed.push({ item, outcome });
+      // 后端正忙着别处发起的安装，后面的也都轮不到，先停下。
+      if (outcome.kind === 'busy') break;
+    }
+    if (done.length) await reloaded();
+    else reload();
+    // 没更新成的只有一个时，把原因和补救的按钮一起给出来；好几个时说清是哪几个，去模组页逐个处理。
+    const only = failed.length === 1 ? failed[0] : undefined;
+    const left = failed.map(({ item }) => `“${item.name}”`).join(zh ? '、' : ', ');
+    const updated = done.length ? (zh ? `已更新 ${done.length} 个模组，下次启动游戏时生效。` : `Updated ${counted(done.length, 'mod')}. The changes take effect on the next launch.`) : '';
+    setNotice({
+      kind: failed.length ? 'error' : 'ok',
+      text: [
+        updated,
+        only
+          ? zh ? `${left}没有更新：${only.outcome.text}` : ` ${left} was not updated: ${only.outcome.text}`
+          : failed.length
+            ? zh ? `${left}没有更新，请在模组页逐个更新，查看原因。` : ` ${left} were not updated. Update them one by one on the Mods page to see why.`
+            : '',
+      ].join(''),
+      about: only ? { key: only.item.key, name: only.item.name } : undefined,
+      update: true,
+      action: only?.outcome.kind === 'conflict' ? skipAction(only.item) : undefined,
+    });
+    finish();
   };
 
   const install = async (item: ModItem) => {
@@ -750,17 +1056,43 @@ function useModsState(): ModsController {
         : item.localState
           ? await api.workshopRestoreMod(installationId, item.localState.modId)
           : '';
+      await reloaded();
       setNotice({ kind: 'ok', text: message || (zh ? `已卸载“${item.name}”。` : `Removed ${item.name}.`), about });
     } catch (issue) {
       setNotice({ kind: 'error', text: errorText(issue, zh), about });
+      reload();
     } finally {
       finish();
-      reload();
     }
   };
 
+  /** 全部启用、全部停用之前记下现在的样子，提示里给“撤销”用。原版立绘不归方案管，但这两个动作会动到它，单独记。 */
+  const undoBatch = () => {
+    const before = capturePreset('', live.current.presetItems);
+    const beforeName = currentPreset?.name ?? '';
+    const native = live.current.mine.find((item) => item.native);
+    return {
+      label: zh ? '撤销' : 'Undo',
+      run: async () => {
+        if (live.current.starting) return;
+        await switchTo(before, beforeName, false);
+        const now = live.current.mine.find((item) => item.native);
+        // 这一个切成了不另外说，画面上留着“已恢复到之前的开关”那一句。
+        if (native && now?.canSwitch && now.enabled !== native.enabled) await toggle(now, true);
+      },
+    };
+  };
+
   const enableAllOfficial = async () => {
+    const undo = undoBatch();
     if (!begin('batch')) return;
+    batch.current = {
+      index: 0,
+      total: 0,
+      counted: true,
+      text: (at, total) => (zh ? `正在启用全部官方模组（${at} / ${total}）…` : `Turning on every official mod (${at} / ${total})…`),
+    };
+    setNotice(null);
     setProgress({ percent: 4, detail: zh ? '正在启用全部官方模组…' : 'Turning on every official mod…' });
     try {
       const res = await invoke<{ installedCount: number; enabledCount: number; totalCount: number; newlyInstalledIds?: string[] }>(
@@ -768,11 +1100,13 @@ function useModsState(): ModsController {
         { installationId, includeCore: true },
       );
       if (res.newlyInstalledIds?.length) void reportOfficialModulesInstalled(res.newlyInstalledIds, 'pc');
-      // 这一步顺带装上了星枢插件，先让各处改口，再出提示。
+      // 这一步顺带装上了星枢插件，先让各处改口、把清单读成新的，再出提示。
       await launch.recheck(true);
+      await reloaded();
       setNotice({
         kind: 'ok',
         text: zh ? `已启用全部 ${res.totalCount} 个官方模组，下次启动游戏时生效。` : `All ${res.totalCount} official mods are on.`,
+        action: { label: undo.label, run: () => void undo.run() },
       });
     } catch (issue) {
       // 这一步会先装星枢插件，装不上就整个停下，一个模组也没有启用。
@@ -785,23 +1119,36 @@ function useModsState(): ModsController {
         });
       }
       void launch.recheck(true);
+      reload();
     } finally {
       finish();
-      reload();
     }
   };
 
   const disableAllOfficial = async () => {
+    const undo = undoBatch();
     if (!begin('batch')) return;
+    batch.current = {
+      index: 0,
+      total: 0,
+      counted: true,
+      text: (at, total) => (zh ? `正在停用全部官方模组（${at} / ${total}）…` : `Turning off every official mod (${at} / ${total})…`),
+    };
+    setNotice(null);
     setProgress({ percent: 5, detail: zh ? '正在停用全部官方模组…' : 'Turning off every official mod…' });
     try {
       const res = await invoke<{ removedCount: number }>('launcher_uninstall_all_official_mods', { installationId });
-      setNotice({ kind: 'ok', text: zh ? `已停用 ${res.removedCount} 个官方模组。` : `Turned off ${res.removedCount} official mods.` });
+      await reloaded();
+      setNotice({
+        kind: 'ok',
+        text: zh ? `已停用 ${res.removedCount} 个官方模组。` : `Turned off ${counted(res.removedCount, 'official mod')}.`,
+        action: { label: undo.label, run: () => void undo.run() },
+      });
     } catch (issue) {
       setNotice({ kind: 'error', text: errorText(issue, zh) });
+      reload();
     } finally {
       finish();
-      reload();
     }
   };
 
@@ -820,10 +1167,10 @@ function useModsState(): ModsController {
     const n = report?.items.length ?? 0;
     const what = n
       ? zh
-        ? `以下 ${n} 项与星枢插件冲突。点击“备份后安装”，会先将它们备份到游戏文件夹的“.xingshu-backup”中，再移除它们并安装星枢插件。以后卸载插件时，这些文件不会自动放回。`
+        ? `以下 ${n} 项与星枢插件冲突。点击“备份后安装”，会先将它们备份到游戏文件夹的“.xingshu-backup”中，再移除它们并安装星枢插件。之后卸载插件时，这些文件不会自动还原。`
         : `${n === 1 ? 'This item conflicts' : `These ${n} items conflict`} with the XingShu plugin. “Back them up, then install” copies them to “.xingshu-backup” in the game folder, removes them and installs the plugin. Removing the plugin later does not put them back.`
       : zh
-        ? '游戏文件夹中有与星枢插件冲突的文件。点击“备份后安装”，会先备份并移除它们，再安装星枢插件。以后卸载插件时，这些文件不会自动放回。'
+        ? '游戏文件夹中有与星枢插件冲突的文件。点击“备份后安装”，会先备份并移除它们，再安装星枢插件。之后卸载插件时，这些文件不会自动还原。'
         : 'Some files conflict with the XingShu plugin. “Back them up, then install” backs them up, removes them and installs the plugin. Removing the plugin later does not put them back.';
     setNotice({
       kind: 'error',
@@ -885,6 +1232,7 @@ function useModsState(): ModsController {
 
   const installCore = async (replaceConflicts = false) => {
     if (!begin(CORE_KEY)) return;
+    setInstallingCore(true);
     // 点的是“立即更新”还是“立即安装”，完成后的说法要对得上。
     const updating = launch.componentUpdate;
     setProgress({
@@ -981,8 +1329,8 @@ function useModsState(): ModsController {
   const activePreset = currentPreset && presetDrift.length === 0 ? currentPreset.name : '';
 
   // 提示条上的“撤销”是过一会儿才点的，那时要用最新的清单，不能用点之前那一份。
-  const live = useRef({ mine, presetItems });
-  live.current = { mine, presetItems };
+  const live = useRef({ mine, presetItems, starting: launch.busy });
+  live.current = { mine, presetItems, starting: launch.busy };
 
   const writePresets = (next: StoredPreset[]) => {
     setPresets(next);
@@ -1048,26 +1396,37 @@ function useModsState(): ModsController {
   const listNames = (names: string[]) =>
     names.length <= 3 ? names.join(zh ? '、' : ', ') : zh ? `${names.slice(0, 2).join('、')}等 ${names.length} 个模组` : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
 
-  /** 把开关切换为 target 记录的状态。undo 是应用之前的那一套，给提示条上的“撤销”用。 */
+  /** 把开关切换为 target 记录的状态。undo：完成后在提示里给“撤销”，撤销时换回应用之前的那一套。 */
   const switchTo = async (target: StoredPreset, nextCurrent: string, undo: boolean) => {
+    // 正在启动时后端在往游戏文件夹里写，这时改开关会一半新一半旧。
+    if (live.current.starting) return;
     const before = capturePreset('', live.current.presetItems);
     const beforeName = currentPreset?.name ?? '';
     const changes = presetChanges(live.current.presetItems, target.enabledKeys, target.knownKeys);
+    const restored = zh ? '已恢复到之前的开关。' : 'Restored the previous switches.';
     if (!changes.length) {
       // 开关本来就是这套：只是认下“现在用的是它”。
       writeCurrent(nextCurrent);
-      if (nextCurrent) setNotice({ kind: 'ok', text: zh ? `当前开关已与方案“${nextCurrent}”一致，无需切换。` : `The switches already match “${nextCurrent}”.` });
+      if (!undo) setNotice({ kind: 'ok', text: restored });
+      else if (nextCurrent) setNotice({ kind: 'ok', text: zh ? `当前开关已与方案“${nextCurrent}”一致，无需切换。` : `The switches already match “${nextCurrent}”.` });
       return;
     }
     if (!begin('preset')) return;
+    setNotice(null);
+    const total = changes.length;
+    const title = undo ? nextCurrent : '';
+    setApplying({ name: title, done: 0, total });
     const done: PresetChange[] = [];
     try {
       for (const change of changes) {
         const item = live.current.mine.find((entry) => entry.key === change.key);
         if (!item) continue;
+        setProgress(null);
         setPendingKey(item.key);
         await flip(item, change.enabled);
         done.push(change);
+        land(item.key, change.enabled, wish(item.key, change.enabled));
+        setApplying({ name: title, done: done.length, total });
       }
       writeCurrent(nextCurrent);
       const on = done.filter((change) => change.enabled).map((change) => change.name);
@@ -1090,21 +1449,24 @@ function useModsState(): ModsController {
         : zh ? '下次启动游戏时生效。' : 'Takes effect on the next launch.';
       setNotice({
         kind: 'ok',
-        text: nextCurrent
+        // 撤销后可能又回到某个方案上，还带着没保存的修改，所以不说“已应用方案”。
+        text: undo
           ? zh ? `已应用方案“${nextCurrent}”：${what}。${when}` : `Applied “${nextCurrent}”: ${what}. ${when}`
-          : zh ? `已恢复到应用前的开关：${what}。` : `Restored the previous switches: ${what}.`,
+          : zh ? `已恢复到之前的开关：${what}。` : `Restored the previous switches: ${what}.`,
+        short: undo ? (zh ? `已应用方案“${nextCurrent}”。${when}` : `Applied “${nextCurrent}”. ${when}`) : restored,
         action: undo ? { label: zh ? '撤销' : 'Undo', run: () => void switchTo(before, beforeName, false) } : undefined,
       });
     } catch (issue) {
       setNotice({
         kind: 'error',
         text: zh
-          ? `应用方案时中断：已切换 ${done.length} 个开关，剩余 ${changes.length - done.length} 个未处理。${errorText(issue, zh)}`
-          : `Switching stopped after ${done.length} of ${changes.length} changes: ${errorText(issue, zh)}`,
+          ? `${undo ? '应用方案' : '恢复之前的开关'}时中断：已切换 ${done.length} 个开关，剩余 ${changes.length - done.length} 个未处理。${errorText(issue, zh)}`
+          : `Switching stopped after ${done.length} of ${counted(changes.length, 'change')}: ${errorText(issue, zh)}`,
       });
     } finally {
+      setApplying(null);
       finish();
-      reload();
+      refreshLocal();
     }
   };
 
@@ -1119,6 +1481,8 @@ function useModsState(): ModsController {
     workshop,
     workshopLoading,
     workshopError,
+    workshopStale: !workshopFresh && workshopItems.length > 0,
+    retryWorkshop,
     enabledCount,
     updatableCount,
     adaptCount,
@@ -1126,6 +1490,12 @@ function useModsState(): ModsController {
     usesCore,
     blockedCount,
     pendingKey,
+    installingCore,
+    switching,
+    changingFiles,
+    launchQueued,
+    startGame,
+    applying,
     progress,
     notice,
     clearNotice: () => setNotice(null),
@@ -1138,6 +1508,7 @@ function useModsState(): ModsController {
     cancelCodeInstall: () => setCodeConfirm(null),
     toggle,
     install,
+    updateAll,
     remove,
     enableAllOfficial,
     disableAllOfficial,
@@ -1159,6 +1530,14 @@ function useModsState(): ModsController {
     deletePreset,
     applyPreset,
   };
+}
+
+/** 应用方案时，主页、方案页和启动栏上说的话。大标题里不写做到第几个：counted 传 false。 */
+export function applyingText({ name, done, total }: NonNullable<ModsController['applying']>, zh: boolean, counted = true): string {
+  const step = Math.min(done + 1, total);
+  const at = !counted ? '' : zh ? `（${step} / ${total}）` : ` (${step} / ${total})`;
+  if (!name) return zh ? `正在恢复到之前的开关${at}…` : `Restoring the previous switches${at}…`;
+  return zh ? `正在应用方案“${name}”${at}…` : `Applying “${name}”${at}…`;
 }
 
 const ModsContext = createContext<ModsController | null>(null);

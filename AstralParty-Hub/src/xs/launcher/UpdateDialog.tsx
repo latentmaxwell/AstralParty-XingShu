@@ -1,7 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from '../../i18n';
 import { allowsAutoInstall, type UpdateProgress } from '../../shared/appUpdateCore';
 import { appUpdateStore, useAppUpdateState } from '../../shared/appUpdateStore';
+import { Swap } from './controls';
+import { modalLayer, useModalKeys } from './modal';
 import { ReleaseNotes } from './ReleaseNotes';
 
 const mb = (bytes: number) => (bytes / 1048576).toFixed(1);
@@ -31,7 +34,7 @@ function DownloadProgress({ progress, zh }: { progress: UpdateProgress | null; z
           <span className="xs-muted">
             {mb(progress.downloaded)} / {mb(progress.total)} MB
             {downloading && progress.bytesPerSecond > 0
-              ? `，${timeLeft(Math.ceil((progress.total - progress.downloaded) / progress.bytesPerSecond), zh)}`
+              ? `${zh ? '，' : ', '}${timeLeft(Math.ceil((progress.total - progress.downloaded) / progress.bytesPerSecond), zh)}`
               : ''}
           </span>
         )}
@@ -46,6 +49,9 @@ function DownloadProgress({ progress, zh }: { progress: UpdateProgress | null; z
 /**
  * 有新版本时：顶栏下面一条黄色提示，点开是更新对话框。
  * 检查、下载、安装的逻辑都在 appUpdateStore 里，这里只负责显示。
+ *
+ * 它会自己弹出来，那时可能正开着别的对话框，所以挂在外壳最外面一层，和关窗口的询问、登录框同一处，才能压在它们上面。
+ * data-update-dialog 是给 appUpdateStore 认的：在它里面点、滚动都不算“正在做别的事”。
  */
 export function UpdatePromptController() {
   const zh = useTranslation().locale === 'zh-CN';
@@ -53,28 +59,47 @@ export function UpdatePromptController() {
 
   useEffect(() => appUpdateStore.startBackgroundSync(), []);
 
-  useEffect(() => {
-    if (!state.modalOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && appUpdateStore.getSnapshot().phase !== 'applying') {
-        event.preventDefault();
-        appUpdateStore.closeModal();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [state.modalOpen]);
-
   const result = state.result;
+  useModalKeys(state.modalOpen && Boolean(result?.available && result.release), (event) => {
+    if (event.key !== 'Escape' || appUpdateStore.getSnapshot().phase === 'applying') return;
+    event.preventDefault();
+    appUpdateStore.closeModal();
+  });
+
+  const [rechecking, setRechecking] = useState(false);
+  /** 查的途中点了“知道了”：这一次没查成，也不再把黄条放回来。 */
+  const dismissed = useRef(false);
+  const recheck = () => {
+    if (rechecking) return;
+    dismissed.current = false;
+    setRechecking(true);
+    void appUpdateStore.checkForUpdates().finally(() => {
+      setRechecking(false);
+      // 查到了新版本的，这时写着的是下载的事，不归“知道了”管。
+      if (dismissed.current && !appUpdateStore.getSnapshot().result) appUpdateStore.dismissError();
+    });
+  };
+  const dismiss = () => {
+    dismissed.current = true;
+    appUpdateStore.dismissError();
+  };
+
   if (!result?.available || !result.release) {
-    if (!result && state.error && state.phase === 'idle' && state.isDesktopRuntime) {
+    if (!result && state.error && state.isDesktopRuntime) {
+      const words = zh ? ['重新检查', '正在检查…'] : ['Check again', 'Checking…'];
       return (
         <div className="xs-update-bar" role="alert">
           <span className="xs-update-bar-text">{zh ? `检查更新失败：${state.error}` : `Could not check for updates: ${state.error}`}</span>
-          <button type="button" className="xs-btn xs-btn--sm xs-update-bar-btn" onClick={() => void appUpdateStore.checkForUpdates()}>
-            {zh ? '重新检查' : 'Check again'}
+          <button
+            type="button"
+            className="xs-btn xs-btn--sm xs-update-bar-btn"
+            aria-disabled={rechecking || undefined}
+            aria-busy={rechecking || undefined}
+            onClick={recheck}
+          >
+            <Swap words={words} now={words[rechecking ? 1 : 0]} />
           </button>
-          <button type="button" className="xs-btn xs-btn--sm xs-update-bar-quiet" onClick={appUpdateStore.dismissError}>
+          <button type="button" className="xs-btn xs-btn--sm xs-update-bar-quiet" onClick={dismiss}>
             {zh ? '知道了' : 'Dismiss'}
           </button>
         </div>
@@ -85,7 +110,9 @@ export function UpdatePromptController() {
 
   const release = result.release;
   const phase = state.phase === 'checking' ? 'idle' : state.phase;
-  const busy = state.phase === 'checking' || phase === 'downloading' || phase === 'applying';
+  const applying = phase === 'applying';
+  const working = phase === 'downloading' || applying;
+  const busy = state.phase === 'checking' || working;
   const countdown = typeof state.autoRestart === 'number' ? state.autoRestart : null;
   const waiting = state.autoRestart === 'waiting';
   const automatic = state.autoRestart !== null || (allowsAutoInstall(state.prefs, result) && phase === 'downloading');
@@ -150,9 +177,9 @@ export function UpdatePromptController() {
         </div>
       )}
 
-      {state.modalOpen && (
-        <div className="xs-dialog-backdrop">
-          <div className="xs-card xs-dialog xs-update-dialog" role="dialog" aria-modal="true" aria-labelledby="xs-update-title" data-update-dialog>
+      {state.modalOpen && createPortal(
+        <div className="xs-dialog-backdrop xs-dialog-backdrop--top" ref={modalLayer} data-update-dialog>
+          <div className="xs-card xs-dialog xs-update-dialog" role="dialog" aria-modal="true" aria-labelledby="xs-update-title">
             <div className="xs-update-head">
               <h2 className="xs-h-page" id="xs-update-title">
                 {zh ? `新版本 ${release.version}` : `Version ${release.version}`}
@@ -194,7 +221,7 @@ export function UpdatePromptController() {
             )}
 
             <div className="xs-dialog-foot">
-              <button type="button" className="xs-btn xs-btn--quiet" disabled={phase === 'applying'} onClick={appUpdateStore.closeModal}>
+              <button type="button" className="xs-btn xs-btn--quiet" aria-disabled={applying || undefined} onClick={() => !applying && appUpdateStore.closeModal()}>
                 {automatic ? (zh ? '本次不自动重启' : 'Skip this automatic restart') : zh ? '稍后' : 'Later'}
               </button>
               <div className="xs-chip-row">
@@ -207,8 +234,9 @@ export function UpdatePromptController() {
                   <button
                     type="button"
                     className="xs-btn xs-btn--primary"
-                    disabled={busy}
-                    onClick={() => void (phase === 'ready' ? appUpdateStore.applyUpdate() : appUpdateStore.prepareUpdate())}
+                    aria-disabled={busy || undefined}
+                    aria-busy={working || undefined}
+                    onClick={() => !busy && void (phase === 'ready' ? appUpdateStore.applyUpdate() : appUpdateStore.prepareUpdate())}
                   >
                     {primaryLabel}
                   </button>
@@ -227,7 +255,8 @@ export function UpdatePromptController() {
                 : 'The official signature is verified and current files are backed up first; phone pairing is kept. Change automatic updates in Settings.'}
             </p>
           </div>
-        </div>
+        </div>,
+        document.querySelector('.xs-shell') ?? document.body,
       )}
     </>
   );

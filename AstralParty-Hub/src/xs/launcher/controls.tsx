@@ -1,9 +1,41 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 
 /**
  * 设置类页面共用的几种行：带开关的一行、几选一、滑块。
  * 都是列表行，行与行之间一条细线。
  */
+
+/** 会换字的按钮文字：几种说法叠在同一处，按钮按最长的那句占宽，换字时旁边的东西不动。 */
+export function Swap({ words, now }: { words: string[]; now: string }) {
+  const all = words.includes(now) ? words : [...words, now];
+  return (
+    <span className="xs-swap">
+      {all.map((word) => (
+        <span key={word} data-on={word === now || undefined}>
+          {word}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * 一两行的说明：放不下一行时，从最靠中间的逗号或句号断开，不把一个词拆成两半。
+ * 标点离中间太远（“开启后，……”）就照常折行，免得头一行只剩几个字；长的、自己分了行的不管。
+ */
+export function Halves({ text }: { text: string }) {
+  const middle = text.length / 2;
+  const cut = [...text.matchAll(/[，。；：！？](?!$)/g)]
+    .map((mark) => mark.index + 1)
+    .sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0];
+  if (!cut || text.length > 70 || text.includes('\n') || Math.abs(cut - middle) > text.length * 0.17) return <>{text}</>;
+  return (
+    <>
+      <span className="xs-half">{text.slice(0, cut)}</span>
+      <span className="xs-half">{text.slice(cut)}</span>
+    </>
+  );
+}
 
 export function SettingRow({
   title,
@@ -21,36 +53,51 @@ export function SettingRow({
     <div className={`xs-row xs-set-row${stack ? ' is-stack' : ''}`}>
       <div className="xs-row-main">
         <span className="xs-row-title">{title}</span>
-        {note && <span className="xs-row-note">{note}</span>}
+        {note && <span className="xs-row-note">{typeof note === 'string' ? <Halves text={note} /> : note}</span>}
       </div>
       {children && <div className="xs-set-side">{children}</div>}
     </div>
   );
 }
 
+/** 带开关的一行。不能点时不用 disabled：那样刚点完的开关会丢掉键盘焦点，也没说为什么不能点。 */
 export function SwitchRow({
   title,
   note,
+  why = '',
+  held = '',
   checked,
   disabled,
   onChange,
 }: {
   title: string;
   note?: ReactNode;
+  /** 不能点的原因，写了就不能点，说明换成它。 */
+  why?: string;
+  /** 只是这一会儿不能点的原因，指着时才说，不去换掉说明。 */
+  held?: string;
   checked: boolean;
+  /** 正在处理，不用说原因。 */
   disabled?: boolean;
   onChange: (next: boolean) => void;
 }) {
+  const id = useId();
+  const say = why || note;
+  const off = Boolean(why || held || disabled);
   return (
-    <SettingRow title={title} note={note}>
+    <SettingRow title={title} note={say ? <span id={id}>{typeof say === 'string' ? <Halves text={say} /> : say}</span> : undefined}>
       <button
         type="button"
         className="xs-switch"
         role="switch"
         aria-checked={checked}
         aria-label={title}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
+        aria-describedby={say ? id : undefined}
+        aria-disabled={off || undefined}
+        title={why ? undefined : held || undefined}
+        onClick={() => {
+          if (!off) onChange(!checked);
+        }}
       >
         <span className="xs-switch-track" />
       </button>
@@ -58,6 +105,10 @@ export function SwitchRow({
   );
 }
 
+/**
+ * 几选一：一个框里排几项，选中的那项和导航一样，前面一个粉色方点。第三个值是跟在后面的灰色小字，比如“限时”。
+ * disabled 是这一会儿不能换，键盘焦点还留在原处。
+ */
 export function Choice<T extends string>({
   label,
   value,
@@ -67,24 +118,27 @@ export function Choice<T extends string>({
 }: {
   label: string;
   value: T;
-  options: Array<[T, string]>;
+  options: Array<[T, string, string?]>;
   disabled?: boolean;
   onChange: (next: T) => void;
 }) {
   return (
-    <div className="xs-chip-row" role="group" aria-label={label}>
-      {options.map(([id, text]) => (
+    <div className="xs-seg" role="group" aria-label={label}>
+      {options.map(([id, text, hint]) => (
         <button
           key={id}
           type="button"
-          className="xs-btn xs-btn--outline xs-btn--sm"
           aria-pressed={value === id}
-          disabled={disabled}
+          aria-disabled={disabled || undefined}
           onClick={() => {
-            if (value !== id) onChange(id);
+            if (!disabled && value !== id) onChange(id);
           }}
         >
-          {text}
+          <span className="xs-dot" aria-hidden="true" />
+          <span className="xs-hold" data-label={text}>
+            {text}
+          </span>
+          {hint && <small className="xs-seg-hint">{hint}</small>}
         </button>
       ))}
     </div>
@@ -121,6 +175,7 @@ export function Range({
     <span className="xs-range">
       <input
         type="range"
+        className="xs-slider"
         aria-label={label}
         min={min}
         max={max}

@@ -12,10 +12,17 @@ export interface LaunchNote {
   note: string;
   /** 只有一行地方时用的整句。 */
   line: string;
+  /** 按钮上现在的字。 */
   action: string;
+  /** 这个按钮会换的几种字。按最长的那种留宽，换字时旁边的东西不动。 */
+  words?: string[];
   run: () => void;
-  /** 已经点过，正在等结果。 */
+  /** 已经点过，正在等结果：按钮换了字，不变淡。 */
   waiting?: boolean;
+  /** 现在还不能点，比如游戏正开着。 */
+  locked?: boolean;
+  /** 按钮旁边多一个去处。 */
+  also?: { label: string; to: string };
 }
 
 export function useLaunchNotes(): {
@@ -30,14 +37,19 @@ export function useLaunchNotes(): {
   const mods = useMods();
   const { zh, pluginIssue } = launch;
 
+  const checking = zh ? '正在检查…' : 'Checking…';
+  const again = zh ? '重新检查' : 'Check again';
   const recheck = {
-    action: launch.rechecking ? (zh ? '正在检查…' : 'Checking…') : zh ? '重新检查' : 'Check again',
+    action: launch.rechecking ? checking : again,
+    words: [again, checking],
     waiting: launch.rechecking,
     run: () => void launch.refresh(),
   };
   // 备份安装会把冲突的文件移走，先让用户看到是哪些，再由用户决定。
+  const files = zh ? '检查冲突文件' : 'Check the files';
   const inspect = {
-    action: launch.rechecking ? recheck.action : zh ? '检查冲突文件' : 'Check the files',
+    action: launch.rechecking ? checking : files,
+    words: [files, checking],
     waiting: launch.rechecking,
     run: () => void mods.inspectCore(),
   };
@@ -49,6 +61,7 @@ export function useLaunchNotes(): {
         title: errorTitle,
         note: launch.activeError,
         line: zh ? `${errorTitle}：${launch.activeError}` : `${errorTitle}: ${launch.activeError}`,
+        also: { label: zh ? '检查问题' : 'Diagnostics', to: '/diagnostics' },
         ...recheck,
       }
     : null;

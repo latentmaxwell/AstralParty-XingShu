@@ -6,6 +6,7 @@ import { useTranslation } from '../../i18n';
 import { appUpdateStore } from '../../shared/appUpdateStore';
 import { getCloseBehavior, setCloseBehavior } from '../../shared/closeBehavior';
 import { isTauriRuntime } from '../../shared/runtime';
+import { modalLayer, useModalKeys } from './modal';
 
 type CloseChoice = 'minimize_to_tray' | 'quit';
 
@@ -13,11 +14,16 @@ async function hideToTray(): Promise<void> {
   await invoke('hide_main_to_tray');
 }
 
+/** 窗口收在托盘里、或者最小化着时，要人看的东西叫出来才看得到。本来就在最前面的不受影响。 */
+const showWindow = () => invoke('module_panel_open_main').catch(() => {});
+
 /** 退出星枢；如果有下好的新版本安排在“退出时安装”，就顺便装上。 */
 async function quitApp(): Promise<void> {
   if (appUpdateStore.getSnapshot().phase === 'applying') return;
   if (appUpdateStore.canApplyOnExit()) {
     await appUpdateStore.applyUpdate(false, true);
+    // 没装成（比如游戏还开着）就不会退出，原因写在更新弹窗里。
+    if (appUpdateStore.getSnapshot().phase !== 'applying') await showWindow();
     return;
   }
   await invoke('quit_hub_app');
@@ -78,6 +84,8 @@ export function WindowCloseController() {
           setRemember(false);
           setOpen(true);
         }
+        // 从任务栏关闭时，窗口可能最小化着。
+        void showWindow();
       });
 
       stopTrayQuit = listen('xingshu:tray-quit-requested', () => {
@@ -87,10 +95,9 @@ export function WindowCloseController() {
         }
         if (appUpdateStore.canApplyOnExit()) {
           void invoke('ack_tray_quit').catch(() => {});
-          void appUpdateStore.applyUpdate(false, true);
-          return;
+          setOpen(false);
         }
-        void invoke('quit_hub_app').catch(() => {});
+        void quitApp().catch(() => {});
       });
     } catch {
       return;
@@ -102,17 +109,14 @@ export function WindowCloseController() {
   }, [desktop]);
 
   useEffect(() => {
-    if (!open) return;
-    trayButton.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !working) {
-        event.preventDefault();
-        setOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, working]);
+    if (open) trayButton.current?.focus();
+  }, [open]);
+
+  useModalKeys(open, (event) => {
+    if (event.key !== 'Escape' || working) return;
+    event.preventDefault();
+    setOpen(false);
+  });
 
   if (!desktop || !open) return null;
 
@@ -121,6 +125,7 @@ export function WindowCloseController() {
   return (
     <div
       className="xs-dialog-backdrop xs-dialog-backdrop--top"
+      ref={modalLayer}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !working) setOpen(false);
       }}

@@ -11,8 +11,11 @@ import {
   WORKSHOP_UPLOAD_CHANNEL_PRESETS,
   type WorkshopCategory,
 } from "../../../shared/workshopClient";
-import { Choice } from "../controls";
+import { Choice, Swap } from "../controls";
+import { modalLayer, useModalKeys } from "../modal";
+import { categoryName } from "../modCopy";
 import "./account.css";
+import { Field, NoteLine, useProblemFocus } from "./parts";
 
 type Category = Exclude<WorkshopCategory, "all">;
 type Visibility = "public" | "unlisted" | "private";
@@ -30,6 +33,17 @@ function suggestSlug(name: string): string {
     .slice(0, 42);
   if (ascii.length >= 2) return ascii;
   return `mod-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+type Spot = "name" | "slug" | "description" | "file" | "form";
+
+/** 服务器只回一句话。按话里说的是哪一样，写到那一格下面；对不上的写在按钮上面。 */
+function spotOf(message: string, withFile: boolean): Spot {
+  if (/网址|slug|标识/i.test(message)) return "slug";
+  if (/名称|\bname\b/i.test(message)) return "name";
+  if (/简介|描述|description/i.test(message)) return "description";
+  if (withFile && /文件|压缩包|体积|archive|file/i.test(message)) return "file";
+  return "form";
 }
 
 function Form({ zh }: { zh: boolean }) {
@@ -50,19 +64,22 @@ function Form({ zh }: { zh: boolean }) {
   const [previewFile, setPreviewFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const form = useProblemFocus(error);
   const nameInput = useRef<HTMLInputElement>(null);
+  const fileFields = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     nameInput.current?.focus();
   }, []);
 
+  // 展开的几格多半在按钮那一条下面，勾上以后滚到看得见的地方。
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) closeCreateProjectModal();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [busy]);
+    if (withFile) fileFields.current?.scrollIntoView({ block: "nearest" });
+  }, [withFile]);
+
+  useModalKeys(true, (event) => {
+    if (event.key === "Escape" && !busy) closeCreateProjectModal();
+  });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -95,27 +112,32 @@ function Form({ zh }: { zh: boolean }) {
     (item) => item.id !== "all",
   ).map(
     (item) =>
-      [item.id as Category, zh ? item.labelZh : item.labelEn] as [
-        Category,
-        string,
-      ],
+      [item.id as Category, categoryName(item.id, zh)] as [Category, string],
   );
   const owner = user?.displayName || user?.username || "";
   const reviewed = !isPlatformAdmin(user);
+  const spot = error ? spotOf(error, withFile) : null;
+  const at = (where: Spot) => (spot === where ? error : "");
+  const [submitLabel, busyLabel] = zh
+    ? ["创建模组页面", "正在创建…"]
+    : ["Create this mod’s page", "Creating…"];
 
   return (
     <div
       className="xs-dialog-backdrop xs-dialog-backdrop--top"
+      ref={modalLayer}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy)
           closeCreateProjectModal();
       }}
     >
       <form
-        className="xs-card xs-dialog xs-acct-auth"
+        ref={form}
+        className="xs-card xs-dialog xs-acct-dialog xs-acct-dialog--wide"
         role="dialog"
         aria-modal="true"
         aria-busy={busy}
+        data-update-busy={busy}
         aria-labelledby="xs-newmod-title"
         onSubmit={(event) => void submit(event)}
       >
@@ -125,18 +147,86 @@ function Form({ zh }: { zh: boolean }) {
           </h2>
           <p className="xs-muted">
             {zh
-              ? `先创建模组页面，发布在${owner ? ` ${owner} ` : "你的账号"}名下；文件可以现在上传，也可以在页面创建后上传。`
+              ? `先创建模组页面，发布在${owner ? ` ${owner} ` : "你的账号"}名下。文件可以现在上传，也可以之后再传。`
               : `Create the mod’s page under ${owner || "your account"} first. Files can be uploaded now or after the page exists.`}
             {reviewed &&
               (zh
-                ? "新模组和新版本都需要先通过管理员审核，通过后才会出现在工坊中。"
+                ? "新模组和新版本通过管理员审核后，才会出现在工坊中。"
                 : " New mods and new versions are reviewed by an admin before they appear in the workshop.")}
           </p>
         </div>
 
-        <div className="xs-acct-fields">
-          <div className="xs-newmod-group">
-            <span>{zh ? "模组类别" : "What kind of mod this is"}</span>
+        <div className="xs-acct-fields xs-newmod-main">
+          <Field label={zh ? "名称" : "Name"} error={at("name")} wide zh={zh}>
+            {(control) => (
+              <input
+                {...control}
+                className="xs-input"
+                ref={nameInput}
+                required
+                minLength={2}
+                maxLength={80}
+                disabled={busy}
+                value={name}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  if (!slugTouched) setSlug(suggestSlug(event.target.value));
+                }}
+              />
+            )}
+          </Field>
+          <Field
+            label={zh ? "页面网址" : "Page address"}
+            error={at("slug")}
+            wide
+            zh={zh}
+          >
+            {(control) => (
+              <div className="xs-newmod-address">
+                <label htmlFor={control.id}>{PAGE_ADDRESS}</label>
+                <input
+                  {...control}
+                  required
+                  pattern="[a-z0-9][a-z0-9_\-]{1,48}"
+                  title={
+                    zh
+                      ? "只能使用小写字母、数字、连字符和下划线，至少 2 个字符，以字母或数字开头。"
+                      : "Lowercase letters, digits, hyphens and underscores only; at least 2 characters, starting with a letter or digit."
+                  }
+                  disabled={busy}
+                  value={slug}
+                  onChange={(event) => {
+                    setSlugTouched(true);
+                    setSlug(event.target.value.toLowerCase());
+                  }}
+                />
+              </div>
+            )}
+          </Field>
+          <Field
+            label={zh ? "简介（一两句话）" : "A sentence or two about it"}
+            error={at("description")}
+            wide
+            zh={zh}
+          >
+            {(control) => (
+              <textarea
+                {...control}
+                className="xs-input xs-acct-text"
+                required
+                minLength={4}
+                maxLength={600}
+                rows={2}
+                disabled={busy}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+              />
+            )}
+          </Field>
+          <div className="xs-acct-field" data-wide>
+            <span className="xs-acct-label">
+              {zh ? "模组类别" : "What kind of mod this is"}
+            </span>
             <Choice<Category>
               label={zh ? "模组类别" : "What kind of mod this is"}
               value={category}
@@ -145,59 +235,10 @@ function Form({ zh }: { zh: boolean }) {
               onChange={setCategory}
             />
           </div>
-          <label>
-            <span>{zh ? "名称" : "Name"}</span>
-            <input
-              className="xs-input"
-              ref={nameInput}
-              required
-              minLength={2}
-              maxLength={80}
-              disabled={busy}
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-                if (!slugTouched) setSlug(suggestSlug(event.target.value));
-              }}
-            />
-          </label>
-          <label>
-            <span>{zh ? "简介（一两句话）" : "A sentence or two about it"}</span>
-            <textarea
-              className="xs-input xs-acct-text"
-              required
-              minLength={4}
-              maxLength={600}
-              rows={3}
-              disabled={busy}
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </label>
-          <label>
-            <span>{zh ? "页面网址" : "Page address"}</span>
-            <span className="xs-newmod-slug">
-              <span className="xs-muted">{PAGE_ADDRESS}</span>
-              <input
-                className="xs-input"
-                required
-                pattern="[a-z0-9][a-z0-9_\-]{1,48}"
-                disabled={busy}
-                value={slug}
-                onChange={(event) => {
-                  setSlugTouched(true);
-                  setSlug(event.target.value.toLowerCase());
-                }}
-              />
+          <div className="xs-acct-field">
+            <span className="xs-acct-label">
+              {zh ? "可见范围" : "Who can see it"}
             </span>
-            <small>
-              {zh
-                ? "只能使用小写字母、数字、连字符和下划线。"
-                : "Lowercase letters, digits, hyphens and underscores only."}
-            </small>
-          </label>
-          <div className="xs-newmod-group">
-            <span>{zh ? "可见范围" : "Who can see it"}</span>
             <Choice<Visibility>
               label={zh ? "可见范围" : "Who can see it"}
               value={visibility}
@@ -210,25 +251,23 @@ function Form({ zh }: { zh: boolean }) {
               onChange={setVisibility}
             />
           </div>
-          <label>
-            <span>
-              {zh
-                ? "适用的游戏版本"
-                : "Which editions of the game it is for"}
-            </span>
-            <select
-              className="xs-select"
-              disabled={busy}
-              value={platforms}
-              onChange={(event) => setPlatforms(event.target.value)}
-            >
-              {WORKSHOP_UPLOAD_CHANNEL_PRESETS.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {zh ? item.labelZh : item.labelEn}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Field label={zh ? "支持的平台" : "Platforms"} zh={zh}>
+            {(control) => (
+              <select
+                {...control}
+                className="xs-select"
+                disabled={busy}
+                value={platforms}
+                onChange={(event) => setPlatforms(event.target.value)}
+              >
+                {WORKSHOP_UPLOAD_CHANNEL_PRESETS.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {zh ? item.labelZh : item.labelEn}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
         </div>
 
         <label className="xs-check">
@@ -236,7 +275,12 @@ function Form({ zh }: { zh: boolean }) {
             type="checkbox"
             checked={withFile}
             disabled={busy}
-            onChange={(event) => setWithFile(event.target.checked)}
+            onChange={(event) => {
+              setWithFile(event.target.checked);
+              // 再勾上时选文件的框是空的，之前选过的也要清掉，不然会传上去一个看不见的文件。
+              setArchiveFile(null);
+              setPreviewFile(null);
+            }}
           />
           <span>
             {zh
@@ -246,112 +290,125 @@ function Form({ zh }: { zh: boolean }) {
         </label>
 
         {withFile && (
-          <div className="xs-acct-fields">
-            <label>
-              <span>
-                {zh
-                  ? "模组文件（.zip 或 .xspkg）"
-                  : "Mod file (.zip or .xspkg)"}
-              </span>
-              <input
-                className="xs-newmod-file"
-                type="file"
-                accept=".xspkg,.zip,.apmm"
-                disabled={busy}
-                onChange={(event) =>
-                  setArchiveFile(event.target.files?.[0] ?? null)
-                }
-              />
-              <small>
-                {zh
+          <div className="xs-acct-fields" ref={fileFields}>
+            <Field
+              label={
+                zh ? "模组文件（.zip 或 .xspkg）" : "Mod file (.zip or .xspkg)"
+              }
+              hint={
+                zh
                   ? "包含 .dll 的插件需经过人工代码审核；在简介中附上源代码地址可加快审核。"
-                  : "Plugins that contain a .dll go through manual code review; linking the source in the description speeds that up."}
-              </small>
-            </label>
-            <label>
-              <span>
-                {zh
-                  ? "如果没有文件，请填写以 https 开头的下载地址"
-                  : "With no file, give a download address starting with https"}
-              </span>
-              <input
-                className="xs-input"
-                type="url"
-                disabled={busy}
-                value={externalUrl}
-                onChange={(event) => setExternalUrl(event.target.value)}
-              />
-            </label>
-            <div className="xs-acct-pair">
-              <label>
-                <span>{zh ? "版本号" : "Version"}</span>
+                  : "Plugins that contain a .dll go through manual code review; linking the source in the description speeds that up."
+              }
+              error={at("file")}
+              zh={zh}
+            >
+              {(control) => (
                 <input
+                  {...control}
+                  className="xs-newmod-file"
+                  type="file"
+                  accept=".xspkg,.zip,.apmm"
+                  disabled={busy}
+                  onChange={(event) =>
+                    setArchiveFile(event.target.files?.[0] ?? null)
+                  }
+                />
+              )}
+            </Field>
+            <Field
+              label={
+                zh
+                  ? "预览图（PNG、JPG 或 WebP，选填）"
+                  : "Preview image (PNG, JPG or WebP, optional)"
+              }
+              zh={zh}
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  className="xs-newmod-file"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={busy}
+                  onChange={(event) =>
+                    setPreviewFile(event.target.files?.[0] ?? null)
+                  }
+                />
+              )}
+            </Field>
+            <Field
+              label={
+                zh
+                  ? "如果没有文件，请填写以 https 开头的下载地址"
+                  : "With no file, give a download address starting with https"
+              }
+              wide
+              zh={zh}
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  className="xs-input"
+                  type="url"
+                  disabled={busy}
+                  value={externalUrl}
+                  onChange={(event) => setExternalUrl(event.target.value)}
+                />
+              )}
+            </Field>
+            <Field label={zh ? "版本号" : "Version"} zh={zh}>
+              {(control) => (
+                <input
+                  {...control}
                   className="xs-input"
                   disabled={busy}
                   value={version}
                   onChange={(event) => setVersion(event.target.value)}
                 />
-              </label>
-              <label>
-                <span>
-                  {zh
-                    ? "标签，用逗号分隔（选填）"
-                    : "Tags, comma-separated (optional)"}
-                </span>
+              )}
+            </Field>
+            <Field
+              label={
+                zh
+                  ? "标签，用逗号分隔（选填）"
+                  : "Tags, comma-separated (optional)"
+              }
+              zh={zh}
+            >
+              {(control) => (
                 <input
+                  {...control}
                   className="xs-input"
                   disabled={busy}
                   value={tags}
                   onChange={(event) => setTags(event.target.value)}
                 />
-              </label>
-            </div>
-            <label>
-              <span>
-                {zh
-                  ? "预览图（PNG、JPG 或 WebP，选填）"
-                  : "Preview image (PNG, JPG or WebP, optional)"}
-              </span>
-              <input
-                className="xs-newmod-file"
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                disabled={busy}
-                onChange={(event) =>
-                  setPreviewFile(event.target.files?.[0] ?? null)
-                }
-              />
-            </label>
+              )}
+            </Field>
           </div>
         )}
 
-        {error && (
-          <p className="xs-acct-notice" data-tone="error" role="alert">
-            {error}
-          </p>
-        )}
-
         <div className="xs-dialog-foot">
+          {spot === "form" && <NoteLine note={{ text: error, tone: "error" }} />}
           <button
             type="button"
             className="xs-btn xs-btn--quiet"
-            disabled={busy}
-            onClick={closeCreateProjectModal}
+            aria-disabled={busy || undefined}
+            onClick={() => !busy && closeCreateProjectModal()}
           >
             {zh ? "取消" : "Not now"}
           </button>
           <button
             type="submit"
             className="xs-btn xs-btn--primary"
-            disabled={busy}
+            aria-disabled={busy || undefined}
+            aria-busy={busy || undefined}
           >
-            {busy
-              ? zh
-                ? "正在创建…"
-                : "Creating…"
-              : zh
-                ? "创建模组页面"
-                : "Create this mod’s page"}
+            <Swap
+              words={[submitLabel, busyLabel]}
+              now={busy ? busyLabel : submitLabel}
+            />
           </button>
         </div>
       </form>
