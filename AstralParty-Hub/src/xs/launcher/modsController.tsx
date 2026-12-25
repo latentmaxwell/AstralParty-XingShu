@@ -16,7 +16,7 @@ import {
   type WorkshopModItem,
 } from '../../shared/workshopClient';
 import { type ConflictInspectReport, type LauncherDiskState, errorMessage } from '../../pages/launcher/launcherModel';
-import { errorCode, errorText, isCoreConflict } from './errorText';
+import { errorCode, errorText, isCoreConflict, withoutTempId } from './errorText';
 import { getLauncherModuleMeta, normalizeModuleSlug, type ModSubGroup } from '../../pages/launcher/launcherModMeta';
 import {
   MAX_PRESETS,
@@ -263,8 +263,8 @@ function useModsState(): ModsController {
   const busy = useRef(false);
   /** 正在做的事是这里自己发起的：做完由发起的那段代码收尾，不听后端说“这一个装完了”就提前放开。 */
   const own = useRef(false);
-  /** 一次处理好几个时，进度按总数算，文字也由这里写：后端只知道手上这一个。counted 是总数由后端数的。 */
-  const batch = useRef<{ index: number; total: number; counted?: boolean; text: (index: number, total: number) => string } | null>(null);
+  /** 一次处理好几个时，进度按总数算，文字也由这里写：后端只知道手上这一个。counted 是总数由后端数的，from 是开头装星枢插件占掉的百分之几。 */
+  const batch = useRef<{ index: number; total: number; counted?: boolean; from?: number; text: (index: number, total: number) => string } | null>(null);
 
   // -- 点下开关马上翻过去 ---------------------------------------------------
   // 开关真正的状态要把游戏文件夹重读一遍才知道，慢的时候要等一两秒。所以先照玩家点的显示，读到以后以读到的为准，没切成的翻回来。
@@ -460,9 +460,19 @@ function useModsState(): ModsController {
       setPendingKey((prev) => prev || payload.modId);
       const many = batch.current;
       const counted = many?.counted ? /\((\d+)\/(\d+)\)/.exec(payload.detail) : null;
-      const percent = many && !many.counted ? ((many.index + payload.percent / 100) / many.total) * 100 : payload.percent;
+      const from = many?.from ?? 0;
+      const percent = many && !many.counted ? ((many.index + payload.percent / 100) / many.total) * 100 : from + (payload.percent * (100 - from)) / 100;
       const detail = !many ? payload.detail : counted ? many.text(Number(counted[1]), Number(counted[2])) : many.total ? many.text(many.index + 1, many.total) : '';
       setProgress((prev) => ({ percent: Math.max(prev?.percent ?? 0, percent), detail: detail || prev?.detail || payload.detail }));
+    }).then(keep);
+    // 装星枢插件报进度用的是另一条消息，不接的话进度条一直停在开头。启动游戏时顺带装的不归这里管。
+    void listen<{ stage: string; percent: number }>('xingshu:component-install-progress', ({ payload }) => {
+      if (!active || !payload || !own.current || payload.stage === 'done' || payload.stage === 'error') return;
+      // 启用全部官方模组时会先装上它，算作前三成，后面的模组接着往上算。
+      const many = batch.current;
+      if (many) many.from = 30;
+      const percent = many ? payload.percent * 0.3 : payload.percent;
+      setProgress((prev) => (prev ? { ...prev, percent: Math.max(prev.percent, percent) } : prev));
     }).then(keep);
     return () => {
       active = false;
@@ -690,7 +700,7 @@ function useModsState(): ModsController {
       list.push({
         key: `dropped:${record.modId}`,
         id: record.modId,
-        name: record.name,
+        name: withoutTempId(record.name),
         author: zh ? '从文件导入' : 'Imported',
         brief: zh
           ? `从文件导入的模组，修改了 ${Math.max(record.fileCount, (record.targets || []).length)} 个游戏文件，可随时停用或卸载。`
@@ -954,7 +964,7 @@ function useModsState(): ModsController {
       if (code === 'MOD_INSTALL_IN_PROGRESS' || message.includes('正在处理')) {
         return { kind: 'busy', text: zh ? '另一个模组正在安装，请等待完成后重试。' : 'Another mod is still installing. Try again once it finishes.' };
       }
-      if (!skipConflicts && (code === 'MOD_TARGET_CONFLICT' || message.includes('冲突') || message.includes('由其他模组管理'))) return { kind: 'conflict', text: message };
+      if (!skipConflicts && (code === 'MOD_TARGET_CONFLICT' || message.includes('冲突') || message.includes('由其他模组管理'))) return { kind: 'conflict', text: withoutTempId(message) };
       return { kind: 'failed', text: errorText(issue, zh) };
     }
   };
@@ -1057,7 +1067,7 @@ function useModsState(): ModsController {
           ? await api.workshopRestoreMod(installationId, item.localState.modId)
           : '';
       await reloaded();
-      setNotice({ kind: 'ok', text: message || (zh ? `已卸载“${item.name}”。` : `Removed ${item.name}.`), about });
+      setNotice({ kind: 'ok', text: withoutTempId(message) || (zh ? `已卸载“${item.name}”。` : `Removed ${item.name}.`), about });
     } catch (issue) {
       setNotice({ kind: 'error', text: errorText(issue, zh), about });
       reload();
@@ -1127,6 +1137,8 @@ function useModsState(): ModsController {
 
   const disableAllOfficial = async () => {
     const undo = undoBatch();
+    // 后端答复的个数把本来就停用着的也算进去了，自己数。Steam 上不会动“原版立绘”。
+    const on = live.current.mine.filter((item) => item.source === 'official' && item.enabled && !(item.native && nativeArt?.mode === 'steam_native')).length;
     if (!begin('batch')) return;
     batch.current = {
       index: 0,
@@ -1137,11 +1149,11 @@ function useModsState(): ModsController {
     setNotice(null);
     setProgress({ percent: 5, detail: zh ? '正在停用全部官方模组…' : 'Turning off every official mod…' });
     try {
-      const res = await invoke<{ removedCount: number }>('launcher_uninstall_all_official_mods', { installationId });
+      await invoke('launcher_uninstall_all_official_mods', { installationId });
       await reloaded();
       setNotice({
         kind: 'ok',
-        text: zh ? `已停用 ${res.removedCount} 个官方模组。` : `Turned off ${counted(res.removedCount, 'official mod')}.`,
+        text: zh ? `已停用 ${on} 个官方模组。` : `Turned off ${counted(on, 'official mod')}.`,
         action: { label: undo.label, run: () => void undo.run() },
       });
     } catch (issue) {
@@ -1257,7 +1269,8 @@ function useModsState(): ModsController {
         const moved = replaceConflicts && errorCode(issue) === 'INSTALL_FAILED' && !why.includes('未修改任何游戏文件');
         setNotice({
           kind: 'error',
-          text: moved ? (zh ? `${why}冲突的文件可能已移到游戏文件夹的“.xingshu-backup”中。` : `${why} The conflicting files may already be in “.xingshu-backup” in the game folder.`) : why,
+          // 原因的末尾可能是日志的位置，后面不能再接字。
+          text: moved ? (zh ? `冲突的文件可能已移到游戏文件夹的“.xingshu-backup”中。${why}` : `The conflicting files may already be in “.xingshu-backup” in the game folder. ${why}`) : why,
           about: core,
         });
       }

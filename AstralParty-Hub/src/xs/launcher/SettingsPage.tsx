@@ -298,7 +298,8 @@ function CacheRow({ zh }: { zh: boolean }) {
   useEffect(measure, [measure]);
 
   const empty = summary?.totalBytes === 0;
-  const off = busy || !desktop || empty;
+  // 没读到大小时，旁边也还没写出会一并清除什么，先不让点。
+  const off = busy || !desktop || !summary || empty;
   const clear = async () => {
     if (off) return;
     setBusy(true);
@@ -352,9 +353,10 @@ function CacheRow({ zh }: { zh: boolean }) {
           ) : desktop && !summary ? (
             zh ? '正在计算缓存大小…' : 'Measuring the cache…'
           ) : zh ? (
-            '预览图和安装包等，清理不影响账号和已安装的模组。'
+            // 后端现在把界面自己存的东西也当缓存一起清了，要写出来。后端改成只清缓存以后，这句再改回去。
+            '包括预览图和安装包。模组方案、回放记录和部分设置也会一并清除，登录状态和已安装的模组不受影响。'
           ) : (
-            'Previews and packages. Sign-ins and installed mods are untouched.'
+            'Previews and packages. Mod presets, replay history and some settings are cleared as well; sign-ins and installed mods stay.'
           )
         }
       >

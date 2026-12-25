@@ -171,6 +171,8 @@ export function TopBar() {
     const target = event.target as Element | null;
     if (target?.closest('button, a, input, select, textarea, [role="button"], [role="dialog"], [role="menu"], [data-no-drag]')) return;
     event.preventDefault();
+    // Tauri 自带的脚本也在 document 上听这里的按下和双击。不拦住，双击一次会切换两回，窗口又变回原来的大小。
+    event.stopPropagation();
     if (!isTauriRuntime()) return;
     try {
       const appWindow = getCurrentWindow();

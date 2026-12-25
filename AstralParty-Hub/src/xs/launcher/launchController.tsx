@@ -363,6 +363,8 @@ function useLaunchState(active: boolean) {
     launching.current = true;
     setLocationOpen(false);
     setTipIndex((index) => (index + 1) % tips.length);
+    // 在别处装过、卸过星枢插件的，最后那条进度还留着，不清掉会先显示一下旧的。
+    setComponentProgress(null);
     setBusy(true);
     setLaunchProblem('');
     setPhase('checking');
@@ -451,17 +453,19 @@ function useLaunchState(active: boolean) {
     startOfficial: zh ? '启动游戏' : 'Launch game',
   }[action];
 
-  const installingBytesText =
-    phase === 'installing' && componentProgress && componentProgress.totalBytes > 0
-      ? ` (${(componentProgress.downloadedBytes / 1048576).toFixed(1)} MB / ${(componentProgress.totalBytes / 1048576).toFixed(1)} MB)`
+  const downloaded =
+    componentProgress && componentProgress.totalBytes > 0
+      ? `${(componentProgress.downloadedBytes / 1048576).toFixed(1)} / ${(componentProgress.totalBytes / 1048576).toFixed(1)} MB`
       : '';
 
   const progressText = {
     idle: '',
     checking: zh ? '正在核对安装位置' : 'Checking installation',
     installing:
-      phase === 'installing' && componentProgress?.detail
-        ? `${componentProgress.detail}${installingBytesText}`
+      // 后端也写了一句，但叫法和这里不一样，英文界面里也还是中文。
+      // 后端先联网取清单，取到了才报第一条进度，那时还没开始装。
+      !componentProgress || componentProgress.stage === 'downloading'
+        ? `${zh ? '正在下载星枢插件' : 'Downloading the XingShu plugin'}${downloaded && (zh ? `（${downloaded}）` : ` (${downloaded})`)}`
         : zh
           ? '正在备份并安装星枢插件'
           : 'Backing up and installing',
@@ -471,9 +475,11 @@ function useLaunchState(active: boolean) {
     waiting: zh ? '游戏已启动，进入大厅后会自动更新状态' : 'Game launched; status updates in the lobby',
   }[phase];
 
+  // 装插件占“核对”到“启动”中间那一段，照后端报的百分之几往前走，装完接着往下，不会退回去。
+  const installFrom = launchPhaseProgress('checking');
   const phasePercent =
-    phase === 'installing' && componentProgress
-      ? Math.max(launchPhaseProgress('checking'), componentProgress.percent)
+    phase === 'installing'
+      ? Math.round(installFrom + ((launchPhaseProgress('starting') - installFrom) * (componentProgress?.percent ?? 0)) / 100)
       : launchPhaseProgress(phase);
 
   const diskLabel = disk

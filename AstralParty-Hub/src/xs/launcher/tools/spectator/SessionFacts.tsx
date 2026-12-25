@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { ResolvedRuntimeSession } from '../../../../types/runtimeSession';
+import { gameAccountService } from '../../../../services/gameAccountService';
 import { liveMatchContext, livePlayerId } from '../../../../services/runtimeTruth';
 import { counted } from '../../counted';
 import { matchKindText, platformText } from './words';
@@ -11,6 +12,9 @@ export interface SessionFactsProps {
   spectatorSession: ResolvedRuntimeSession | null;
   /** 小号绑定在哪个平台。小号还没连上时靠它来称呼。 */
   spectatorPlatformId?: string | null;
+  /** 记录过哪个是主账号、哪个是小号。没记录的，连着也认不出来。 */
+  mainRecorded?: boolean;
+  spectatorRecorded?: boolean;
   /** 小号是不是已经在观战了 */
   spectating?: boolean;
   /** 除了主账号和小号以外，还连着的游戏 */
@@ -48,12 +52,41 @@ function Who({ side, session, zh }: { side: 'main' | 'alt'; session: ResolvedRun
   );
 }
 
+/** 主账号和小号以外的游戏里登录的是谁。共用代码里的叫法是“绑定”，那是星枢账号的事，这一页都叫“记录”。 */
+function otherText({ playerId, role, platformId }: ResolvedRuntimeSession, zh: boolean): string {
+  if (playerId === null) return zh ? '尚未识别登录的账号。' : 'Account not recognised yet.';
+  // UID 和渠道都对上才认得出。这个 UID 记录过，差的就只是渠道。
+  const recorded = role === 'UNBOUND' ? gameAccountService.getBindingByPlayerId(playerId) : null;
+  if (recorded && recorded.platformId !== platformId) {
+    const main = recorded.role === 'MAIN';
+    const where = platformText(recorded.platformId, zh);
+    return zh
+      ? `UID ${playerId}，已记录为${main ? '主账号' : '小号'}，但记录的渠道是 ${where}。请到游戏账号页重新记录。`
+      : `UID ${playerId} is bound as your ${main ? 'main' : 'alt'}, but on ${where}. Bind it again on the Game accounts page.`;
+  }
+  const named: [string, string] = role === 'MAIN' ? ['主账号', 'main account'] : role === 'USER_SPECTATOR' ? ['小号', 'alt account'] : ['尚未记录为主账号或小号', 'not set as your main or alt'];
+  return zh ? `UID ${playerId}，${named[0]}。` : `UID ${playerId}, ${named[1]}.`;
+}
+
 /**
  * 主账号、小号、这一局，各一格。
  * 这里显示的账号、观战码、房间号全部来自当前连着的游戏，没有就说没有，不拿绑定时填的值顶上。
  */
-export function SessionFacts({ mainSession, spectatorSession, spectatorPlatformId, spectating = false, others = [], matchAction, spectatorAction, isZh = true }: SessionFactsProps) {
+export function SessionFacts({
+  mainSession,
+  spectatorSession,
+  spectatorPlatformId,
+  mainRecorded = true,
+  spectatorRecorded = true,
+  spectating = false,
+  others = [],
+  matchAction,
+  spectatorAction,
+  isZh = true,
+}: SessionFactsProps) {
   const zh = isZh;
+  const absent = (recorded: boolean) =>
+    recorded ? (zh ? '未启动，或尚未连接星枢。' : 'Not running, or not connected to XingShu yet.') : zh ? '尚未记录。' : 'Not set.';
   const mainOn = !!mainSession && mainSession.status === 'CONNECTED';
   const altOn = !!spectatorSession && spectatorSession.status === 'CONNECTED';
   const match = mainOn ? liveMatchContext(mainSession.session) : null;
@@ -84,10 +117,8 @@ export function SessionFacts({ mainSession, spectatorSession, spectatorPlatformI
                 <Who side="main" session={mainSession} zh={zh} />
                 {inMatch ? (zh ? '，正在对局中。' : ', in a match.') : zh ? '，在大厅。' : ', in the lobby.'}
               </>
-            ) : zh ? (
-              '未启动，或尚未连接星枢。'
             ) : (
-              'Not running, or not connected to XingShu yet.'
+              absent(mainRecorded)
             )}
           </span>
         </div>
@@ -118,10 +149,8 @@ export function SessionFacts({ mainSession, spectatorSession, spectatorPlatformI
                       ? '，已就位。'
                       : ', ready.'}
               </>
-            ) : zh ? (
-              '未启动，或尚未连接星枢。'
             ) : (
-              'Not running, or not connected to XingShu yet.'
+              absent(spectatorRecorded)
             )}
           </span>
         </div>
@@ -173,10 +202,7 @@ export function SessionFacts({ mainSession, spectatorSession, spectatorPlatformI
               {zh ? '另一个运行中的游戏' : 'Another running game'}
               {on(client.platformId)}
             </span>
-            <span className="xs-row-note">
-              {client.playerId !== null ? `UID ${client.playerId}` : zh ? '尚未识别登录的账号' : 'account not recognised yet'}
-              {zh ? `，${client.roleLabelZh}。` : `, ${client.roleLabelEn}.`}
-            </span>
+            <span className="xs-row-note">{otherText(client, zh)}</span>
           </div>
         </li>
       ))}

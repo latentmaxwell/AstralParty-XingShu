@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { deriveQqAuthorizedBanner, type CloudAccount } from '../../../pages/account/cloudLoginStatus';
 import { readNativeIdentity } from '../../../shared/nativeCloudIdentity';
 import { profileRequests } from '../../../shared/profileRequests';
+import { plainRichGameName } from '../../../shared/richGameName';
 import { isTauriRuntime } from '../../../shared/runtime';
 import { platformText } from '../tools/spectator/words';
 
@@ -28,6 +29,9 @@ const channelKey = (channel: Pick<CloudChannel, 'platform' | 'appId'>) => `${cha
 
 /** 本机渠道的叫法。后端只给了中文的，英文用别处同样的写法。 */
 export const channelText = (channel: CloudChannel, zh: boolean) => (zh ? channel.label : platformText(channel.platform, false));
+
+/** 这一句是普通文字，昵称里的颜色标签要去掉。 */
+const plainNick = (one: CloudAccount | null) => one && { ...one, nick: plainRichGameName(one.nick) };
 
 function releaseAttempt(attemptId: string) {
   if (attemptId) void invoke('cancel_cloud_login', { attemptId }).catch(() => {});
@@ -425,7 +429,7 @@ export function useCloudLogin(zh: boolean, preferredPlatform: string | null) {
     selectedChannel,
     selectChannel: setQqChannelKey,
     cloudHands,
-    qqBanner: deriveQqAuthorizedBanner(account, qqPairedAccount, zh),
+    qqBanner: deriveQqAuthorizedBanner(plainNick(account), plainNick(qqPairedAccount), zh),
     qqPairedAccount,
     notice,
     grant,

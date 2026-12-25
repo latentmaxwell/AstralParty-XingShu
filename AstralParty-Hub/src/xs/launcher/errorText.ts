@@ -14,6 +14,12 @@ export const isGameGone = (error: unknown) => ['GAME_NOT_FOUND', 'GAME_MISSING']
 export const saysGameGone = (said: string) => [true, false].some((zh) => said === errorText({ code: 'GAME_NOT_FOUND' }, zh));
 
 /**
+ * 从选文件的窗口导入模组时，后端先存一份临时副本，文件名前面加了一串编号，模组的名字也跟着带上了。
+ * 名字和后端写好的句子里都会有，显示之前去掉。
+ */
+export const withoutTempId = (text: string) => text.replace(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}-/gi, '');
+
+/**
  * 选游戏位置时的报错。后端在中文原因前面拼了一句英文，去掉它；认不出游戏版本、路径不对的，换成能照着做的话。
  */
 export function locationError(message: string, zh: boolean): string {
@@ -31,7 +37,7 @@ export function locationError(message: string, zh: boolean): string {
  * 有的写死了英文，有的看完不知道该做什么。
  */
 export function errorText(error: unknown, zh: boolean): string {
-  const message = errorMessage(error);
+  const message = withoutTempId(errorMessage(error));
   switch (errorCode(error)) {
     case 'INSTALL_GAME_RUNNING':
     // 切换“原版立绘”时后端用的是另一个代号。

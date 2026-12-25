@@ -130,17 +130,19 @@ export function InstallHistoryPage() {
 
   // 哪几条能撤销：装成功了、当时留了备份，而且是这个模组在这个游戏位置上最近的一次
   // （后端不让撤销已经被更新的安装覆盖掉的旧记录）。
+  // 最近一次已经撤销了的，再往前那次也撤销不了：后端撤销时把这个模组登记的文件一起清了。
   // 备份和安装记录用的是同一个编号；记录上的 backup_id 后端一直没写进数据库，所以要对着备份清单认。
   const undoable = useMemo(() => {
     const kept = new Set((backups ?? []).map((backup) => backup.id));
     const latest = new Set<string>();
     const seen = new Set<string>();
     for (const item of items ?? []) {
-      if (item.state !== 'COMPLETED') continue;
+      const undone = item.state === 'ROLLED_BACK';
+      if (item.state !== 'COMPLETED' && !undone) continue;
       const slot = `${item.game_installation_id ?? ''}|${item.package_id}`;
       if (seen.has(slot)) continue;
       seen.add(slot);
-      if (item.backup_id || kept.has(item.id)) latest.add(item.id);
+      if (!undone && (item.backup_id || kept.has(item.id))) latest.add(item.id);
     }
     return latest;
   }, [items, backups]);
@@ -230,8 +232,8 @@ export function InstallHistoryPage() {
       <>
         <p className="xs-muted">
           {zh
-            ? '首次启用官方模组、安装含代码的模组时，都会记在这里，并保留备份以便撤销。'
-            : 'The first time you turn on an official mod, or install a mod with code, it is recorded here with a backup, so it can be undone.'}
+            ? '首次启用官方模组（“原版立绘”除外）、安装 .xspkg 扩展包时，都会记在这里，并保留备份以便撤销。'
+            : 'The first time you turn on an official mod (except Original artwork), or install an .xspkg package, it is recorded here with a backup, so it can be undone.'}
         </p>
         <div className="xs-look-actions">
           <Link className="xs-btn xs-btn--primary" to="/extensions/launcher">
@@ -371,7 +373,7 @@ export function InstallHistoryPage() {
           </p>
         )}
         <p>
-          {zh ? '星枢插件和替换图片的模组不记在这里。如需还原，请在' : 'The XingShu plugin and image-replacement mods are not recorded here. To restore the original files, uninstall them on the '}
+          {zh ? '星枢插件、含 .dll 的插件模组和替换图片的模组不记在这里。如需还原，请在' : 'The XingShu plugin, .dll plugin mods and image-replacement mods are not recorded here. To restore the original files, uninstall them on the '}
           <Link className="xs-link xs-inline-link" to="/extensions/launcher">
             {zh ? '模组页' : 'Mods page'}
           </Link>

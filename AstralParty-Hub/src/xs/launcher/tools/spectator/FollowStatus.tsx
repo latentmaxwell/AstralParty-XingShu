@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import type { AutoFollowContext, AutoFollowState } from '../../../../services/autoFollowStateMachine';
 import { Mark } from '../../Glyph';
 import { followText, platformText } from './words';
@@ -27,6 +28,9 @@ function reasonText(reason: string | null, zh: boolean): string {
   const text = table[reason];
   return text ? text[zh ? 0 : 1] : '';
 }
+
+/** 当时没成，是因为小号的游戏没连着。后来连上了，这些原因就过去了，只差让它重新进房。 */
+const OFFLINE = ['CLIENT_LAUNCH_FAILED', 'RUNTIME_CONNECT_TIMEOUT', 'DISCONNECTED_DURING_JOIN', 'SPECTATOR_DISCONNECTED'];
 
 /** 小号进过房、后来断开了，不是没进去。 */
 export function wasDropped(context: AutoFollowContext) {
@@ -69,6 +73,17 @@ export function FollowStatus({
   );
 }
 
+/** 小号的游戏没启动起来时接在后面的一句。不走 Steam 的版本，要先填好它装在哪。 */
+export function AltPathHint({ platformId, zh }: { platformId: string | null | undefined; zh: boolean }) {
+  if (!platformId || platformId.startsWith('STEAM')) return null;
+  const page = (
+    <Link className="xs-look-foot-link" to="/player/accounts">
+      {zh ? '游戏账号' : 'Game accounts'}
+    </Link>
+  );
+  return zh ? <>请到{page}页填写或检查小号的游戏安装位置。</> : <> On the {page} page, set or check where the alt’s game is installed.</>;
+}
+
 /** 小号没进成，或者进去以后断开了：为什么，接下来怎么办。小号没连着时，输观战码也进不去，就不摆那个框。 */
 export function FollowFailed({
   context,
@@ -76,7 +91,6 @@ export function FollowFailed({
   lead = '',
   onRetry,
   onManualJoin,
-  onReset,
   zh,
 }: {
   context: AutoFollowContext;
@@ -85,14 +99,17 @@ export function FollowFailed({
   lead?: string;
   onRetry: () => void;
   onManualJoin: (code: string) => void;
-  onReset: () => void;
   zh: boolean;
 }) {
   const [code, setCode] = useState('');
-  const why =
-    reasonText(context.failureReason, zh) ||
-    context.failureMessage ||
-    (zh ? '观战指令发出后未成功，可能是超时，也可能是房间不允许进入。' : 'The spectate command did not succeed. It may have timed out, or the room refused it.');
+  const back = context.spectatorConnectionId !== null && OFFLINE.includes(context.failureReason ?? '');
+  const why = back
+    ? zh
+      ? '小号的游戏现在已连接星枢，可以让它重新进房。'
+      : 'The alt’s game is connected to XingShu now, so it can be sent in again.'
+    : reasonText(context.failureReason, zh) ||
+      context.failureMessage ||
+      (zh ? '观战指令发出后未成功，可能是超时，也可能是房间不允许进入。' : 'The spectate command did not succeed. It may have timed out, or the room refused it.');
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -106,15 +123,17 @@ export function FollowFailed({
         {lead}
         {lead && !zh && ' '}
         {why}
+        {!back && context.failureReason === 'CLIENT_LAUNCH_FAILED' && <AltPathHint platformId={context.targetPlatform} zh={zh} />}
         {context.retryCount > 0 && (zh ? `已重试 ${context.retryCount} 次。` : ` Already retried ${context.retryCount} time(s).`)}
       </p>
       <div className="xs-look-actions">
         <button type="button" className="xs-btn xs-btn--primary" onClick={onRetry}>
           {zh ? '让小号重新进房' : 'Send the alt in again'}
         </button>
-        <button type="button" className="xs-btn xs-btn--quiet" onClick={onReset}>
-          {zh ? '本局不跟随' : 'Skip this match'}
-        </button>
+        {/* 不点就一直停在这里，到这一局打完为止，所以不用另放一个“不跟随”。 */}
+        <p className="xs-muted">
+          {zh ? '也可以等到下一局，届时会再次尝试自动跟随。请保持此页打开。' : 'Or wait for the next match, when it tries again. Keep this page open.'}
+        </p>
       </div>
       {connected && (
         <form className="xs-spec-manual" onSubmit={submit}>

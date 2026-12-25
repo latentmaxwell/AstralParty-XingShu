@@ -4,7 +4,7 @@
 /* Tight on purpose: with everything set up, all the switches fit the window as it opens. */
 .xs-phone {
   gap: 32px 48px;
-  padding-bottom: 8px;
+  padding-bottom: 4px;
 }
 
 /* The default window is the narrowest with the app beside the list: a long name needs the room. */

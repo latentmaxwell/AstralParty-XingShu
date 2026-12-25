@@ -109,6 +109,7 @@ export function readGamePath(platformId: string): string {
   return localStorage.getItem(pathKey(platformId)) ?? '';
 }
 
+/** 从资源管理器“复制文件地址”粘贴过来的，两头带着引号，存之前去掉。 */
 export function saveGamePath(platformId: string, path: string): void {
-  localStorage.setItem(pathKey(platformId), path.trim());
+  localStorage.setItem(pathKey(platformId), path.trim().replace(/^"|"$/g, ''));
 }

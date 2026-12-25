@@ -578,8 +578,12 @@ function AltGamePath({ binding, zh }: { binding: GameAccountBinding; zh: boolean
   }, [binding.platformId]);
 
   const platform = platformText(binding.platformId, zh);
-  const start = async () => {
+  const save = () => {
     saveGamePath(binding.platformId, path);
+    setPath(readGamePath(binding.platformId));
+  };
+  const start = async () => {
+    save();
     setStarting(true);
     setNote('');
     try {
@@ -599,15 +603,15 @@ function AltGamePath({ binding, zh }: { binding: GameAccountBinding; zh: boolean
       note={
         note ||
         (zh
-          ? '观战时星枢会按此位置启动小号的游戏。留空则使用星枢自动检测到的位置；Steam 版通过 Steam 启动，无需填写。'
-          : 'XingShu starts the alt’s game from here when spectating. Leave it empty to use the detected location; the Steam version starts through Steam.')
+          ? '观战时星枢会按此位置启动小号的游戏。TapTap、B 站、WeGame 版需要填写“吉星派对.exe”的完整位置；Steam 版通过 Steam 启动，无需填写。'
+          : 'XingShu starts the alt’s game from here when spectating. TapTap, Bilibili and WeGame versions need the full path to 吉星派对.exe; the Steam version starts through Steam and needs nothing here.')
       }
     >
       <form
         className="xs-acct-path"
         onSubmit={(event) => {
           event.preventDefault();
-          saveGamePath(binding.platformId, path);
+          save();
           setNote(zh ? '位置已保存。' : 'Location saved.');
         }}
       >

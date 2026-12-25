@@ -142,10 +142,10 @@ interface MatchProps {
 }
 type Reading = ReturnType<typeof useMatchDetail>;
 
-const WAITING: Reading = { detail: null, error: '', mismatch: false, loading: true, reread: () => {}, canReread: false };
+const WAITING: Reading = { detail: null, fromCloud: false, error: '', settled: false, loading: true, reread: () => {}, canReread: false };
 
 function Match({ record, matchKey, state, account, zh, pluginIssue, previousIssue, onReview, reading }: MatchProps & { reading: Reading }) {
-  const { detail, error, mismatch, loading, reread, canReread } = reading;
+  const { detail, fromCloud, error, settled, loading, reread, canReread } = reading;
   const pid = account.snapshot.playerId;
   const replayPath = matchReplayPath(account.platform, record.replayId);
 
@@ -190,7 +190,10 @@ function Match({ record, matchKey, state, account, zh, pluginIssue, previousIssu
     : players.length === 0
       ? ''
       : [
-          detail?.status === 'ready' && (zh ? `已保存在本机，读取于${sinceWords(detail.observedAt)}。` : `Saved locally, read ${whenWords(detail.observedAt, false)}.`),
+          detail?.status === 'ready' &&
+            (fromCloud
+              ? zh ? '数据来自云端。' : 'Read from the cloud.'
+              : zh ? `已保存在本机，读取于${sinceWords(detail.observedAt)}。` : `Saved locally, read ${whenWords(detail.observedAt, false)}.`),
           !canReread && (zh ? '启动此账号的游戏并停在大厅后，可重新读取。' : 'Launch the game for this account and stay in the lobby to read it again.'),
         ].filter(Boolean).join(zh ? '' : ' ');
   const words = zh ? ['重新读取', '正在读取…'] : ['Read again', 'Loading…'];
@@ -253,8 +256,8 @@ function Match({ record, matchKey, state, account, zh, pluginIssue, previousIssu
             ))}
           </div>
         ) : (
-          // 存着的详情对不上时，上面已经说了该做什么，这里不再请人“重新读取”。
-          !mismatch && <p id="xs-match-why">{missing}</p>
+          // 上面已经说了该做什么的，这里不再请人“重新读取”。
+          !settled && <p id="xs-match-why">{missing}</p>
         )}
       </div>
 

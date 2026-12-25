@@ -87,7 +87,10 @@ export function usePhone(zh: boolean) {
       }
       setInspecting(true);
       try {
-        const found = await invoke<PhoneInspection>('inspect_android_device', { serial: targetSerial, packageName: packageName || null });
+        const look = (name?: string) => invoke<PhoneInspection>('inspect_android_device', { serial: targetSerial, packageName: name || null });
+        let found = await look(packageName);
+        // 记着的渠道这台手机上没有，装的是别的：换了一台手机，或者先来检查、后装的游戏。改看装着的那个。
+        if (packageName && found.channels.length > 0 && !found.channels.some((item) => item.packageName === packageName)) found = await look();
         if (!mounted.current) return;
         setInspection(found);
         if (found.selectedPackage) {

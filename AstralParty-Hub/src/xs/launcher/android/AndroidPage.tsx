@@ -170,7 +170,8 @@ export function AndroidPage() {
   const found = phone.inspection && phone.inspection.serial === phone.serial ? phone.inspection : null;
   const state = phone.conflict ? 'conflict' : (found?.coreState ?? '');
   const running = Boolean(found?.gameRunning);
-  const now = `${state} ${running}`;
+  // 页面上看得到的都算进去，少算一样，它变了以后就会说成“没有变化”。
+  const now = [phone.serial, found?.selectedPackage, state, running, found?.installedVersion, found?.channels.length, found?.helperInstalled, found?.helperVersion, status?.apkVersion, found?.activeModules, found && describe(found, state, '', true).body].join(' ');
 
   const begin = (next: Job | null) => {
     phone.dismissResult();
@@ -334,7 +335,7 @@ function Said({ at, job, now, phone, zh, onLog }: Common & { at: Job['at'] }) {
   let text = '';
   if (phone.busy) text = job.slow ? phone.busy : '';
   else if (job.what === 'look') text = phone.status && !phone.device ? (zh ? '已重新查找，没有发现可用的手机。' : 'Looked again; no usable phone was found.') : '';
-  else if (job.what === 'check') text = job.before === now ? (zh ? '已重新检查，没有变化。' : 'Checked again; nothing has changed.') : '';
+  else if (job.what === 'check') text = job.before === now ? (zh ? '已重新检查，没有变化。' : 'Checked again; nothing has changed.') : zh ? '已重新检查。' : 'Checked again.';
   else if (phone.result) text = `${job.done ?? ''}${path && job.what === 'install' ? (zh ? `原来的文件备份在 ${path}` : ` The original file is kept at ${path}`) : ''}`;
   return text ? (
     <p className="xs-phone-said" role="status">

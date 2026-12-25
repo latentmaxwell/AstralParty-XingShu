@@ -1101,6 +1101,14 @@
   border-radius: var(--xs-r-btn);
 }
 
+/* On a 1080p screen at 125% the window is a few pixels shorter than its default 820. Two things to deal with still fit. */
+@media (max-height: 819px) {
+  .xs-home {
+    padding-top: 16px;
+    padding-bottom: 20px;
+  }
+}
+
 /* Short windows give the height to the board. */
 @media (max-height: 700px) {
   .xs-home {
@@ -2069,6 +2077,13 @@
   gap: 32px 72px;
   padding: 20px var(--xs-page-r) 40px var(--xs-page-x);
   user-select: text;
+}
+
+/* At the default height some pages all but fit: a little less room at the end, and there is no scrollbar for a few pixels. */
+@media (max-height: 839px) {
+  .xs-page {
+    padding-bottom: 16px;
+  }
 }
 
 .xs-page-main {

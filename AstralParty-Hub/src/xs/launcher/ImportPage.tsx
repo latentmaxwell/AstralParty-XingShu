@@ -9,7 +9,7 @@ import { formatModBytes } from '../../shared/workshopClient';
 import { errorMessage } from '../../pages/launcher/launcherModel';
 import { Choice, Swap } from './controls';
 import { counted } from './counted';
-import { errorCode, errorText } from './errorText';
+import { errorCode, errorText, withoutTempId } from './errorText';
 import { EntryGlyph } from './Glyph';
 import { useLaunch } from './launchController';
 import { useMods } from './modsController';
@@ -40,6 +40,9 @@ const TARGET_KIND: Record<string, [string, string]> = {
   dynamic_card: ['动态立绘', 'Animated card art'],
   catalog: ['catalog.bundle', 'catalog.bundle'],
   xspkg: ['扩展包内容', 'Package content'],
+  rml_modimg: ['贴图', 'Texture'],
+  rml_patched_bundle: ['游戏资源（自动合并）', 'Game asset (merged)'],
+  cab_matched_bundle: ['游戏资源（按内容识别）', 'Game asset (matched by content)'],
 };
 
 const label = (table: Record<string, [string, string]>, key: string, zh: boolean) => table[key]?.[zh ? 0 : 1] ?? key;
@@ -284,7 +287,7 @@ export function ImportModsPage() {
   // 有些包里标了“可选”的文件在这份游戏里找不到。要用户看过清单、点头了才跳过它们去装。
   const optionalPending = Boolean(current?.optionalToken) && agreedOptional !== current?.optionalToken;
   const canInstall = Boolean(current?.canInstall) && installable > 0 && !optionalPending && !busy && !blocked;
-  const name = current?.displayName ?? '';
+  const name = withoutTempId(current?.displayName || installed?.displayName || '');
   /** 这个文件没有下一步了：装好了，或者装不了。 */
   const settled = Boolean(installed || current?.alreadyInstalled);
   const stuck = Boolean(current) && !settled && !current?.canInstall;
@@ -324,7 +327,7 @@ export function ImportModsPage() {
         : busy === 'installing'
           ? zh ? `正在备份并安装“${name}”…` : `Backing up and installing ${name}…`
           : installed
-            ? zh ? `“${name || installed.displayName}”安装完成，替换了 ${installed.installedCount} 个文件。` : `${name || installed.displayName} is installed; ${counted(installed.installedCount, 'file was', 'files were')} replaced.`
+            ? zh ? `“${name}”安装完成，替换了 ${installed.installedCount} 个文件。` : `${name} is installed; ${counted(installed.installedCount, 'file was', 'files were')} replaced.`
             : lookingForGame
               ? zh ? '正在检测游戏位置…' : 'Looking for the game…'
               : !installationId
@@ -435,23 +438,14 @@ export function ImportModsPage() {
               {zh ? `安卓版可用的贴图包已导出到：${exported}` : `The Android texture pack was saved to: ${exported}`}
             </Saved>
           )}
-          {/* 只有 .xspkg 会记进安装记录，能在那里撤销；其他的在模组页卸载，文件就还原了。 */}
-          {installed?.backupId && !installed.transactionId && (
+          {/* .xspkg 在安装记录里也能撤销，但那样模组页还会写着已安装、也装不了第二次，所以都请人到模组页卸载。 */}
+          {installed?.backupId && (
             <p className="xs-muted">
               {zh ? '原文件已备份。如需还原，可在' : 'The original files are backed up. To go back, open the '}
               <Link className="xs-link xs-inline-link" to="/extensions/launcher">
                 {zh ? '模组页' : 'Mods page'}
               </Link>
               {zh ? '找到此模组，点击“卸载”。' : ', find this mod and click “Remove”.'}
-            </p>
-          )}
-          {installed?.backupId && installed.transactionId && (
-            <p className="xs-muted">
-              {zh ? '原文件已备份。如需还原，可在' : 'The original files are backed up. To go back, open '}
-              <Link className="xs-link xs-inline-link" to="/maintenance/transactions">
-                {zh ? '安装记录' : 'install history'}
-              </Link>
-              {zh ? '中撤销此次安装。' : ' and undo this install.'}
             </p>
           )}
         </header>
@@ -524,7 +518,7 @@ export function ImportModsPage() {
             {notes.size > 0 && (
               <ul className="xs-note xs-inbox-notes">
                 {[...notes].map((text) => (
-                  <li key={text}>{text}</li>
+                  <li key={text}>{withoutTempId(text)}</li>
                 ))}
               </ul>
             )}
@@ -573,10 +567,10 @@ export function ImportModsPage() {
                 <ul className="xs-inbox-files">
                   {current.unmatchedFiles.map((file) => (
                     <li key={file.sourceEntry}>
-                      <span>{file.sourceEntry}</span>
+                      <span>{withoutTempId(file.sourceEntry)}</span>
                       <span>
                         <span>{formatModBytes(file.size)}</span>
-                        <span>{file.reason}</span>
+                        <span>{withoutTempId(file.reason)}</span>
                       </span>
                     </li>
                   ))}
@@ -598,14 +592,14 @@ export function ImportModsPage() {
                       <span>
                         <span className={file.isCatalog || file.conflictWith ? 'xs-tag' : undefined}>{label(TARGET_KIND, file.targetKind, zh)}</span>
                         <span>{formatModBytes(file.size)}</span>
-                        <span>{zh ? `来自 ${file.sourceEntry}` : `from ${file.sourceEntry}`}</span>
+                        <span>{zh ? `来自 ${withoutTempId(file.sourceEntry)}` : `from ${withoutTempId(file.sourceEntry)}`}</span>
                         {file.alreadySame && <span>{zh ? '与游戏中当前文件相同' : 'same as the current file'}</span>}
                         {/* 后端有时在这里写占用它的模组叫什么，有时直接写原因。冲突里有“已被某某占用”那句，写的才是模组。 */}
                         {file.conflictWith && (
                           <strong>
                             {current.conflicts.some((text) => text.startsWith(`${file.targetRel} 已被 ${file.conflictWith} 占用`))
-                              ? zh ? `与“${file.conflictWith}”修改同一个文件` : `conflicts with ${file.conflictWith}`
-                              : file.conflictWith}
+                              ? zh ? `与“${withoutTempId(file.conflictWith)}”修改同一个文件` : `conflicts with ${withoutTempId(file.conflictWith)}`
+                              : withoutTempId(file.conflictWith)}
                           </strong>
                         )}
                       </span>

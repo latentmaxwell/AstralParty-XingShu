@@ -962,7 +962,7 @@ function SignInAndPassword({ platform, switching, zh }: { platform: Platform; sw
           }
         />
         <SavedAccounts platform={platform} task={switching} zh={zh} />
-        <SettingRow title={zh ? '密码' : 'Password'} note={zh ? '修改后，此账号在其他地方需要重新登录。' : 'After changing it, this account must sign in again elsewhere.'}>
+        <SettingRow title={zh ? '密码' : 'Password'} note={zh ? '用于登录星枢账号。修改时需要输入当前密码。' : 'Signs you in to your XingShu account. You need the current one to change it.'}>
           {!changing && (
             <button
               type="button"
