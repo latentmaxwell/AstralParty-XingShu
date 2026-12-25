@@ -16,7 +16,7 @@ import {
   type WorkshopModItem,
 } from '../../shared/workshopClient';
 import { type ConflictInspectReport, type LauncherDiskState, errorMessage } from '../../pages/launcher/launcherModel';
-import { errorCode, errorText, isCoreConflict, withoutTempId } from './errorText';
+import { adaptationText, errorCode, errorText, isCoreConflict, withoutTempId } from './errorText';
 import { getLauncherModuleMeta, normalizeModuleSlug, type ModSubGroup } from '../../pages/launcher/launcherModMeta';
 import {
   MAX_PRESETS,
@@ -40,21 +40,46 @@ import { useLaunch } from './launchController';
  * 对外只有“开 / 关 / 安装 / 卸载”这几个动作，页面不需要知道背后走的是哪条接口。
  */
 
-/** 已经下线、不再显示的旧官方模组。 */
-const RETIRED = new Set([
-  'custom-lobby-bg',
-  'monster-action',
-  'auto-social',
-  'monster-targeting',
-  'monster-cooldown',
-  'monster-skill-cd',
-  'thinking-time',
-  'battle-card-points',
-  'quick-thanks',
-  'avatar-praise',
-  'star-coin-shop',
-  'settlement-capture',
+/** 已经下线、不再显示的旧官方模组，和它们当时的名字：安装记录里还会提到。作者再下线别的，在这里补上。 */
+export const RETIRED = new Map([
+  ['custom-lobby-bg', '自定义大厅背景'],
+  ['monster-action', '怪物行动可视'],
+  ['auto-social', '自动化社交'],
+  ['monster-targeting', '怪物索敌'],
+  ['monster-cooldown', '怪物冷却'],
+  ['monster-skill-cd', ''],
+  ['thinking-time', '思考时间'],
+  ['battle-card-points', '战斗卡牌点数'],
+  ['quick-thanks', '快捷致谢'],
+  ['avatar-praise', '头像点赞'],
+  ['star-coin-shop', '每日星币商店'],
+  ['settlement-capture', '结算截图'],
 ]);
+
+/**
+ * 星枢插件认得哪些官方模组，是编译时写死的；清单却跟着线上变。
+ * 所以插件是最新版时，记下这一版认得哪些。以后它落后了，清单里多出来的就是要先更新插件才会生效的。
+ */
+const PLUGIN_MODS = 'xingshu.launcher.pluginMods.v1';
+
+function pluginModsAt(version: string): string[] | null {
+  try {
+    const known = (JSON.parse(localStorage.getItem(PLUGIN_MODS) || '{}') as Record<string, unknown>)[version];
+    return Array.isArray(known) ? (known as string[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberPluginMods(version: string, ids: string[]) {
+  if (pluginModsAt(version)?.join() === ids.join()) return;
+  try {
+    const others = Object.entries(JSON.parse(localStorage.getItem(PLUGIN_MODS) || '{}') as Record<string, unknown>).filter(([key]) => key !== version);
+    localStorage.setItem(PLUGIN_MODS, JSON.stringify(Object.fromEntries([...others.slice(-3), [version, ids]])));
+  } catch {
+    // 记不下来，只是以后说不出是哪几个。
+  }
+}
 
 const NATIVE_ART_ID = 'xingshu.launcher.original-artwork';
 
@@ -95,8 +120,10 @@ export interface ModItem {
   brief: string;
   source: ModSource;
   group: ModGroup;
-  /** 工坊里的大类（功能优化、卡牌替换…），只有工坊模组才有意义。 */
+  /** 工坊里的大类（功能优化、卡牌替换…），只有工坊模组才有意义。一个模组可以同时归在几类里。 */
   category: string;
+  categoryLabel?: string;
+  secondaryCategories?: string[];
   containsCode: boolean;
   version: string;
   installedVersion?: string;
@@ -113,11 +140,18 @@ export interface ModItem {
   needsCore: boolean;
   /** 靠星枢插件生效的都算：needsCore 的，还有装进插件文件夹的图片。后一种启动时不会为它自动装插件，这里只用来说清楚生不生效。 */
   viaPlugin: boolean;
+  /** 装着的星枢插件是旧的，还不认识这个新增的官方模组：更新插件以后才会生效。 */
+  needsNewerPlugin?: boolean;
   /** 能不能在游戏里的悬浮球调设置。 */
   hasInGameSettings: boolean;
   workshopId?: string;
   /** 工坊网址里的名字。网页上“复制 ID”复制的就是它，所以搜索也认。 */
   slug?: string;
+  tags?: string[];
+  /** 支持哪些渠道。 */
+  platforms?: string[];
+  /** 工坊里有、在这里却装不了：不支持当前的渠道，或者作者没有把文件传到工坊。 */
+  cannot?: 'channel' | 'external';
   downloads?: number;
   /** 安装包多大，字节。工坊没写时是 0。 */
   sizeBytes?: number;
@@ -171,6 +205,10 @@ export interface ModsController {
   usesCore: boolean;
   /** 已启用、但因为星枢插件装不上或有冲突文件而不会生效的有几个。原因见 launch.blocker。 */
   blockedCount: number;
+  /** 已启用、但要等更新星枢插件才会生效的有几个。 */
+  lateCount: number;
+  /** 更新星枢插件以后多出来的模组。插件不用更新时是空的；不知道多了哪几个时是 null。 */
+  newInPlugin: string[] | null;
   pendingKey: string;
   /** 正在安装或更新星枢插件。卸载它、检查冲突文件时 pendingKey 也是 CORE_KEY，那时不能写“更新中”。 */
   installingCore: boolean;
@@ -542,6 +580,15 @@ function useModsState(): ModsController {
     if (launch.busy) setNotice((prev) => (prev?.about?.key === CORE_KEY ? null : prev));
   }, [launch.busy]);
 
+  const pluginVersion = launch.installedComponentVersion;
+  useEffect(() => {
+    if (ready && catalog?.ready && diskState === 'installed' && pluginVersion) rememberPluginMods(pluginVersion, catalog.modules.map((mod) => mod.id));
+  }, [catalog, diskState, pluginVersion, ready]);
+  const pluginMods = useMemo(
+    () => (launch.componentUpdate && pluginVersion ? pluginModsAt(pluginVersion) : null),
+    [launch.componentUpdate, pluginVersion],
+  );
+
   // -- 把三种来源合成一张清单 ----------------------------------------------
   const found = useMemo<ModItem[]>(() => {
     const ws = new Map(workshopItems.map((item) => [item.id, item]));
@@ -558,8 +605,9 @@ function useModsState(): ModsController {
     ).filter((mod) => !RETIRED.has(mod.id));
     const seen = new Set(base.map((mod) => mod.id));
     const modules = [...base];
-    // 工坊里新上架、本机清单还不认识的官方模组。
-    for (const item of ws.values()) {
+    // 工坊里有、自带的清单里没有的官方模组。本机清单读到之前先补上，读到以后棋盘就不会突然多一格。
+    // 读到以后只认本机清单：那里没有的，后端也不认识，开关一点就报错，所以不列，介绍页会说明。
+    for (const item of ready && catalog?.modules?.length ? [] : ws.values()) {
       if (!item.id.startsWith('xingshu.launcher.')) continue;
       const slug = item.id.slice('xingshu.launcher.'.length);
       if (!slug || seen.has(slug) || RETIRED.has(slug) || slug === 'original-artwork') continue;
@@ -570,7 +618,7 @@ function useModsState(): ModsController {
         description: item.description,
         installed: false,
         managed: false,
-        available: Boolean(ready && catalog?.modules?.some((mod) => mod.available)),
+        available: false,
       });
     }
 
@@ -603,6 +651,7 @@ function useModsState(): ModsController {
         hasUpdate: false,
         needsCore: true,
         viaPlugin: true,
+        needsNewerPlugin: Boolean(pluginMods && !pluginMods.includes(mod.id)),
         hasInGameSettings: true,
         workshopId: remote ? id : undefined,
         slug: remote?.slug,
@@ -651,6 +700,15 @@ function useModsState(): ModsController {
       // 上次存在本机的清单可能过时：说不准有没有新版本，也不能照它安装。
       const current = workshopFresh || detailed.has(id);
       const update = detectWorkshopModUpdate(local, current ? remote : undefined);
+      const platforms = remote?.platforms ?? [];
+      const cannot =
+        !ready || !current || !remote
+          ? undefined
+          : target.channel && platforms.length && !platforms.includes(target.channel)
+            ? 'channel'
+            : remote.downloadable && remote.downloadUrl?.startsWith('/api/workshop/')
+              ? undefined
+              : 'external';
       // 工坊那份读不到时（断网、已下架、仅凭链接访问），看本机装的是哪一类。
       const needsCore = Boolean(remote?.containsCode || remote?.installKind === 'xspkg' || local?.installKind === 'xspkg' || local?.installKind === 'plugin_mod');
       list.push({
@@ -661,24 +719,30 @@ function useModsState(): ModsController {
         // 工坊清单还没读到时，不能说它“已不在工坊中”。
         brief:
           remote?.description ||
-          (workshopFresh
-            ? zh ? '此模组已不在工坊中，本机仍保留。' : 'No longer listed in the workshop.'
+          (remote
+            ? zh ? '作者未填写说明。' : 'The author left no description.'
+            : workshopFresh
+            ? zh ? '工坊清单中没有此模组，可能已下架，或仅凭链接访问。本机仍保留。' : 'Not in the workshop list: it was taken down, or it is only reachable by link. Your copy stays.'
             : workshopError
               ? zh ? '无法连接工坊，暂时读不到这个模组的说明。' : 'The workshop is unreachable, so its description is not available.'
               : zh ? '正在读取这个模组的说明…' : 'Loading the description…'),
         source: fromLibrary && !remote ? 'local' : 'community',
         group: 'community',
         category: remote?.category || 'optimization',
+        categoryLabel: remote?.categoryLabel,
+        secondaryCategories: remote?.secondaryCategories,
         containsCode: Boolean(remote?.containsCode || remote?.dllFiles?.length),
         version: remote?.version || remote?.gameVersion || '',
-        installedVersion: update.installedVersion,
+        // 作者换了文件、没改版本号时，不写成“有新版本 1.0.0，当前 1.0.0”。
+        installedVersion: update.hasUpdate && update.installedVersion === update.remoteVersion ? undefined : update.installedVersion,
         mine: installed || phase === 'downloaded',
         enabled: phase === 'installed',
         canSwitch: ready && (phase === 'installed' || phase === 'disabled' || (phase === 'downloaded' && Boolean(local?.downloadedPath))),
         canRemove: ready && Boolean(local?.canRestore),
-        canInstall: ready && current && !installed && Boolean(remote?.downloadable && remote.downloadUrl?.startsWith('/api/workshop/')),
+        canInstall: ready && current && !installed && Boolean(remote) && !cannot,
+        cannot,
         hasUpdate: update.hasUpdate,
-        adaptation: update.needsAdaptation ? update.adaptationReason || (zh ? '游戏更新后资源有变化，此模组需要重新安装。' : 'Game resources changed; reinstall this mod.') : undefined,
+        adaptation: update.needsAdaptation ? adaptationText(update.adaptationReason, zh) : undefined,
         needsCore,
         // 本地贴图库的模组在 Steam 上直接改游戏文件，在其他渠道装成由插件读的图片。
         viaPlugin:
@@ -689,6 +753,8 @@ function useModsState(): ModsController {
         hasInGameSettings: false,
         workshopId: remote ? id : undefined,
         slug: remote?.slug,
+        tags: remote?.tags,
+        platforms,
         downloads: remote?.downloads,
         sizeBytes: remote?.sizeBytes,
         localState: local,
@@ -716,7 +782,7 @@ function useModsState(): ModsController {
         canRemove: true,
         canInstall: false,
         hasUpdate: false,
-        adaptation: record.needsAdaptation && record.phase !== 'restored' ? record.adaptationReason || (zh ? '游戏更新后资源有变化，请重新导入此模组的文件。' : 'Game resources changed; import this mod again.') : undefined,
+        adaptation: record.needsAdaptation && record.phase !== 'restored' ? adaptationText(record.adaptationReason, zh) : undefined,
         needsCore: record.sourceKind === 'xspkg',
         viaPlugin: record.sourceKind === 'xspkg' || readByPlugin(record.targets),
         hasInGameSettings: false,
@@ -724,7 +790,7 @@ function useModsState(): ModsController {
       });
     }
     return list;
-  }, [catalog?.modules, detailed, dropped, ready, localStates, nativeArt, target.channel, workshopError, workshopFresh, workshopItems, zh]);
+  }, [catalog?.modules, detailed, dropped, ready, localStates, nativeArt, pluginMods, target.channel, workshopError, workshopFresh, workshopItems, zh]);
 
   // 连着点几个时，轮到后面的那一刻清单可能已经重读过：要和最新读到的比，不和点下去那一刻的比。
   const foundNow = useRef(found);
@@ -749,6 +815,11 @@ function useModsState(): ModsController {
   const usesCore = mine.some((item) => item.enabled && item.needsCore);
   const enabledNeedCore = !hasPlugin && usesCore;
   const blockedCount = launch.waitsForPlugin ? mine.filter((item) => item.enabled && item.viaPlugin).length : 0;
+  const lateCount = mine.filter((item) => item.enabled && item.needsNewerPlugin).length;
+  const newInPlugin = useMemo(
+    () => (!launch.componentUpdate ? [] : pluginMods ? mine.filter((item) => item.needsNewerPlugin).map((item) => item.name) : null),
+    [launch.componentUpdate, mine, pluginMods],
+  );
 
   // -- 启动游戏 --------------------------------------------------------------
   // 点“启动游戏”时还差一步的（在找游戏、在检查、在读模组清单、在切开关、在应用方案），先记下，做完就启动，
@@ -834,6 +905,8 @@ function useModsState(): ModsController {
     return next
       ? waitsForPlugin
         ? zh ? `已启用“${item.name}”，安装星枢插件后生效。` : `${item.name} is on. It takes effect once the plugin is installed.`
+        : item.needsNewerPlugin
+        ? zh ? `已启用“${item.name}”，更新星枢插件后生效。` : `${item.name} is on. It takes effect once the plugin is updated.`
         : unsure
           ? zh ? `已启用“${item.name}”。` : `${item.name} is on.`
           : zh ? `已启用“${item.name}”，下次启动游戏时生效。` : `${item.name} is on from the next launch.`
@@ -964,7 +1037,8 @@ function useModsState(): ModsController {
       if (code === 'MOD_INSTALL_IN_PROGRESS' || message.includes('正在处理')) {
         return { kind: 'busy', text: zh ? '另一个模组正在安装，请等待完成后重试。' : 'Another mod is still installing. Try again once it finishes.' };
       }
-      if (!skipConflicts && (code === 'MOD_TARGET_CONFLICT' || message.includes('冲突') || message.includes('由其他模组管理'))) return { kind: 'conflict', text: withoutTempId(message) };
+      // 只有后端自己说可以跳过时才给那个按钮。插件文件夹重名之类的冲突，跳过了照样装不上。
+      if (!skipConflicts && message.includes('跳过冲突文件')) return { kind: 'conflict', text: withoutTempId(message) };
       return { kind: 'failed', text: errorText(issue, zh) };
     }
   };
@@ -1457,8 +1531,11 @@ function useModsState(): ModsController {
           const item = change.enabled ? live.current.mine.find((entry) => entry.key === change.key) : undefined;
           return item?.viaPlugin || item?.localState?.phase === 'downloaded';
         });
+      const late = done.some((change) => change.enabled && live.current.mine.some((entry) => entry.key === change.key && entry.needsNewerPlugin));
       const when = waitsForPlugin
         ? zh ? '需要星枢插件的模组，安装插件后才会生效。' : 'Mods that need the plugin take effect once it is installed.'
+        : late
+        ? zh ? '新增的官方模组更新星枢插件后生效，其余下次启动游戏时生效。' : 'Newly added official mods take effect once the plugin is updated, the rest on the next launch.'
         : zh ? '下次启动游戏时生效。' : 'Takes effect on the next launch.';
       setNotice({
         kind: 'ok',
@@ -1502,6 +1579,8 @@ function useModsState(): ModsController {
     enabledNeedCore,
     usesCore,
     blockedCount,
+    lateCount,
+    newInPlugin,
     pendingKey,
     installingCore,
     switching,

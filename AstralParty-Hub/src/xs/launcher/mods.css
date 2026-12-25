@@ -953,6 +953,25 @@
   text-wrap: pretty;
 }
 
+.xs-mdoc-version > .xs-btn {
+  flex: 0 0 auto;
+}
+
+/* The name of a channel stays in one piece. */
+.xs-mdoc-version .xs-row-note,
+.xs-mdoc-card > .xs-facts dd {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.xs-mdoc-lead-in {
+  max-width: 68ch;
+  margin: 0 0 12px;
+  color: var(--xs-text-2);
+  font-size: 14px;
+  line-height: 1.75;
+}
+
 .xs-mdoc-all {
   margin-top: 16px;
 }

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { fetchPublicAuthorProfile, usePlatformAccount, type PublicAuthorProfile } from '../../../shared/platformAccountClient';
-import { WORKSHOP_CATEGORIES, formatModBytes, type WorkshopCategory, type WorkshopModItem } from '../../../shared/workshopClient';
+import { formatModBytes, type WorkshopModItem } from '../../../shared/workshopClient';
 import { Choice } from '../controls';
 import { counted } from '../counted';
 import { ModGlyph } from '../Glyph';
 import { useLaunch } from '../launchController';
-import { categoryName } from '../modCopy';
+import { categoriesOf, categoryName, inCategory } from '../modCopy';
 import { SearchBox } from '../SearchBox';
 import { Avatar, BlankRows, ItemRow } from './parts';
 import './account.css';
@@ -27,7 +27,7 @@ function Author({ authorKey }: { authorKey: string }) {
   const [loading, setLoading] = useState(true);
   /** 没读到的原因。空着的是服务器说没有这个人。 */
   const [error, setError] = useState('');
-  const [category, setCategory] = useState<WorkshopCategory>('all');
+  const [category, setCategory] = useState('all');
   const [query, setQuery] = useState('');
   const list = useRef<HTMLDivElement>(null);
 
@@ -64,15 +64,16 @@ function Author({ authorKey }: { authorKey: string }) {
 
   const categories = useMemo(
     () =>
-      WORKSHOP_CATEGORIES.filter((item) => item.id === 'all' || mods.some((mod) => mod.category === item.id)).map(
-        (item) => [item.id, categoryName(item.id, zh), String(item.id === 'all' ? mods.length : mods.filter((mod) => mod.category === item.id).length)] as [WorkshopCategory, string, string],
-      ),
+      categoriesOf(mods, zh)
+        .map(({ id, label }): [string, string, number] => [id, label, mods.filter((mod) => inCategory(mod, id)).length])
+        .filter(([, , count]) => count > 0)
+        .map(([id, label, count]): [string, string, string] => [id, label, String(count)]),
     [mods, zh],
   );
 
   const shown = useMemo(() => {
     const text = query.trim().toLowerCase();
-    return mods.filter((mod) => (category === 'all' || mod.category === category) && (!text || `${mod.name} ${mod.description} ${(mod.tags || []).join(' ')}`.toLowerCase().includes(text)));
+    return mods.filter((mod) => inCategory(mod, category) && (!text || `${mod.name} ${mod.description} ${(mod.tags || []).join(' ')}`.toLowerCase().includes(text)));
   }, [category, mods, query]);
 
   const mine = Boolean(user && author && ((author.id && author.id === user.id) || (author.isOfficial && ['official', 'admin'].includes((user.role || '').toLowerCase()))));
@@ -183,7 +184,7 @@ function Author({ authorKey }: { authorKey: string }) {
                 />
               )}
             </div>
-            {categories.length > 2 && <Choice<WorkshopCategory> label={zh ? '按类别筛选' : 'Filter by category'} value={category} options={categories} onChange={setCategory} />}
+            {categories.length > 2 && <Choice label={zh ? '按类别筛选' : 'Filter by category'} value={category} options={categories} onChange={setCategory} />}
             {shown.length === 0 ? (
               <p className="xs-look-empty">{zh ? '没有匹配的模组。' : 'No mods match.'}</p>
             ) : (
@@ -199,7 +200,7 @@ function Author({ authorKey }: { authorKey: string }) {
                     line={mod.description}
                   >
                     <span className="xs-acct-facts">
-                      <span>{categoryName(mod.category, zh) || mod.categoryLabel}</span>
+                      <span>{categoryName(mod.category, zh, mod.categoryLabel)}</span>
                       <span>{[`v${mod.version || mod.gameVersion || '1.0.0'}`, mod.sizeBytes > 0 ? formatModBytes(mod.sizeBytes) : ''].filter(Boolean).join(zh ? '，' : ', ')}</span>
                     </span>
                   </ItemRow>

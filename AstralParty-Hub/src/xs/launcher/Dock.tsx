@@ -57,9 +57,15 @@ export function Dock() {
   const blocked = mods.blockedCount;
   const effect = launch.blocker?.effect;
   const modsEn = (n: number) => `${n} ${n === 1 ? 'mod' : 'mods'}`;
+  // 插件是旧的，新增的官方模组它还不认识，这次也载入不了。
+  const late = mods.lateCount;
   const loads =
     !blocked || !effect
-      ? zh ? `启动后载入 ${count} 个模组` : `${modsEn(count)} will load`
+      ? late > 0 && count > late
+        ? zh ? `启动后载入 ${count - late} 个模组，另有 ${late} 个更新星枢插件后生效` : `${modsEn(count - late)} will load, ${late} once the plugin is updated`
+        : late > 0
+          ? zh ? `已启用的 ${count} 个模组更新星枢插件后生效` : `Your ${modsEn(count)} will load once the plugin is updated`
+          : zh ? `启动后载入 ${count} 个模组` : `${modsEn(count)} will load`
       : count > blocked
         ? zh ? `启动后载入 ${count - blocked} 个模组，另有 ${blocked} 个${effect}` : `${modsEn(count - blocked)} will load, ${blocked} ${effect}`
         : zh ? `已启用的 ${count} 个模组${effect}` : `Your ${count} enabled ${count === 1 ? 'mod' : 'mods'} ${effect}`;

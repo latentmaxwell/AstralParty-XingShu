@@ -10,7 +10,7 @@ import { Swap } from './controls';
 import { errorText } from './errorText';
 import { ModGlyph } from './Glyph';
 import { useLaunch } from './launchController';
-import { useMods } from './modsController';
+import { RETIRED, useMods } from './modsController';
 import { useWindowReturn } from './useWindowReturn';
 import './upkeep.css';
 
@@ -23,8 +23,11 @@ const modId = (packageId: string) => packageId.split('@')[0];
 
 /** 清单里已经没有的模组，只能从包标识里认出名字。 */
 function packageName(packageId: string, zh: boolean): string {
-  const slug = modId(packageId).replace(/^xingshu\.launcher\./, '');
-  return (zh && MODULE_NAMES.get(slug)) || slug;
+  const id = modId(packageId);
+  const slug = id.replace(/^xingshu\.launcher\./, '');
+  const name = zh && (MODULE_NAMES.get(slug) || RETIRED.get(slug));
+  // 连名字也查不到的，至少说清它是官方模组。
+  return name || (slug === id ? slug : zh ? `官方模组 ${slug}` : slug);
 }
 
 const clock = (iso: string) => {

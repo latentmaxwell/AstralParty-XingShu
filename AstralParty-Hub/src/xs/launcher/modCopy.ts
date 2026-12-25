@@ -1,5 +1,5 @@
 import { OFFICIAL_SUB_GROUPS, normalizeModuleSlug } from '../../pages/launcher/launcherModMeta';
-import { WORKSHOP_CATEGORIES } from '../../shared/workshopClient';
+import { WORKSHOP_CATEGORIES, formatWorkshopChannelName } from '../../shared/workshopClient';
 import type { ModGroup, ModItem } from './modsController';
 
 /**
@@ -65,12 +65,44 @@ export function shortBrief(item: Pick<ModItem, 'id' | 'brief'>, zh: boolean): st
   return (zh && copyOf(item.id)?.brief) || item.brief;
 }
 
-/** 工坊里的大类叫什么。清单共用网页的那一份，只把里面的标点和英文换掉。 */
-export function categoryName(id: string, zh: boolean): string {
-  const found = WORKSHOP_CATEGORIES.find((entry) => entry.id === id);
-  if (!found) return '';
-  return zh ? found.labelZh.replace(' Mod', '').replace('·', '和') : found.labelEn;
+/** 工坊里的一个模组归在哪几类：一个主要的，还可以有几个次要的。 */
+interface Filed {
+  category: string;
+  categoryLabel?: string;
+  secondaryCategories?: string[];
 }
+
+/** 工坊里的大类叫什么。清单共用网页的那一份，只把里面的标点和英文换掉；工坊新加的、清单里还没有的，用工坊给的名字（given）。 */
+export function categoryName(id: string, zh: boolean, given = ''): string {
+  const found = WORKSHOP_CATEGORIES.find((entry) => entry.id === id);
+  const label = found ? (zh ? found.labelZh : found.labelEn) : given;
+  return (label || '').replace(' Mod', '').replace('·', '和');
+}
+
+/** 归在哪几类，写成一句：“角色皮肤、语音和特效”。 */
+export const categoryNames = (mod: Filed, zh: boolean): string =>
+  [...new Set([categoryName(mod.category, zh, mod.categoryLabel), ...(mod.secondaryCategories ?? []).map((id) => categoryName(id, zh))])].filter(Boolean).join(zh ? '、' : ', ');
+
+/** 在不在这一类里。次要的分类也算，和网页一致。 */
+export const inCategory = (mod: Filed, id: string): boolean => id === 'all' || mod.category === id || Boolean(mod.secondaryCategories?.includes(id));
+
+/** 可以按哪几类筛选。这些模组里有工坊新加的分类时，接在后面。 */
+export function categoriesOf(mods: Filed[], zh: boolean): Array<{ id: string; label: string }> {
+  const all = new Map<string, string>(WORKSHOP_CATEGORIES.map(({ id }) => [id, categoryName(id, zh)]));
+  for (const mod of mods) if (mod.categoryLabel && !all.has(mod.category)) all.set(mod.category, categoryName(mod.category, zh, mod.categoryLabel));
+  return [...all].map(([id, label]) => ({ id, label }));
+}
+
+/** 渠道的叫法。手机那一项后面本来带一长串括号，这里只写“安卓”。 */
+export const channelNames = (codes: readonly string[], zh: boolean): string[] => [
+  ...new Set(codes.map((code) => formatWorkshopChannelName(code, zh).replace(/^(手机端|Mobile) .*/, zh ? '安卓' : 'Android'))),
+];
+
+/** 灵感来自别人作品的官方模组，介绍页上要写明原作者。仓库的 README 里也有同样的致谢。 */
+export const INSPIRED_BY: Record<string, { author: string; url: string }> = {
+  'monster-route': { author: '一路走来 (Glyceryl6)', url: 'https://github.com/Glyceryl6/AstralParty-MonsterRoutePreview-Cesium' },
+  'hand-organizer': { author: '一路走来 (Glyceryl6)', url: 'https://github.com/Glyceryl6/AstralParty-MonsterRoutePreview-Cesium' },
+};
 
 /** 模组的分类，按模组页的顺序。棋盘、清单、方案里的小方格都照这个排，一个模组的位置不会变来变去。 */
 export function modGroups(zh: boolean): Array<{ id: ModGroup; label: string }> {

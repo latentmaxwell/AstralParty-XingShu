@@ -32,6 +32,28 @@ export function locationError(message: string, zh: boolean): string {
   return detail;
 }
 
+/** 后端的话里，渠道写的是编号。 */
+const CHANNELS: Record<string, [string, string]> = {
+  STEAM_CN: ['Steam 国服', 'Steam CN'],
+  STEAM_GLOBAL: ['Steam 国际服', 'Steam Global'],
+  TAPTAP: ['TapTap', 'TapTap'],
+  BILIBILI: ['哔哩哔哩', 'Bilibili'],
+  WEGAME: ['WeGame', 'WeGame'],
+  ANDROID_CN: ['安卓', 'Android'],
+};
+const nameChannels = (text: string, zh: boolean) =>
+  text.replace(/\b[A-Z]+(?:_[A-Z]+)?\b/g, (code) => CHANNELS[code]?.[zh ? 0 : 1] ?? code).replace(/(服|安卓|哩) (?=[一-鿿])/g, '$1');
+
+/** 游戏更新或校验以后，模组改过的文件被换掉了。后端说的是“先核对安装状态”，换成能照着做的话。 */
+export function adaptationText(reason: string | null | undefined, zh: boolean): string {
+  if (!reason || /资源已更新、缺失或被其他模组修改|已被更新或替换/.test(reason)) {
+    return zh
+      ? '它替换的游戏文件已被游戏更新或文件校验换掉，请尝试卸载后重新安装。'
+      : 'The game files it replaced were changed by a game update or a file check. Try removing it and installing it again.';
+  }
+  return reason;
+}
+
 /**
  * 出错时给玩家看的字。后端写的大多可以直接显示，这里只换掉几句：
  * 有的写死了英文，有的看完不知道该做什么。
@@ -65,6 +87,11 @@ export function errorText(error: unknown, zh: boolean): string {
       }
       return message;
     default:
-      return message;
+      if (message.startsWith('目标文件已被外部修改或游戏已更新') || message.startsWith('资源事务路径、文件归属或指纹已变化')) {
+        return zh
+          ? '它替换的游戏文件已被游戏更新或其他程序换掉。为避免覆盖新文件，星枢没有做任何更改。'
+          : 'The game files it replaced were changed by a game update or another program. Nothing was changed, so the new files are safe.';
+      }
+      return nameChannels(message, zh);
   }
 }

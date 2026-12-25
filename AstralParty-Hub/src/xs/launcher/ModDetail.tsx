@@ -4,7 +4,7 @@ import { ConfirmButton } from './account/parts';
 import { counted } from './counted';
 import { ModGlyph } from './Glyph';
 import { useLaunch } from './launchController';
-import { categoryName, modGroups, shortBrief } from './modCopy';
+import { categoryNames, channelNames, modGroups, shortBrief } from './modCopy';
 import { ModName, ModSwitch, useModsHold, useModState, WorkButton } from './ModRows';
 import { useMods, type ModItem } from './modsController';
 
@@ -33,7 +33,7 @@ function facts(item: ModItem, zh: boolean): string[] {
   }
   return [
     zh ? `作者 ${item.author}` : `by ${item.author}`,
-    categoryName(item.category, zh),
+    categoryNames(item, zh),
     item.sizeBytes ? formatModBytes(item.sizeBytes) : '',
     item.downloads ? (zh ? `下载 ${item.downloads.toLocaleString('zh-CN')} 次` : counted(item.downloads, 'download')) : '',
   ];
@@ -66,6 +66,21 @@ export function ModNow({ item, onFlip }: DetailProps) {
   );
 }
 
+/** 工坊里有、在这里却装不了：为什么，该怎么办。 */
+function cannotText(item: ModItem, channel: string, zh: boolean, onPage: boolean): string {
+  if (item.cannot === 'channel') {
+    const names = channelNames(item.platforms ?? [], zh);
+    if (names.join() === (zh ? '安卓' : 'Android')) {
+      return zh ? '此模组仅供安卓手机使用，请在手机上的星枢中安装。' : 'This mod is for Android phones. Install it from XingShu on the phone.';
+    }
+    const here = channelNames([channel], zh)[0];
+    return zh ? `此模组不支持 ${here}，支持的渠道有：${names.join('、')}。` : `This mod does not support ${here}. It supports ${names.join(', ')}.`;
+  }
+  return onPage
+    ? zh ? '此模组无法在启动器中直接安装，请在浏览器中打开此模组，查看作者提供的下载方式。' : 'This mod cannot be installed directly. Open it in the browser for the author’s download.'
+    : zh ? '此模组无法在启动器中直接安装，请前往介绍页查看作者提供的下载方式。' : 'This mod cannot be installed directly. See its page for the author’s download.';
+}
+
 /** 安装、更新、卸载。现在不能点时，按钮上方说原因。介绍页用的也是这一块，在那里传 onPage。 */
 export function ModWork({ item, onPage = false }: { item: ModItem; onPage?: boolean }) {
   const mods = useMods();
@@ -74,19 +89,13 @@ export function ModWork({ item, onPage = false }: { item: ModItem; onPage?: bool
   const running = launch.action === 'running' && !launch.busy;
   return (
     <>
-      {!item.mine && !item.canInstall && mods.ready && !mods.workshopStale && (
-        <p className="xs-muted xs-small">
-          {onPage
-            ? zh ? '此模组无法在启动器中直接安装，请在浏览器中打开此模组，查看作者提供的下载方式。' : 'This mod cannot be installed directly. Open it in the browser for the author’s download.'
-            : zh ? '此模组无法在启动器中直接安装，请前往介绍页查看作者提供的下载方式。' : 'This mod cannot be installed directly. See its page for the author’s download.'}
-        </p>
-      )}
+      {!item.mine && item.cannot && <p>{cannotText(item, launch.target.channel, zh, onPage)}</p>}
       {running && (!item.mine || item.hasUpdate || item.canRemove) && (
         <p className="xs-muted xs-small">
           {zh ? '游戏正在运行，退出游戏后才能安装、更新或卸载模组。' : 'The game is running. Quit it to install, update or remove mods.'}
         </p>
       )}
-      {!item.mine && <WorkButton item={item} words={install(zh)} className="xs-btn--primary xs-mcard-go" />}
+      {!item.mine && !item.cannot && <WorkButton item={item} words={install(zh)} className="xs-btn--primary xs-mcard-go" />}
       {item.mine && (item.hasUpdate || item.canRemove) && (
         <div className="xs-mcard-acts">
           {item.hasUpdate && <WorkButton item={item} words={update(zh)} className="xs-btn--primary" />}
@@ -166,13 +175,19 @@ export function ModBar({ item, onFlip }: DetailProps) {
   const { why } = useModsHold();
   const [now, then] = useModState(item);
   const line = !item.mine
-    ? facts(item, zh).filter(Boolean).slice(0, 2).join(zh ? '，' : ', ')
-    : item.adaptation || (item.enabled && !why && then && then !== (zh ? '下次启动游戏时生效' : 'From the next launch') ? `${now}${zh ? '，' : ', '}${then}` : shortBrief(item, zh));
+    ? item.cannot
+      ? cannotText(item, launch.target.channel, zh, false)
+      : facts(item, zh).filter(Boolean).slice(0, 2).join(zh ? '，' : ', ')
+    : item.adaptation
+      ? zh ? `${now}，需重新适配` : `${now}, needs re-adapting`
+      : item.enabled && !why && then && then !== (zh ? '下次启动游戏时生效' : 'From the next launch')
+        ? `${now}${zh ? '，' : ', '}${then}`
+        : shortBrief(item, zh);
   return (
     <aside className="xs-mbar" aria-label={zh ? '模组详情' : 'Mod details'}>
       <ModGlyph id={item.id} name={item.name} />
       <h2>{item.name}</h2>
-      <p>{line}</p>
+      <p title={item.adaptation || line}>{line}</p>
       {item.workshopId && (
         <Link className="xs-btn xs-btn--quiet" to={`/mod/${encodeURIComponent(item.workshopId)}`}>
           {zh ? '查看介绍' : 'Details'}
@@ -190,7 +205,11 @@ export function ModBar({ item, onFlip }: DetailProps) {
         />
       )}
       {item.hasUpdate && <WorkButton item={item} words={update(zh)} className="xs-btn--outline xs-btn--sm" />}
-      {item.mine ? <ModSwitch item={item} onFlip={onFlip} /> : <WorkButton item={item} words={zh ? ['安装', '安装中'] : ['Install', 'Installing']} className="xs-btn--primary" />}
+      {item.mine ? (
+        <ModSwitch item={item} onFlip={onFlip} />
+      ) : (
+        !item.cannot && <WorkButton item={item} words={zh ? ['安装', '安装中'] : ['Install', 'Installing']} className="xs-btn--primary" />
+      )}
     </aside>
   );
 }

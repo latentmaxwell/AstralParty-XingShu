@@ -2,16 +2,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { normalizeModuleSlug } from '../../pages/launcher/launcherModMeta';
 import { usePendingDroppedModPaths } from '../../shared/modDropBridge';
-import { WORKSHOP_CATEGORIES } from '../../shared/workshopClient';
 import { useLaunch } from './launchController';
 import { Swap } from './controls';
 import { counted } from './counted';
 import { useLaunchNotes } from './launchNotes';
 import { useMenu } from './menu';
 import { Foot, NoteStrip, useNoticeScope } from './ModActions';
-import { categoryName, modGroups, shortBrief } from './modCopy';
+import { categoriesOf, inCategory, modGroups, shortBrief } from './modCopy';
 import { ModBar, ModCard } from './ModDetail';
-import { PresetStrip, PresetsView, someNames } from './ModPresets';
+import { pluginNews, PresetStrip, PresetsView, someNames } from './ModPresets';
 import { around, CommunityRow, ModRow, rowKeys, useModsHold, useWide, WorkBar, WorkshopRow } from './ModRows';
 import { useMods, type ModItem } from './modsController';
 import { SearchBox } from './SearchBox';
@@ -197,7 +196,9 @@ function search(items: ModItem[], needle: string, zh: boolean): { names: Hit[]; 
       continue;
     }
     const line = [shortBrief(item, zh), item.brief].find((text) => text.toLowerCase().includes(needle));
+    const tag = item.tags?.find((text) => text.toLowerCase().includes(needle));
     if (line) mentions.push({ item, line: around(line, needle) });
+    else if (tag) mentions.push({ item, line: zh ? `标签：${tag}` : `Tag: ${tag}` });
     else if (item.source !== 'official' && item.author.toLowerCase().includes(needle)) mentions.push({ item, line: zh ? `作者：${item.author}` : `By ${item.author}` });
   }
   return { names, mentions };
@@ -470,8 +471,8 @@ function Standing() {
     (launch.componentUpdate
       ? {
           line: zh
-            ? `星枢插件有新版本${launch.availableComponentVersion ? ` ${launch.availableComponentVersion}` : ''}。${running ? '退出游戏后即可更新。' : ''}`
-            : `A newer XingShu plugin is available.${running ? ' Quit the game to update.' : ''}`,
+            ? `星枢插件有新版本${launch.availableComponentVersion ? ` ${launch.availableComponentVersion}` : ''}。${pluginNews(mods.newInPlugin, true)}${running ? '退出游戏后即可更新。' : ''}`
+            : `A newer XingShu plugin is available. ${pluginNews(mods.newInPlugin, false)}${running ? ' Quit the game to update.' : ''}`.trim(),
           action: upgrade[working ? 1 : 0],
           words: upgrade,
           waiting: working,
@@ -606,10 +607,13 @@ function Workshop() {
   const noGame = !launch.installationId && !launch.target.busy;
   const [, setParams] = useSearchParams();
   const list = useList('workshop');
-  const [filter, setFilter] = useState(remembered.workshop.filter);
+  const categories = useMemo(() => categoriesOf(mods.workshop, zh), [mods.workshop, zh]);
+  const [chosen, setFilter] = useState(remembered.workshop.filter);
+  // 上次选的分类现在没有了，就列出全部。
+  const filter = categories.some(({ id }) => id === chosen) ? chosen : 'all';
   useEffect(() => {
-    remembered.workshop = { ...remembered.workshop, filter };
-  }, [filter]);
+    remembered.workshop = { ...remembered.workshop, filter: chosen };
+  }, [chosen]);
 
   // 上次没连上的，进来时再试一次。
   useEffect(() => {
@@ -625,7 +629,7 @@ function Workshop() {
   }, [mods.ready, mods.workshop]);
 
   const { needle } = list;
-  const inFilter = (item: ModItem) => filter === 'all' || item.category === filter;
+  const inFilter = (item: ModItem) => inCategory(item, filter);
   const found = needle ? search(stock.filter(inFilter), needle, zh) : null;
   const shown = found ? [...found.names, ...found.mentions].map((hit) => hit.item) : stock.filter(inFilter);
   const { current, row } = list.over(shown);
@@ -658,17 +662,14 @@ function Workshop() {
 
         <div className="xs-mm-filters">
           <div className="xs-filters" role="group" aria-label={zh ? '分类' : 'Categories'}>
-            {WORKSHOP_CATEGORIES.map(({ id }) => {
-              const label = categoryName(id, zh);
-              return (
-                <button key={id} type="button" className="xs-filter" aria-pressed={filter === id} onClick={() => setFilter(id)}>
-                  <span className="xs-dot" aria-hidden="true" />
-                  <span className="xs-hold" data-label={label}>
-                    {label}
-                  </span>
-                </button>
-              );
-            })}
+            {categories.map(({ id, label }) => (
+              <button key={id} type="button" className="xs-filter" aria-pressed={filter === id} onClick={() => setFilter(id)}>
+                <span className="xs-dot" aria-hidden="true" />
+                <span className="xs-hold" data-label={label}>
+                  {label}
+                </span>
+              </button>
+            ))}
           </div>
           {workshopLoading && stock.length > 0 && !noGame && <span className="xs-muted xs-small">{zh ? '正在更新清单，稍后即可安装。' : 'Refreshing the list…'}</span>}
         </div>
@@ -712,7 +713,9 @@ function Workshop() {
             <p className="xs-mm-empty">
               {needle
                 ? zh ? `未找到“${list.query.trim()}”。` : `Nothing matches “${list.query.trim()}”.`
-                : zh ? '此分类的工坊模组已全部安装。' : 'You already have every mod in this category.'}
+                : mods.workshop.some(inFilter)
+                  ? zh ? '此分类的工坊模组已全部安装。' : 'You already have every mod in this category.'
+                  : zh ? '工坊中暂时没有此分类的模组。' : 'The workshop has no mods in this category yet.'}
             </p>
           )}
           {otherFilters > 0 && (

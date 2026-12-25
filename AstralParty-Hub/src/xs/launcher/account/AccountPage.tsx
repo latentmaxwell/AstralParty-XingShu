@@ -552,7 +552,7 @@ function Mods({ user, calm, zh }: { user: User; calm: boolean; zh: boolean }) {
               mod.visibility === 'private' ? (zh ? '仅自己可见' : 'private') : mod.visibility === 'unlisted' ? (zh ? '仅链接可见' : 'unlisted') : '',
               mod.pendingVersionCount ? (zh ? `另有 ${mod.pendingVersionCount} 个版本待审核` : `${mod.pendingVersionCount} more in review`) : '',
               mod.downloads ? (zh ? `下载 ${mod.downloads.toLocaleString()} 次` : counted(mod.downloads, 'download')) : '',
-              categoryName(mod.category, zh) || mod.categoryLabel,
+              categoryName(mod.category, zh, mod.categoryLabel),
               `v${mod.version || '1.0.0'}`,
               mod.sizeBytes > 0 ? formatModBytes(mod.sizeBytes) : '',
             ]

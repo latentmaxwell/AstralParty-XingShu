@@ -335,7 +335,7 @@ function List({
 
       {snapshot && !snapshot.ready && !first && (
         <p className="xs-note xs-ball-core">
-          {zh ? '需先安装或更新星枢插件，开关才会生效。' : 'Install or update the XingShu plugin for these to take effect.'}
+          {zh ? '星枢插件未安装或不是最新版本，部分功能可能不会生效。' : 'The XingShu plugin is missing or out of date, so some features may not work.'}
         </p>
       )}
 
@@ -435,7 +435,7 @@ function One({ panel, feature, zh, onBack }: { panel: Panel; feature: Feature; z
             : state === 'disabled'
               ? zh ? '启动游戏时不会载入' : 'It will not load'
               : plugin
-                ? zh ? '安装或更新星枢插件后生效' : 'Takes effect once the plugin is ready'
+                ? zh ? '星枢插件未安装或不是最新版本，可能不会生效' : 'The plugin is missing or out of date, so it may not work'
                 : zh ? '下次启动游戏时生效' : 'From the next launch',
         ];
   return (

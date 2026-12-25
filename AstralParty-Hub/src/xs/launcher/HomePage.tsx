@@ -10,7 +10,7 @@ import { useLaunch } from './launchController';
 import { useLaunchNotes, type LaunchNote } from './launchNotes';
 import { fromTodos, ModsNotices, NoteButton, useNoticeScope } from './ModActions';
 import { ModBoard } from './ModBoard';
-import { someNames } from './ModPresets';
+import { pluginNews, someNames } from './ModPresets';
 import { useMods } from './modsController';
 import { useCareer } from './useHomeStats';
 
@@ -62,7 +62,8 @@ export function HomePage() {
   const update = useAppUpdateState();
   const home = useSteadyTop(launch.busy);
   const { career, reading, retry } = useCareer(account ? Number(account.uid) || null : null);
-  const count = mods.enabledCount;
+  // 要等更新星枢插件才会生效的，这次启动带不上，不算待命。
+  const standing = mods.enabledCount - mods.lateCount;
   const { error, conflict, plugin } = useLaunchNotes();
   // 星枢插件装不上时，已启用的模组里有几个会受影响。
   const blocked = mods.blockedCount;
@@ -91,8 +92,8 @@ export function HomePage() {
                 ? zh ? [`有 ${blocked} 个模组`, `${launch.pluginIssue.effect}。`] : [`${blocked} of your mods`, `${launch.pluginIssue.effect}.`]
                 : officialOnly
                   ? attention
-                  : count > 0
-                    ? zh ? ['一切就绪，', `${count} 个模组已经待命。`] : ['All set.', `${counted(count, 'mod is', 'mods are')} standing by.`]
+                  : standing > 0
+                    ? zh ? ['一切就绪，', `${standing} 个模组已经待命。`] : ['All set.', `${counted(standing, 'mod is', 'mods are')} standing by.`]
                     : zh ? ['一切就绪，', '这次不带模组。'] : ['All set', 'for a vanilla launch.'];
 
   // -- 等你处理的事：只有真有事才出现，而且能当场办的就当场办 ----------------
@@ -132,7 +133,9 @@ export function HomePage() {
         : `Plugin update${launch.availableComponentVersion ? ` ${launch.availableComponentVersion}` : ''} available`,
       note: running
         ? quitFirst
-        : zh ? `当前安装的是 ${launch.installedComponentVersion ?? '旧版'}，更新约需半分钟。` : `Installed: ${launch.installedComponentVersion ?? 'older'}.`,
+        : zh
+          ? `当前安装的是 ${launch.installedComponentVersion ?? '旧版'}，更新约需半分钟。${pluginNews(mods.newInPlugin, true)}`
+          : `Installed: ${launch.installedComponentVersion ?? 'older'}. ${pluginNews(mods.newInPlugin, false)}`.trim(),
       action: working ? updating : now,
       words: [now, updating],
       waiting: working,

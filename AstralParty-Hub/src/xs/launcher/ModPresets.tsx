@@ -53,6 +53,14 @@ export function someNames(list: string[], zh: boolean, max: number): string {
   return zh ? `${head}等 ${list.length} 个模组` : `${head} and ${list.length - max + 1} more`;
 }
 
+/** 更新星枢插件有什么用：多出来的是哪几个模组。不知道是哪几个时笼统提一句，确定没有就不提。 */
+export function pluginNews(fresh: string[] | null, zh: boolean): string {
+  if (!fresh) return zh ? '新增的官方模组更新后才会生效。' : 'Newly added official mods work after the update.';
+  if (!fresh.length) return '';
+  if (fresh.length === 1) return zh ? `新增的“${fresh[0]}”更新后才会生效。` : `“${fresh[0]}” is new and works after the update.`;
+  return zh ? `新增的${someNames(fresh, true, 3)}更新后才会生效。` : `${someNames(fresh, false, 3)} are new and work after the update.`;
+}
+
 /** drift 里的 enabled 是方案记录的状态：方案里停用、现在启用的，就是“启用了”。 */
 function driftParts(drift: PresetChange[], zh: boolean): string {
   const enabled = drift.filter((change) => !change.enabled).map((change) => change.name);

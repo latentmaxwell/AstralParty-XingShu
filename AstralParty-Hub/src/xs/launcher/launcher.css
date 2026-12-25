@@ -956,6 +956,13 @@
   padding: 0 4px;
 }
 
+/* A short name splits evenly instead of leaving one character behind. The browser can set the ellipsis
+   a few pixels past the line: let it use that air rather than cut it off. */
+.xs-cell > .xs-glyph-char ~ .xs-cell-name > span {
+  overflow: visible clip;
+  text-wrap: balance;
+}
+
 .xs-cell[aria-checked='true'] {
   background: var(--xs-cell-on);
   color: var(--xs-cell-on-fg);
@@ -1021,6 +1028,33 @@
 
 .xs-cell.is-blank {
   background: var(--xs-cell-blank);
+}
+
+/* Turns the page. Always the bottom right square, so it can be pressed again without moving the hand. */
+.xs-cell--turn {
+  border: 1.5px solid var(--xs-outline);
+  background: none;
+  color: var(--xs-text);
+}
+
+.xs-cell--turn .xs-glyph {
+  color: inherit;
+}
+
+/* The squares of the new page come in from the side they were waiting on. */
+.xs-board-grid[data-turned] > :is([role='switch'], .xs-cell--add) {
+  animation: xs-board-turn 180ms var(--xs-ease);
+}
+
+.xs-board-grid[data-turned='prev'] {
+  --from: -14px;
+}
+
+@keyframes xs-board-turn {
+  from {
+    opacity: 0;
+    transform: translateX(var(--from, 14px));
+  }
 }
 
 /* Fixed height, two layers on the same spot: pointing at a square never moves the board. */

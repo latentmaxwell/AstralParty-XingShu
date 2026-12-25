@@ -1,5 +1,6 @@
-import { Fragment, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type WheelEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { counted } from './counted';
 import { EntryGlyph, Mark, ModGlyph } from './Glyph';
 import { useLaunch } from './launchController';
 import { fromTodos, ModsNotices } from './ModActions';
@@ -13,9 +14,45 @@ import { applyingText, useMods, type ModItem } from './modsController';
  *
  * - 只画“现在的开关”这一套状态，不画方案里记的样子。切换方案时，格子跟着一个一个翻过去。
  * - 每个模组的位置按分类固定，不随启用、停用变，用熟了不用找。
+ * - 模组再多，格子也不缩小：一页放不下就换页。右下角那一格翻页，滚轮和 PageUp、PageDown 也行。
  * - 下面那一行高度固定：指到哪一格，就说那个模组是做什么的；平时说怎么用，或者上一次切换方案的结果。
  *   棋盘上下都不会因为点了什么而移位，连着点不会点错格子。
  */
+
+/** 一行八格，和棋盘一样。 */
+const COLUMNS = 8;
+
+/** 这个窗口一页放得下几行：格子不小于 64 像素时放得下几行就几行，最少五行。棋盘上下别的东西占 354 像素，和 .xs-board 里算格子大小用的是同一个数。 */
+const rowsHere = () => Math.max(5, Math.floor((window.innerHeight - 354 + 6) / (64 + 6)));
+const onResize = (notify: () => void) => {
+  window.addEventListener('resize', notify);
+  return () => window.removeEventListener('resize', notify);
+};
+
+/**
+ * 一页放不下时分成几页。同一类的尽量放在一起：这一页剩下的地方不够放一整类，就从下一页开始放。
+ * 一类多到一页怎么都放不下的，反正要拆开，这一页还空着一半以上时就接着往下放。
+ * 每页留出两格，给“上一页”“下一页”和最后的“浏览工坊”。
+ */
+function intoPages(groups: ModItem[][], size: number): ModItem[][] {
+  const all = groups.flat();
+  if (all.length < size) return [all];
+  const room = size - 2;
+  const pages: ModItem[][] = [[]];
+  for (const group of groups) {
+    const used = pages[pages.length - 1].length;
+    if (used > 0 && used + group.length > room && (group.length <= room || used * 2 > room)) pages.push([]);
+    for (const item of group) {
+      if (pages[pages.length - 1].length === room) pages.push([]);
+      pages[pages.length - 1].push(item);
+    }
+  }
+  return pages;
+}
+
+/** 上次看到第几页。去工坊、模组介绍再回来，还在那一页；重新打开星枢从第一页开始。 */
+let left = 0;
+
 export function ModBoard() {
   const mods = useMods();
   const launch = useLaunch();
@@ -24,43 +61,129 @@ export function ModBoard() {
   const running = launch.action === 'running' && !launch.busy;
   const noGame = !launch.installationId && !launch.target.busy;
 
-  const cells = useMemo(() => {
-    const order = modGroups(zh).map((group) => group.id);
-    return order.flatMap((id) => mods.mine.filter((item) => item.group === id));
-  }, [mods.mine, zh]);
-  // 八列，和棋盘一样。模组多到放不下时再加一两列，不让棋盘长到窗口外面去。
-  const squares = cells.length + 1;
-  const columns = squares > 54 ? 10 : squares > 40 ? 9 : 8;
-  const rows = Math.ceil(squares / columns);
-  const blanks = rows * columns - squares;
+  const rowsFit = useSyncExternalStore(onResize, rowsHere);
+  const pages = useMemo(
+    () => intoPages(modGroups(zh).map((group) => mods.mine.filter((item) => item.group === group.id)), COLUMNS * rowsFit),
+    [mods.mine, rowsFit, zh],
+  );
+  const [page, setPage] = useState(left);
+  const [turned, setTurned] = useState<'next' | 'prev'>();
+  const at = Math.min(page, pages.length - 1);
+  const cells = pages[at];
+  const isLast = at === pages.length - 1;
+  /** 右下角那一格翻到哪一页：平时是下一页，最后一页是上一页。中间的页，左边再放一格“上一页”。 */
+  const corner = pages.length === 1 ? -1 : isLast ? at - 1 : at + 1;
+  const before = at > 0 && !isLast ? at - 1 : -1;
+  // 前面是模组和“浏览工坊”，翻页的在最后，中间是空格子。每一页都一样大，翻页时别的东西不动。
+  const filled = cells.length + (isLast ? 1 : 0);
+  const turns = [before, corner].filter((to) => to >= 0);
+  const squares = filled + turns.length;
+  const rows = Math.ceil(Math.max(...pages.map((list, index) => list.length + (index > 0 ? 2 : 1))) / COLUMNS);
+  const blanks = rows * COLUMNS - squares;
 
+  /** 指着的那一格：模组的 key，或者翻页那两格的 before、corner。 */
   const [pointed, setPointed] = useState('');
   /** 整块棋盘只占一个 Tab 位，里面用方向键走。记着上次停在哪一格。 */
   const [stop, setStop] = useState(0);
   /** 切到别的窗口去了，焦点其实还在那一格上。 */
   const away = useRef(false);
   const grid = useRef<HTMLDivElement>(null);
+  const handOver = useRef(false);
+  const turnTo = (to: number) => {
+    if (!pages[to]) return;
+    // 原来停着的那一格不在这一页了：焦点交给右下角那一格，键盘可以接着翻。
+    handOver.current = Boolean(grid.current?.contains(document.activeElement));
+    setStop(handOver.current ? Infinity : 0);
+    setTurned(to > at ? 'next' : 'prev');
+    setPage(to);
+    left = to;
+  };
+  useLayoutEffect(() => {
+    if (!handOver.current) return;
+    handOver.current = false;
+    grid.current?.querySelector<HTMLElement>('.xs-cell:last-child')?.focus({ preventScroll: true });
+  }, [at]);
+
+  /** 从第几格往上、往下走到的是第几格。翻页的在最下面一行的右端，隔着空格子。 */
+  const across = (from: number, step: number) => {
+    const total = rows * COLUMNS;
+    const to = (from < filled ? from : total - squares + from) + step;
+    if (to < 0 || to >= total) return -1;
+    if (to < filled) return to;
+    if (to >= total - turns.length) return to - total + squares;
+    return step < 0 ? filled - 1 : turns.length > 0 ? squares - 1 : -1;
+  };
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns }[event.key];
     const last = squares - 1;
-    const at = Math.min(stop, last);
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? last : step === undefined ? -1 : at + step;
-    if (step === undefined && next < 0) return;
+    const now = Math.min(stop, last);
+    if (event.key === 'PageDown' || event.key === 'PageUp') {
+      const to = event.key === 'PageDown' ? at + 1 : at - 1;
+      if (!pages[to]) return;
+      event.preventDefault();
+      turnTo(to);
+      return;
+    }
+    const to: Record<string, number> = {
+      Home: 0,
+      End: last,
+      ArrowRight: now + 1,
+      ArrowLeft: now - 1,
+      ArrowDown: across(now, COLUMNS),
+      ArrowUp: across(now, -COLUMNS),
+    };
+    const next = to[event.key];
+    if (next === undefined) return;
     event.preventDefault();
     if (next < 0 || next > last) return;
     setStop(next);
     grid.current?.querySelectorAll<HTMLElement>('.xs-cell:not(.is-blank)')[next]?.focus();
   };
 
+  /** 滚一下换一页。触摸板滚一下会连着来几十次，停一停才算下一次；整页要往下滚的小窗口里，滚轮还是用来滚整页。 */
+  const rolled = useRef(0);
+  const roll = (event: WheelEvent<HTMLDivElement>) => {
+    const whole = event.currentTarget.closest('.xs-shell-content');
+    if (event.ctrlKey || !event.deltaY || !whole || whole.scrollHeight > whole.clientHeight) return;
+    const again = event.timeStamp - rolled.current < 200;
+    rolled.current = event.timeStamp;
+    if (!again) turnTo(event.deltaY > 0 ? at + 1 : at - 1);
+  };
+
   // 别的操作（安装、应用方案、启动）正在进行时先不收；正在切的只是开关时照样能点，会排队。
   const { held } = useModsHold();
-  const waits = (item: ModItem) => item.enabled && item.viaPlugin && launch.waitsForPlugin;
+  const waits = (item: ModItem) => item.enabled && ((item.viaPlugin && launch.waitsForPlugin) || Boolean(item.needsNewerPlugin));
   // 刚点的那一格没切成：指针还停在上面，这时要说原因，不说它是做什么的。
   const failed = mods.notice?.kind === 'error' ? mods.notice.about?.key : '';
   const shown = pointed && pointed !== failed ? cells.find((item) => item.key === pointed) : undefined;
+  const leads = pointed === 'corner' ? corner : pointed === 'before' ? before : -1;
+
+  const turnCell = (to: number, key: 'before' | 'corner', index: number) => (
+    <button
+      key={key}
+      type="button"
+      className="xs-cell xs-cell--turn"
+      aria-label={zh ? `${turnName(to)}，现在是第 ${at + 1} 页，共 ${pages.length} 页` : `${turnName(to)}. This is page ${at + 1} of ${pages.length}`}
+      tabIndex={index === Math.min(stop, squares - 1) ? 0 : -1}
+      onPointerEnter={() => setPointed(key)}
+      onFocus={(event) => {
+        setStop(index);
+        if (event.currentTarget.matches(':focus-visible')) setPointed(key);
+      }}
+      onClick={() => turnTo(to)}
+    >
+      <EntryGlyph name={to > at ? 'next' : 'prev'} />
+      <span className="xs-cell-name">
+        <span>
+          {turnName(to)}
+          <br />
+          {at + 1} / {pages.length}
+        </span>
+      </span>
+    </button>
+  );
 
   return (
-    <section className="xs-board" aria-label={zh ? '模组' : 'Mods'} style={{ '--cols': columns, '--rows': rows } as CSSProperties}>
+    <section className="xs-board" aria-label={zh ? '模组' : 'Mods'} style={{ '--cols': COLUMNS, '--rows': rows } as CSSProperties}>
       <header className="xs-board-head">
         {mods.presets.length > 0 ? (
           <>
@@ -93,9 +216,15 @@ export function ModBoard() {
       <div
         className="xs-board-grid"
         role="group"
-        aria-label={zh ? '模组开关，用方向键移动，用空格键启用或停用' : 'Mod switches. Arrow keys move, Space toggles'}
+        aria-label={
+          zh
+            ? `模组开关，用方向键移动，用空格键启用或停用${pages.length > 1 ? '，用 PageUp 和 PageDown 键翻页' : ''}`
+            : `Mod switches. Arrow keys move, Space toggles${pages.length > 1 ? ', Page Up and Page Down turn the page' : ''}`
+        }
         ref={grid}
+        data-turned={turned}
         onKeyDown={move}
+        onWheel={roll}
         onPointerLeave={() => setPointed('')}
         onBlur={(event) => {
           away.current = document.activeElement === event.target;
@@ -132,24 +261,28 @@ export function ModBoard() {
             <CellName item={item} />
           </button>
         ))}
-        <Link
-          to="/extensions/launcher?view=workshop"
-          className="xs-cell xs-cell--add"
-          tabIndex={stop >= squares - 1 ? 0 : -1}
-          onPointerEnter={() => setPointed('')}
-          onFocus={() => {
-            setStop(squares - 1);
-            setPointed('');
-          }}
-        >
-          <EntryGlyph name="more" />
-          <span className="xs-cell-name">
-            <span>{zh ? '浏览工坊' : 'Get more'}</span>
-          </span>
-        </Link>
+        {isLast && (
+          <Link
+            to="/extensions/launcher?view=workshop"
+            className="xs-cell xs-cell--add"
+            tabIndex={Math.min(stop, squares - 1) === filled - 1 ? 0 : -1}
+            onPointerEnter={() => setPointed('')}
+            onFocus={() => {
+              setStop(filled - 1);
+              setPointed('');
+            }}
+          >
+            <EntryGlyph name="more" />
+            <span className="xs-cell-name">
+              <span>{zh ? '浏览工坊' : 'Get more'}</span>
+            </span>
+          </Link>
+        )}
         {Array.from({ length: blanks }, (_, index) => (
-          <span key={index} className="xs-cell is-blank" aria-hidden="true" />
+          <span key={index} className="xs-cell is-blank" aria-hidden="true" onPointerEnter={() => setPointed('')} />
         ))}
+        {before >= 0 && turnCell(before, 'before', squares - 2)}
+        {corner >= 0 && turnCell(corner, 'corner', squares - 1)}
       </div>
 
       <div className="xs-board-line">
@@ -159,20 +292,41 @@ export function ModBoard() {
             <span className="xs-board-state">{stateWords(shown)}</span>
             <span className="xs-board-brief">{shown.adaptation || shortBrief(shown, zh)}</span>
           </p>
+        ) : leads >= 0 ? (
+          <p className="xs-board-about">
+            <strong>{turnName(leads)}</strong>
+            <span className="xs-board-state">
+              {modGroups(zh)
+                .filter((group) => pages[leads].some((item) => item.group === group.id))
+                .map((group) => group.label)
+                .join(zh ? '、' : ', ')}
+            </span>
+            <span className="xs-board-brief">
+              {zh
+                ? `共 ${pages[leads].length} 个模组，已启用 ${pages[leads].filter((item) => item.enabled).length} 个`
+                : `${counted(pages[leads].length, 'mod')}, ${pages[leads].filter((item) => item.enabled).length} on`}
+            </span>
+          </p>
         ) : null}
-        <div className="xs-board-rest" data-under={Boolean(shown) || undefined} aria-live="polite">
+        <div className="xs-board-rest" data-under={Boolean(shown) || leads >= 0 || undefined} aria-live="polite">
           {restLine()}
         </div>
       </div>
     </section>
   );
 
+  function turnName(to: number): string {
+    return to > at ? (zh ? '下一页' : 'Next') : zh ? '上一页' : 'Previous';
+  }
+
   /** 这一格现在怎样，点了会怎样。 */
   function stateWords(item: ModItem): string {
     const now = !item.enabled
       ? zh ? '已停用' : 'Off'
       : waits(item)
-        ? zh ? '已启用，安装星枢插件后生效' : 'On, takes effect once the plugin is installed'
+        ? launch.waitsForPlugin
+          ? zh ? '已启用，安装星枢插件后生效' : 'On, takes effect once the plugin is installed'
+          : zh ? '已启用，更新星枢插件后生效' : 'On, takes effect once the plugin is updated'
         : zh ? '已启用' : 'On';
     if (running) return zh ? `${now}，退出游戏后才能更改` : `${now}. Quit the game to change it`;
     if (item.hasUpdate) return zh ? `${now}，有新版本 ${item.version}` : `${now}. ${item.version} is out`;

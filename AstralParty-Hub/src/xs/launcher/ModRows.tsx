@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { Link } from 'react-router-dom';
 import { formatModBytes } from '../../shared/workshopClient';
 import { Swap } from './controls';
 import { counted } from './counted';
@@ -37,6 +38,8 @@ export function useModState(item: ModItem): [string, string] {
   if (launch.action === 'running') return [now, zh ? '退出游戏后才能更改' : 'Quit the game to change it'];
   if (!on) return [now, zh ? '启动游戏时不会载入' : 'It will not load'];
   if (item.viaPlugin && launch.waitsForPlugin) return [now, zh ? '安装星枢插件后生效' : 'Takes effect once the plugin is installed'];
+  if (item.needsNewerPlugin) return [now, zh ? '更新星枢插件后生效' : 'Takes effect once the plugin is updated'];
+  if (item.adaptation) return [now, zh ? '需重新适配，目前可能不会生效' : 'Needs re-adapting, so it may not work now'];
   if (item.needsCore && launch.disk?.state === 'installable') return [now, zh ? '启动游戏时会自动安装星枢插件' : 'Launching the game installs the plugin'];
   return [now, zh ? '下次启动游戏时生效' : 'From the next launch'];
 }
@@ -271,14 +274,20 @@ export function WorkshopRow({ needle = '', line, onWork, ...row }: RowProps & { 
             <Found text={line ?? item.author} needle={needle} />
           </span>
         </span>
-        <span className="xs-mrow-fact">{categoryName(item.category, zh)}</span>
+        <span className="xs-mrow-fact">{categoryName(item.category, zh, item.categoryLabel)}</span>
         <span className="xs-mrow-fact is-number">{item.sizeBytes ? formatModBytes(item.sizeBytes) : ''}</span>
         <span className="xs-mrow-fact is-number">
           {item.downloads ? (zh ? `下载 ${item.downloads.toLocaleString('zh-CN')} 次` : counted(item.downloads, 'download')) : ''}
         </span>
       </PickButton>
       {item.mine ? (
-        <span className="xs-mrow-done">{zh ? '已安装' : 'Installed'}</span>
+        <span className="xs-mrow-done">{item.localState?.phase === 'downloaded' ? (zh ? '已下载' : 'Downloaded') : zh ? '已安装' : 'Installed'}</span>
+      ) : item.cannot === 'channel' ? (
+        <span className="xs-mrow-done">{zh ? '不支持此渠道' : 'Other editions'}</span>
+      ) : item.cannot ? (
+        <Link className="xs-btn xs-btn--outline" tabIndex={stop ? 0 : -1} to={`/mod/${encodeURIComponent(item.workshopId ?? item.id)}`}>
+          {zh ? '查看介绍' : 'Details'}
+        </Link>
       ) : (
         <WorkButton item={item} words={zh ? ['安装', '安装中'] : ['Install', 'Installing']} tabIndex={stop ? 0 : -1} onWork={onWork} />
       )}
