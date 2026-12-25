@@ -13,18 +13,23 @@ import { ChipIcons, usePeek, type Player, type Report } from './parts';
 interface Column {
   label: string;
   value: (player: Player) => number | null | undefined;
+  /** 指着这一格时写出来的明细。 */
+  detail?: (player: Player) => string | undefined;
   /** 带正负号显示。 */
   signed?: boolean;
   /** 数字大不代表打得好，不标最高。 */
   neutral?: boolean;
 }
 
-/** 这一局该比哪几样：对战局看净经济，合作局看转出和收到。没人碰过的任务怪和 Boss 在对战局里不占一列。 */
+/** 这一局该比哪几样：对战局看净经济，合作局看转出和收到。没人碰过的任务怪和 Boss 在对战局里不占一列；没人靠筹码打出伤害、或者回放里没有这一项时，也没有那一列。 */
 function columnsFor({ mode, cooperative }: ReturnType<typeof replayOverview>, players: readonly Player[]): Column[] {
   const versus = mode === 'pvp';
   return [
     { label: '输出伤害', value: (player) => player.totalDamage },
     { label: '有效伤害', value: (player) => player.realDamage },
+    ...(players.some((player) => known(player.chipDamage) && player.chipDamage > 0)
+      ? [{ label: '筹码伤害', value: (player: Player) => player.chipDamage, detail: chipDamageList }]
+      : []),
     ...(versus ? [{ label: '净经济', value: (player: Player) => player.netEconomy, signed: true }] : []),
     ...(!versus || players.some((player) => player.taskMonsterDamage > 0)
       ? [{ label: '任务怪', value: (player: Player) => player.taskMonsterDamage }]
@@ -43,6 +48,17 @@ function columnsFor({ mode, cooperative }: ReturnType<typeof replayOverview>, pl
 }
 
 const known = (value: number | null | undefined): value is number => value != null && Number.isSafeInteger(value);
+
+/** “金色飞星 128，紫色飞星 25”。 */
+const chipDamageList = (player: Player) => player.chipDamageDetails?.map((entry) => `${entry.name} ${formatInt(entry.damage)}`).join('，');
+
+/** 身上的筹码，每一枚带上它在这一局里打出的伤害。拿了几枚一样的，写的是合计。 */
+function heldChips(player: Player) {
+  return replayChipIcons(player.relics).map((chip, index) => {
+    const damage = (player.chipDamageDetails ?? []).reduce((total, entry) => (entry.id === player.relics[index].id ? total + entry.damage : total), 0);
+    return damage > 0 ? { ...chip, note: `本局共造成 ${formatInt(damage)} 点伤害。` } : chip;
+  });
+}
 
 /** 这一列最高的是多少。有人缺数字、大家一样多、都没有时不标。 */
 function highest(column: Column, players: readonly Player[]) {
@@ -94,7 +110,7 @@ export function Compare({ report, overview, complete }: { report: Report; overvi
             </thead>
             <tbody>
               {rows.map(({ player, rank, color }) => {
-                const chips = replayChipIcons(player.relics);
+                const chips = heldChips(player);
                 const share = bossContribution(player.bossDamage, overview.bossTotal);
                 return (
                   <tr key={player.id}>
@@ -119,7 +135,7 @@ export function Compare({ report, overview, complete }: { report: Report; overvi
                       const value = column.value(player);
                       const top = known(value) && value === column.top;
                       return (
-                        <td key={column.label} data-top={top || undefined}>
+                        <td key={column.label} data-top={top || undefined} title={column.detail?.(player) || undefined}>
                           {column.signed ? formatSignedInt(value) : formatInt(value)}
                           {top && <span className="xs-sr">，最高</span>}
                           {column.label === 'Boss' && share && <small>占全队 {share.label}</small>}

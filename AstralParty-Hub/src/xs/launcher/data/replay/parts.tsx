@@ -19,8 +19,8 @@ export type Player = ReplayPlayerReport;
 export type ReplayView = 'overview' | 'economy' | 'board' | 'chips' | 'export';
 /** 跳到“一步一步看”：落在哪一步，以及带过去的那一段（没有就看整局）。 */
 export type Jump = (stepIndex: number, focus?: ReplayFocus | null) => void;
-/** 一枚筹码显示时要用的那几样：图、名字、品质、说明。 */
-type Chip = ReturnType<typeof replayChipIcon>;
+/** 一枚筹码显示时要用的那几样：图、名字、品质、说明。note 是它在这一局里打出的伤害，只有对比表里有。 */
+type Chip = ReturnType<typeof replayChipIcon> & { note?: string };
 
 /** “海盗湾（困难）”。 */
 export function replayTitle({ mapName, difficultyName }: { mapName: string; difficultyName?: string }) {
@@ -260,6 +260,7 @@ export function usePeek() {
     <div className="xs-replay-peek" style={{ width: PEEK_WIDTH, ...shown.style }} aria-hidden="true">
       <b>{plain(shown.chip.label)}</b>
       {shown.chip.text && <span>{shown.chip.text}</span>}
+      {shown.chip.note && <span>{shown.chip.note}</span>}
     </div>
   );
   return { host, show, hide, card };
@@ -306,7 +307,7 @@ export function ChipIcons({
             className="xs-replay-chip-key"
             data-picked={chosen || undefined}
             tabIndex={index === Math.min(stop, chips.length - 1) ? 0 : -1}
-            aria-label={[plain(chip.label) + (chosen ? '，已选择' : ''), chip.text].filter(Boolean).join('。')}
+            aria-label={[plain(chip.label) + (chosen ? '，已选择' : ''), [chip.text, chip.note].filter(Boolean).join(' ')].filter(Boolean).join('。')}
             onFocus={(event) => {
               setStop(index);
               peek.show(chip, event.currentTarget);
